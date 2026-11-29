@@ -1,6 +1,7 @@
 {
   "itemGroup.golfgti.main": "Golf GTI Mk2",
   "entity.golfgti.golf_gti": "Golf GTI Mk2",
+  "entity.golfgti.debris": "Car Wreckage",
   "item.golfgti.golf_gti": "Golf GTI Mk2",
   "item.golfgti.golf_gti.tooltip.1": "1.8 l · 112 PS · 5-speed manual",
   "item.golfgti.golf_gti.tooltip.2": "Use on the ground to park one",
