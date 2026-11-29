@@ -1,6 +1,7 @@
 {
   "itemGroup.golfgti.main": "Golf GTI Mk2",
   "entity.golfgti.golf_gti": "Golf GTI Mk2",
+  "entity.golfgti.debris": "Car Wreckage",
   "item.golfgti.golf_gti": "Golf GTI Mk2",
   "item.golfgti.golf_gti.tooltip.1": "1.8 l · 112 PS · 5-speed manual",
   "item.golfgti.golf_gti.tooltip.2": "Use on the ground to park one",
@@ -36,5 +37,16 @@
   "subtitles.golfgti.crash": "Car crashes",
   "subtitles.golfgti.shift": "Gear change",
   "subtitles.golfgti.door": "Car door shuts",
-  "subtitles.golfgti.switch": "Switch clicks"
+  "subtitles.golfgti.switch": "Switch clicks",
+  "screen.golfgti.head_unit": "Head Unit",
+  "key.golfgti.radio": "Head Unit",
+  "golfgti.radio.stopped": "STOP",
+  "golfgti.radio.now_playing": "♪ %s",
+  "golfgti.radio.missing": "Not on this computer: %s",
+  "golfgti.radio.volume": "VOL",
+  "golfgti.radio.no_tracks": "No tracks found",
+  "golfgti.radio.hint": "Put .ogg or .wav files into the tracks folder, then press Rescan.",
+  "golfgti.radio.open_folder": "Open tracks folder",
+  "golfgti.radio.rescan": "Rescan",
+  "subtitles.golfgti.radio": "Car stereo plays"
 }

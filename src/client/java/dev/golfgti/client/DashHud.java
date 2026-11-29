@@ -85,6 +85,10 @@ public final class DashHud {
 		}
 		context.drawCenteredTextWithShadow(text, Integer.toString(Math.round(kmh)), 198, 84, 0xFFE8E8E0);
 		context.drawCenteredTextWithShadow(text, String.format("%06.1f km", car.getOdometer()), 58, 84, 0xFFA8A8B0);
+		if (!car.getRadioTrack().isEmpty()) {
+			String playing = text.trimToWidth(dev.golfgti.client.radio.TrackLibrary.displayName(car.getRadioTrack()), 220);
+			context.drawTextWithShadow(text, Text.translatable("golfgti.radio.now_playing", playing), 4, -11, 0xFFFFB84A);
+		}
 		matrices.pop();
 	}
 
