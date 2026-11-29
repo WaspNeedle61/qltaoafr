@@ -9,6 +9,7 @@ import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
 import dev.golfgti.net.CrashFxPayload;
 import dev.golfgti.net.RadioPayload;
+import dev.golfgti.net.SmashPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -78,6 +79,13 @@ public class GolfGti implements ModInitializer {
 	public static final SoundEvent SHIFT = sound("shift");
 	public static final SoundEvent DOOR = sound("door");
 	public static final SoundEvent SWITCH = sound("switch");
+	public static final SoundEvent STALL = sound("stall");
+	public static final SoundEvent GRIND = sound("grind");
+	public static final SoundEvent BELT = sound("belt");
+	public static final SoundEvent SCRAPE = sound("scrape");
+	public static final SoundEvent BURST = sound("burst");
+	public static final SoundEvent WIND = sound("wind");
+	public static final SoundEvent GRAVEL = sound("gravel");
 	/** Carrier for the head unit: the audio itself is streamed from the listener's own track files. */
 	public static final SoundEvent RADIO = sound("radio");
 
@@ -110,6 +118,7 @@ public class GolfGti implements ModInitializer {
 		PayloadTypeRegistry.playC2S().register(CarImpactPayload.ID, CarImpactPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(CrashFxPayload.ID, CrashFxPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(RadioPayload.ID, RadioPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(SmashPayload.ID, SmashPayload.CODEC);
 
 		// Only the player in the driver's seat may steer the car's state.
 		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {
@@ -128,8 +137,18 @@ public class GolfGti implements ModInitializer {
 				car.setRadio(payload.track(), payload.volume(), payload.restart());
 			}
 		});
-		ServerPlayNetworking.registerGlobalReceiver(CarActionPayload.ID, (payload, context) -> {
+		ServerPlayNetworking.registerGlobalReceiver(SmashPayload.ID, (payload, context) -> {
 			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
+				car.smashFromDriver(payload.pos(), context.player());
+			}
+		});
+		ServerPlayNetworking.registerGlobalReceiver(CarActionPayload.ID, (payload, context) -> {
+			if (!(context.player().getVehicle() instanceof GolfEntity car)) {
+				return;
+			}
+			if (payload.action() == CarActionPayload.SEATBELT) {
+				car.toggleBelt(context.player());
+			} else if (car.getControllingPassenger() == context.player()) {
 				car.handleAction(payload.action(), context.player());
 			}
 		});

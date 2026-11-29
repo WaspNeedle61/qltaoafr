@@ -205,11 +205,106 @@ public final class CarMesh {
 		}
 	}
 
+	// Grime laid over the paint with its own repeating texture
+	public static final int GRIME_DIRT = 0;
+	public static final int GRIME_SCRAPES = 1;
+
+	private static float smooth(float t) {
+		t = Math.max(0f, Math.min(1f, t));
+		return t * t * (3f - 2f * t);
+	}
+
+	/**
+	 * Draws mud (level in {@code a}) or scraped paint (roof, left and right levels in {@code a, b, c}) over a painted
+	 * part. Each vertex gets its own opacity from where it is on the car; the texture is mapped by position.
+	 */
+	public static void drawGrime(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int kind, float a, float b, float c) {
+		float[] data = parts.get(part);
+		if (data == null) {
+			return;
+		}
+		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
+			float nx = Math.abs(data[q + 20]);
+			float ny = Math.abs(data[q + 21]);
+			float nz = Math.abs(data[q + 22]);
+			float most = 0f;
+			for (int v = 0; v < 4; v++) {
+				float x = data[q + v * 5];
+				float y = data[q + v * 5 + 1];
+				float z = data[q + v * 5 + 2];
+				float alpha;
+				if (kind == GRIME_DIRT) {
+					// Thick along the sills and behind the wheels, thinning out towards the roof
+					alpha = a * (1f - smooth((y - 0.5f) / 0.8f)) + Math.max(0f, a - 0.7f) * 0.8f;
+				} else {
+					alpha = Math.max(a * smooth((y - 1.4f) / 0.2f), (x > 0f ? b : c) * smooth((Math.abs(x) - 0.75f) / 0.15f));
+				}
+				CUSTOM_A[v] = Math.min(1f, alpha);
+				most = Math.max(most, alpha);
+				if (nx >= ny && nx >= nz) {
+					CUSTOM_U[v] = z * 0.5f;
+					CUSTOM_V[v] = -y * 0.5f;
+				} else if (nz >= ny) {
+					CUSTOM_U[v] = x * 0.5f;
+					CUSTOM_V[v] = -y * 0.5f;
+				} else {
+					CUSTOM_U[v] = z * 0.5f;
+					CUSTOM_V[v] = x * 0.5f;
+				}
+			}
+			if (most > 0.03f) {
+				emit(data, q, entry, consumer, light, overlay, 1f, 1f, 1f, 255, null, true);
+			}
+		}
+	}
+
+	/**
+	 * Draws the tyre of a punctured wheel: turned by {@code spin} radians, then squashed flat against the ground
+	 * {@code sag} below where its tread would be. Returns false if the mesh has no separate tyre.
+	 */
+	public static boolean drawFlatTyre(MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float spin, float sag, float shade) {
+		float[] data = parts.get("tyre");
+		if (data == null) {
+			return false;
+		}
+		Matrix4f matrix = entry.getPositionMatrix();
+		float cos = (float) Math.cos(spin);
+		float sin = (float) Math.sin(spin);
+		float floor = -(anchor("wheel_radius")[0] - sag);
+		int tone = (int) (shade * 255f);
+		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
+			float ny = data[q + 21] * cos - data[q + 22] * sin;
+			float nz = data[q + 21] * sin + data[q + 22] * cos;
+			for (int v = 0; v < 4; v++) {
+				int i = q + v * 5;
+				float x = data[i];
+				float y = data[i + 1] * cos - data[i + 2] * sin;
+				float z = data[i + 1] * sin + data[i + 2] * cos;
+				if (y < floor + sag) {
+					// The carcass bulges sideways where it is pressed against the road
+					x += Math.signum(x) * 0.04f * Math.min(1f, (floor + sag - y) / sag);
+					y = Math.max(y, floor);
+				}
+				consumer.vertex(matrix, x, y, z).color(tone, tone, tone, 255).texture(data[i + 3], data[i + 4]).overlay(overlay).light(light)
+						.normal(entry, data[q + 20], ny, nz);
+			}
+		}
+		return true;
+	}
+
 	private static final float[] POS = new float[12];
 	private static final float[] SHADE = new float[4];
+	private static final float[] CUSTOM_U = new float[4];
+	private static final float[] CUSTOM_V = new float[4];
+	private static final float[] CUSTOM_A = new float[4];
 
 	private static void emit(float[] data, int q, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay,
 			float r, float g, float b, int alpha, float[] pane) {
+		emit(data, q, entry, consumer, light, overlay, r, g, b, alpha, pane, false);
+	}
+
+	private static void emit(float[] data, int q, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay,
+			float r, float g, float b, int alpha, float[] pane, boolean custom) {
 		Matrix4f matrix = entry.getPositionMatrix();
 		float nx = data[q + 20];
 		float ny = data[q + 21];
@@ -258,9 +353,13 @@ public final class CarMesh {
 				u = (data[i + (side ? 2 : 0)] - pane[0]) / (pane[1] - pane[0]);
 				w = 1f - (data[i + 1] - pane[2]) / (pane[3] - pane[2]);
 			}
+			if (custom) {
+				u = CUSTOM_U[v];
+				w = CUSTOM_V[v];
+			}
 			float shade = SHADE[v] * 255f;
 			consumer.vertex(matrix, POS[v * 3], POS[v * 3 + 1], POS[v * 3 + 2])
-					.color((int) (r * shade), (int) (g * shade), (int) (b * shade), alpha)
+					.color((int) (r * shade), (int) (g * shade), (int) (b * shade), custom ? (int) (CUSTOM_A[v] * 255f) : alpha)
 					.texture(u, w)
 					.overlay(overlay)
 					.light(light)

@@ -992,6 +992,7 @@ def build_wheel():
         cyl("wheel", V(0.052, 0.060 * math.cos(a), 0.060 * math.sin(a)), "x", 0.008, 0.008, 0.012, 5, M_DARKCH, caps=(False, True))
     # rim without its tyre, and the disc / hub left behind when a wheel is torn off
     parts["wheel_bare"] = list(parts["wheel"][n_tyre:])
+    parts["tyre"] = list(parts["wheel"][:n_tyre])
     parts["brake"] = list(parts["wheel"][n_disc0:n_disc1])
     lathe("brake", [(0.030, 0.045), (0.036, 0.040), (0.036, 0.0)], 10, flat(M_DARKCH), -1)
     for k in range(5):
@@ -1129,8 +1130,8 @@ def build_tail_lamps():
     # exhaust tailpipe
     ex = V(*EXHAUST)
     for dx in (0.0, 0.11):
-        cyl("body", V(ex[0] + dx, ex[1], -1.90), "z", 0.028, 0.028, -0.13, 12, M_CHROME, caps=(False, False))
-        ring_flat("body", ex[0] + dx, ex[1], -2.03, 0.028, 0.022, 12, M_DARKCH, -1)
+        cyl("exhaust", V(ex[0] + dx, ex[1], -1.90), "z", 0.028, 0.028, -0.13, 12, M_CHROME, caps=(False, False))
+        ring_flat("exhaust", ex[0] + dx, ex[1], -2.03, 0.028, 0.022, 12, M_DARKCH, -1)
     # tow-eye cover on the rear valance
     box("body", (0.40, 0.215, -1.99), (0.46, 0.245, -1.97), M_BLACK)
 
@@ -1237,6 +1238,8 @@ DASH_PROF = [(0.93, 0.950), (0.80, 0.958), (0.70, 0.958), (0.66, 0.958), (0.62, 
 DASH_XT = [-0.78, -0.60, -0.40, -0.20, 0.0, 0.10, 0.178, 0.19, 0.30, 0.45, 0.565, 0.582, 0.64, 0.78]
 CLUSTER_C = (0.38, 0.915)
 CLUSTER_TILT = 15.2
+HUD_TEMP_C = (128, 105)                               # HUD coolant gauge pivot in the 256x256 sheet; needle 12 long, sweep -50..+50
+TEMP_B, TEMP_R, TEMP_NEEDLE = 0.020, 0.024, 0.019     # coolant gauge: pivot height above the cluster centre, tick radius, needle length
 BIN_X0, BIN_X1 = 0.19, 0.57
 
 
@@ -1302,6 +1305,7 @@ def build_dash():
     ANCHORS["dial_speed"] = (CLUSTER_C[0] - 0.088, CLUSTER_C[1], cluster_z(CLUSTER_C[1]) - 0.004)
     ANCHORS["dial_rpm"] = (CLUSTER_C[0] + 0.088, CLUSTER_C[1], cluster_z(CLUSTER_C[1]) - 0.004)
     ANCHORS["dial_fuel"] = (CLUSTER_C[0], 0.858, cluster_z(0.858) - 0.004)
+    ANCHORS["dial_temp"] = (CLUSTER_C[0], CLUSTER_C[1] + TEMP_B, cluster_z(CLUSTER_C[1] + TEMP_B) - 0.004)
     ANCHORS["dial_tilt"] = CLUSTER_TILT
     # centre stack: vents, radio, heater controls, ashtray
     for sgn in (1, -1):
@@ -1351,28 +1355,26 @@ def build_dash():
 
 def build_dials_and_pedals():
     # needles: kite-shaped flat blades in the local XY plane, facing -z
-    def needle(name, length, tail, wid, mat):
+    def needle(name, length, tail, wid, mat, hub=1.0):
         z = 0.0
         pts = [V(0, -tail, z), V(wid, 0, z), V(0, length, z), V(-wid, 0, z)]
         quad(name, pts, [mat.c()] * 4, (0, 0, -1))
         quad(name, pts[::-1], [mat.c()] * 4, (0, 0, 1))
-        cyl(name, V(0, 0, 0.0005), "z", 0.0075, 0.0055, -0.0045, 8, M_DARKCH)
+        cyl(name, V(0, 0, 0.0005), "z", 0.0075 * hub, 0.0055 * hub, -0.0045 * hub, 8, M_DARKCH)
 
     needle("needle_speed", 0.064, 0.014, 0.0028, M_ORANGE)
     needle("needle_rpm", 0.064, 0.014, 0.0028, M_ORANGE)
     needle("needle_fuel", 0.027, 0.006, 0.0018, M_ORANGE)
+    needle("needle_temp", TEMP_NEEDLE, 0.005, 0.0016, M_ORANGE, 0.6)
     # pedals: clutch and brake hang from the bulkhead, throttle is floor hinged
     for x, name, kind in ((0.50, "pedal_clutch", "hang"), (0.385, "pedal_brake", "hang"), (0.27, "pedal_throttle", "floor")):
         if kind == "hang":
             piv = V(x, 0.66, 0.80)
-            parts_ = "body" if name == "pedal_clutch" else name
-            org = V(0, 0, 0) if parts_ == "body" else piv
-            a = piv - org
-            obox(parts_, a, a + V(0, -0.27, -0.06), 0.012, 0.010, V(1, 0, 0), M_PLAS2)
+            a = V(0, 0, 0)
+            obox(name, a, a + V(0, -0.27, -0.06), 0.012, 0.010, V(1, 0, 0), M_PLAS2)
             pad_c = a + V(0, -0.28, -0.065)
-            obox(parts_, pad_c + V(0, 0.045, 0.006), pad_c + V(0, -0.045, -0.006), 0.075, 0.012, V(1, 0, 0), M_BLACK)
-            if parts_ != "body":
-                ANCHORS[name + "_pivot"] = (x, 0.66, 0.80)
+            obox(name, pad_c + V(0, 0.045, 0.006), pad_c + V(0, -0.045, -0.006), 0.075, 0.012, V(1, 0, 0), M_BLACK)
+            ANCHORS[name + "_pivot"] = (x, 0.66, 0.80)
         else:
             piv = V(x, 0.265, 0.84)
             a = V(0, 0, 0)
@@ -1607,6 +1609,41 @@ def build_belts():
         p0 = [V(sgn * 0.716, 1.00, -1.44), V(sgn * 0.74, 0.70, -1.44), V(sgn * 0.745, 0.50, -1.44)]
         P = [[p + V(0, 0, 0.024), p - V(0, 0, 0.024)] for p in p0]
         grid("body", P, M_BELT, out=(-sgn, 0, 0))
+
+
+TORSO_HW, TORSO_HD, TORSO_TOP = 0.208, 0.104, 0.708   # seated player torso half width / depth / shoulder height above the seat anchor (unscaled)
+BELT_GAP, BELT_T, BELT_W = 0.017, 0.005, 0.045         # clearance from the torso (about 2 cm scaled), webbing thickness and width
+
+
+def strap(part, a, b, wdir, width=BELT_W, thick=BELT_T, mat=None):
+    """Flat webbing strip a -> b whose wide side runs along wdir."""
+    a, b = V(*a), V(*b)
+    w = V(*wdir)
+    d = (b - a) / np.linalg.norm(b - a)
+    obox(part, a, b, width, thick, np.cross(w, d), mat or M_BELT)
+
+
+def build_worn_belts():
+    """Fastened three-point belts for seats 0..3, standing BELT_GAP clear of a seated player's torso."""
+    for i, (ax, ay, az) in enumerate(SEATS):
+        part, s = "belt_worn_%d" % i, 1 if ax > 0 else -1
+        top = ay + TORSO_TOP
+        zf = az + TORSO_HD + BELT_GAP + BELT_T / 2
+        xs_ = ax + s * 0.255                                          # over the shoulder joint, clear of the head
+        pillar = (s * 0.69, 0.93, -0.585) if i < 2 else (s * 0.70, 1.00, -1.44)
+        y_lap = ay + 0.232                                            # above the seated thighs
+        buckle = (ax - s * 0.10, y_lap, zf)
+        back = (xs_, top + BELT_GAP + BELT_T / 2, az - TORSO_HD - 0.02)
+        q = (xs_, back[1], zf + 0.006)
+        d = np.array([buckle[0] - q[0], buckle[1] + 0.03 - q[1]])
+        chest_w = (d[1], -d[0], 0.0)
+        strap(part, pillar, back, np.cross((0, 1, 0), V(*back) - V(*pillar)))
+        strap(part, back, q, (1, 0, 0))
+        strap(part, q, (buckle[0], buckle[1] + 0.03, zf + 0.006), chest_w)
+        lap_end = (ax + s * 0.27, y_lap - 0.02, zf)
+        strap(part, buckle, lap_end, (buckle[1] - lap_end[1], lap_end[0] - buckle[0], 0.0))
+        box(part, (buckle[0] - 0.026, buckle[1] - 0.045, zf - 0.006), (buckle[0] + 0.026, buckle[1] + 0.04, zf + 0.008), M_CHROME)
+        box(part, (buckle[0] - 0.010, buckle[1] - 0.03, zf + 0.008), (buckle[0] + 0.010, buckle[1] - 0.005, zf + 0.012), M_REDB)
 
 
 def build_gear_and_brake():
@@ -2040,6 +2077,16 @@ def paint_dash_cluster():
         p.text(cx + 0.026, cy - 0.016, "E", 0.0065, (235, 60, 44, 255) if not glow else (255, 70, 40, 255))
         p.text(cx - 0.026, cy - 0.016, "F", 0.0065, ink)
         p.rect(cx - 0.007, cy - 0.043, cx + 0.007, cy - 0.032, ink)
+        # coolant temperature gauge above the fuel gauge, C at the viewer's left to H at the right; 0 deg = normal
+        hot = (235, 60, 44, 255) if not glow else (255, 70, 40, 255)
+        tx, ty, tr = 0.0, TEMP_B, TEMP_R
+        arc = lambda deg, rad: (tx - math.sin(math.radians(deg)) * rad, ty + math.cos(math.radians(deg)) * rad)
+        p.line([arc(d_, tr + 0.0022) for d_ in np.linspace(22, 50, 20)], hot, 0.0024)
+        for i in range(9):
+            th = -50 + 12.5 * i
+            p.line([arc(th, tr - (0.0068 if i % 4 == 0 else 0.0045)), arc(th, tr)], ink, 0.0014 if i % 4 == 0 else 0.0008)
+        p.text(tx + 0.0125, ty - 0.0075, "C", 0.0058, ink)
+        p.text(tx - 0.0125, ty - 0.0075, "H", 0.0058, hot)
         # odometer window under the rev counter
         p.rect(0.088 - 0.028, -0.052, 0.088 + 0.028, -0.036, (6, 6, 7, 255) if not glow else (0, 0, 0, 255), outline=(90, 90, 96, 255) if not glow else (80, 50, 10, 255), width=SS)
         p.text(0.088, -0.044, "128475.3", 0.0095, (230, 230, 220, 255) if not glow else amber)
@@ -2222,7 +2269,7 @@ def trans(v):
 
 
 def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0, handbrake=False, throttle=0.0, brake=False, wheel_spin=0.3,
-          panels=PANELS, body=True, wheel_part="wheel", dynamic=True):
+          panels=PANELS, body=True, wheel_part="wheel", dynamic=True, belts=(), temp=0.0):
     """Returns {layer: quads} with animated parts placed the way GolfRenderer places them."""
     I = np.eye(4)
     inst = defaultdict(list)
@@ -2238,11 +2285,14 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
         add("opaque_c", "body_paint")
         add("opaque", "body")
         add("glass", "glass")
+        add("opaque", "exhaust")
     for pn in panels:
         add("paint", pn + "_paint")
         add("opaque_c", pn + "_paint")
         add("opaque", pn)
         add("glass", pn + "_glass")
+        if pn.startswith("door_"):
+            add("opaque", "mirror_" + pn[-1])
     for i, (sx, wz) in enumerate(((1, WZF), (-1, WZF), (1, WZR), (-1, WZR))):
         M = trans((sx * WX, WY, wz))
         if wz > 0:
@@ -2251,8 +2301,10 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
             M = M @ rot_y(math.pi)
         if body:
             add("opaque", wheel_part, M @ rot_x(wheel_spin * (1 + 0.3 * i)))
-    for name, M in (dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake) if body and dynamic else []):
+    for name, M in (dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake, temp) if body and dynamic else []):
         add("opaque", name, M)
+    for i in belts:
+        add("opaque", "belt_worn_%d" % i)
     for l in lights:
         add("add", l)
     return inst
@@ -2261,17 +2313,17 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
 GEAR_POS = {-1: (-0.045, -0.05), 0: (0, 0), 1: (0.045, 0.05), 2: (0.045, -0.05), 3: (0, 0.05), 4: (0, -0.05), 5: (-0.045, 0.05)}
 
 
-def dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake):
+def dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake, temp=0.0):
     """Matrices for animated cabin parts; mirrors GolfRenderer."""
     out = []
     if "steering" in parts:
         out.append(("steering", trans(STEER_PIVOT) @ rot_x(math.radians(STEER_TILT)) @ rot_z(math.radians(steer * 120))))
     for pv in ANCHORS.get("wipers", []):
         out.append(("wiper", trans(pv) @ rot_x(math.radians(ANCHORS["wiper_tilt"])) @ rot_z(math.radians(wiper))))
-    for name, pv in (("needle_rpm", "dial_rpm"), ("needle_speed", "dial_speed"), ("needle_fuel", "dial_fuel")):
+    for name, pv in (("needle_rpm", "dial_rpm"), ("needle_speed", "dial_speed"), ("needle_fuel", "dial_fuel"), ("needle_temp", "dial_temp")):
         if name in parts and pv in ANCHORS:
             ang = {"needle_rpm": -135 + 270 * clamp(rpm / 7000, 0, 1), "needle_speed": -135 + 270 * clamp(speed * 3.6 / 220, 0, 1),
-                   "needle_fuel": -60 + 120 * clamp(fuel, 0, 1)}[name]
+                   "needle_fuel": -60 + 120 * clamp(fuel, 0, 1), "needle_temp": 50 * clamp(temp, -1, 1)}[name]
             out.append((name, trans(ANCHORS[pv]) @ rot_x(math.radians(ANCHORS["dial_tilt"])) @ rot_z(math.radians(ang))))
     if "gear_lever" in parts and "gear_pivot" in ANCHORS:
         gx, gz = GEAR_POS.get(gear, (0, 0))
@@ -2282,6 +2334,8 @@ def dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, 
         out.append(("handbrake", trans(ANCHORS["handbrake_pivot"]) @ rot_x(math.radians(-(12 + (26 if handbrake else 0))))))
     if "pedal_throttle" in parts and "pedal_throttle_pivot" in ANCHORS:
         out.append(("pedal_throttle", trans(ANCHORS["pedal_throttle_pivot"]) @ rot_x(math.radians(14 * throttle))))
+    if "pedal_clutch" in parts and "pedal_clutch_pivot" in ANCHORS:
+        out.append(("pedal_clutch", trans(ANCHORS["pedal_clutch_pivot"])))
     if "pedal_brake" in parts and "pedal_brake_pivot" in ANCHORS:
         out.append(("pedal_brake", trans(ANCHORS["pedal_brake_pivot"]) @ rot_x(math.radians(-10 * (1 if brake else 0)))))
     return out
@@ -2395,6 +2449,17 @@ def gen_cluster():
         d.line([((cx + math.sin(a) * (r - 5)) * K, (cy - math.cos(a) * (r - 5)) * K), ((cx + math.sin(a) * r) * K, (cy - math.cos(a) * r) * K)], fill=col, width=int((1.4 if i % 4 == 0 else 0.8) * K))
     d.text(((cx - 21) * K, (cy - 3) * K), "E", font=font(6.5 * K), fill=(235, 60, 44, 255), anchor="mm")
     d.text(((cx + 21) * K, (cy - 3) * K), "F", font=font(6.5 * K), fill=(236, 236, 230, 255), anchor="mm")
+    # coolant temperature gauge below the fuel gauge: centre (128, 105), needle 12 long, sweep -50 (C) .. +50 (H), 0 = straight up
+    tx, ty, tr = HUD_TEMP_C[0], HUD_TEMP_C[1], 15
+    tpt = lambda deg, rad: ((tx + math.sin(math.radians(deg)) * rad) * K, (ty - math.cos(math.radians(deg)) * rad) * K)
+    hot = (235, 60, 44, 255)
+    d.line([tpt(a_, tr + 2) for a_ in np.linspace(22, 50, 20)], fill=hot, width=int(1.6 * K), joint="curve")   # red zone
+    for i in range(9):
+        a_ = -50 + 12.5 * i
+        d.line([tpt(a_, tr - (5 if i % 4 == 0 else 3)), tpt(a_, tr)], fill=(236, 236, 230, 255), width=int((1.4 if i % 4 == 0 else 0.8) * K))
+    d.text(((tx - 18) * K, (ty - 5) * K), "C", font=font(6 * K), fill=(236, 236, 230, 255), anchor="mm")
+    d.text(((tx + 18) * K, (ty - 5) * K), "H", font=font(6 * K), fill=hot, anchor="mm")
+    d.ellipse([(tx - 2) * K, (ty - 2) * K, (tx + 2) * K, (ty + 2) * K], fill=(96, 96, 104, 255))
 
     # lamp sprites, 24x24 each at y=128
     def cell(i):
@@ -2432,6 +2497,37 @@ def gen_cluster():
     x, y = cell(8)   # wipers
     d.arc([x - 9 * K, y - 6 * K, x + 9 * K, y + 12 * K], 200, 340, fill=g, width=int(1.4 * K))
     d.line([(x, y + 8 * K), (x + 5 * K, y - 5 * K)], fill=g, width=int(1.4 * K))
+    # second lamp row at y=152: oil pressure, coolant, brakes, seat belt, tyre wear
+    def cell2(i):
+        return (i * 24 + 12) * K, (152 + 12) * K
+
+    x, y = cell2(0)   # oil can
+    d.polygon([(x - 8 * K, y - 1 * K), (x + 3 * K, y - 1 * K), (x + 3 * K, y + 6 * K), (x - 8 * K, y + 6 * K)], fill=rcol)
+    d.polygon([(x - 8 * K, y - 1 * K), (x - 6 * K, y - 4 * K), (x - 1 * K, y - 4 * K), (x + 3 * K, y - 1 * K)], fill=rcol)
+    d.line([(x + 3 * K, y + 1 * K), (x + 7 * K, y - 5 * K), (x + 10 * K, y - 5 * K)], fill=rcol, width=int(1.8 * K))
+    d.line([(x - 7 * K, y - 6 * K), (x - 3 * K, y - 6 * K)], fill=rcol, width=int(1.5 * K))
+    d.polygon([(x + 7 * K, y + 3 * K), (x + 5 * K, y + 7 * K), (x + 9 * K, y + 7 * K)], fill=rcol)
+    d.ellipse([x + 5 * K, y + 5 * K, x + 9 * K, y + 9 * K], fill=rcol)
+    x, y = cell2(1)   # thermometer in waves
+    d.rounded_rectangle([x - 2 * K, y - 9 * K, x + 1 * K, y + 3 * K], radius=int(1.5 * K), outline=rcol, width=int(1.4 * K))
+    d.ellipse([x - 4.5 * K, y + 1 * K, x + 3.5 * K, y + 9 * K], fill=rcol)
+    d.line([(x - 0.5 * K, y - 5 * K), (x - 0.5 * K, y + 3 * K)], fill=rcol, width=int(1.6 * K))
+    for yy in (-6, -2, 3, 7):
+        d.line([(x + 4 * K, y + yy * K), (x + 5.5 * K, y + (yy - 1.5) * K), (x + 7.5 * K, y + (yy + 1.5) * K), (x + 9 * K, y + yy * K)], fill=rcol, width=int(1.2 * K), joint="curve")
+    x, y = cell2(2)   # brake warning
+    d.ellipse([x - 8 * K, y - 8 * K, x + 8 * K, y + 8 * K], outline=rcol, width=int(1.8 * K))
+    d.text((x, y), "!", font=font(11 * K), fill=rcol, anchor="mm")
+    x, y = cell2(3)   # seat belt: seated figure with a diagonal strap
+    d.ellipse([x - 2.5 * K, y - 9 * K, x + 2.5 * K, y - 4 * K], fill=rcol)
+    d.polygon([(x - 4 * K, y - 3 * K), (x + 4 * K, y - 3 * K), (x + 5 * K, y + 3 * K), (x + 8 * K, y + 3 * K), (x + 8 * K, y + 8 * K), (x - 2 * K, y + 8 * K), (x - 4 * K, y + 3 * K)], fill=rcol)
+    d.line([(x - 4 * K, y - 3 * K), (x + 5 * K, y + 5 * K)], fill=(16, 16, 18, 255), width=int(1.8 * K))
+    d.line([(x - 3.5 * K, y - 3 * K), (x + 5.5 * K, y + 5 * K)], fill=rcol, width=int(0.8 * K))
+    x, y = cell2(4)   # tyre cross-section (horseshoe with tread feet) around an exclamation mark
+    d.arc([x - 8.5 * K, y - 10.5 * K, x + 8.5 * K, y + 6.5 * K], 150, 30, fill=amber, width=int(2.4 * K))
+    for sx in (-1, 1):
+        d.line([(x + sx * 7.4 * K, y + 1.5 * K), (x + sx * 7.4 * K, y + 8 * K)], fill=amber, width=int(2.4 * K))
+        d.line([(x + sx * 5.2 * K, y + 8 * K), (x + sx * 9.6 * K, y + 8 * K)], fill=amber, width=int(1.8 * K))
+    d.text((x, y - 0.5 * K), "!", font=font(10 * K), fill=amber, anchor="mm")
     im = im.resize((256, 256), Image.LANCZOS)
     os.makedirs(os.path.join(ASSETS, "textures/gui"), exist_ok=True)
     im.save(os.path.join(ASSETS, "textures/gui/cluster.png"))
@@ -2660,9 +2756,10 @@ def build_crash_bars():
         for x in (-0.40, 0.40):
             xbox((x - 0.03, 0.25, zr0), (x + 0.03, 0.37, zr1), M_PRIMERL)
     cyl("body", V(0.28, 0.36, 1.87), "z", 0.012, 0.012, 0.03, 8, M_DARKCH)                           # tow eye
-    xbox((-0.52, 0.22, -1.82), (-0.28, 0.37, -1.50), M_PRIMERL)                                     # silencer
+    xbox((-0.52, 0.22, -1.82), (-0.28, 0.37, -1.50), M_PRIMERL, "exhaust")                          # silencer
     for x in (-0.45, -0.34):
-        tube("body", [V(x, 0.24, -1.82), V(x, 0.24, -1.90)], 0.028, M_DARKCH, 10)
+        tube("exhaust", [V(x, 0.24, -1.82), V(x, 0.24, -1.90)], 0.028, M_DARKCH, 10)
+    ANCHORS["exhaust_mount"] = (-0.40, 0.295, -1.50)
 
 
 def build_door_jambs():
@@ -2784,7 +2881,7 @@ def build_tail_lamps_split():
 
 
 def build_mirrors_split():
-    _split_run(build_mirrors, [(name, lambda c, q, sg=sg: c[0] * sg > 0, ("body",), False) for name, sg in SIDES])
+    _split_run(build_mirrors, [("mirror_" + name[-1], lambda c, q, sg=sg: c[0] * sg > 0, ("body",), False) for name, sg in SIDES])
 
 
 def build_door_furniture_split():
@@ -2828,16 +2925,37 @@ def finish_panels():
         shell(SKINS[panel], 0.03, M_PRIMER, panel, skips.get(panel), hood if panel == "bonnet" else None)
 
 
-def panel_bounds(pn):
+def panel_bounds(pn, extra=()):
     pts = [v for k in ("_paint", "", "_glass") for p, uv, n in parts.get(pn + k, []) for v in p]
+    pts += [v for e in extra for p, uv, n in parts.get(e, []) for v in p]
     a = np.array(pts)
     return a.min(0), a.max(0)
 
 
+def _edge(part, axis, fn, out):
+    """Coordinate `out` on the part's extreme edge (fn = min / max along `axis`) at x = 0, and the edge position itself."""
+    pts = [v for p, uv, n in parts[part] for v in p]
+    e = fn(v[axis] for v in pts)
+    row = sorted((float(v[0]), float(v[out])) for v in pts if abs(v[axis] - e) < 1e-3)
+    return float(np.interp(0.0, [r[0] for r in row], [r[1] for r in row])), float(e)
+
+
 def build_panel_anchors():
     for pn in PANELS:
-        lo, hi = panel_bounds(pn)
+        # door centres keep including their mirror, as before the mirror became its own part
+        lo, hi = panel_bounds(pn, ("mirror_" + pn[-1],) if pn.startswith("door_") else ())
         ANCHORS[pn + "_center"] = tuple((lo + hi) / 2)
+    for k in ("mirror_l", "mirror_r", "exhaust"):
+        lo, hi = panel_bounds(k)
+        ANCHORS[k + "_center"] = tuple((lo + hi) / 2)
+    # hinge axes: bonnet rear edge and tailgate top edge (about X), door front edges at mid height (about the vertical)
+    y, z = _edge("bonnet_paint", 2, min, 1)
+    ANCHORS["bonnet_hinge"] = (0.0, y, z)
+    z, y = _edge("hatch_paint", 1, max, 2)
+    ANCHORS["hatch_hinge"] = (0.0, y, z)
+    for pn, sg in SIDES:
+        edge = sorted({(float(v[1]), abs(float(v[0]))) for p, uv, n in parts[pn + "_paint"] for v in p if abs(v[2] - DOOR_Z1) < 1e-3})
+        ANCHORS[pn + "_hinge"] = (sg * float(np.interp(0.64, [e[0] for e in edge], [e[1] for e in edge])), 0.64, DOOR_Z1)
 
 
 def _bonnet_y(x, z):
@@ -2880,8 +2998,50 @@ def verify_export(mesh):
         assert (c >= lo - 1e-6).all() and (c <= hi + 1e-6).all(), "%s_center %s outside bbox %s %s" % (pn, c, lo, hi)
         dup = sum(len(keys(n) & rest) for n in names)
         assert dup == 0, "%d quads of %s are duplicated on the body" % (dup, pn)
-    for n in ("wheel", "wheel_bare", "brake"):
+    for n in ("wheel", "wheel_bare", "brake", "tyre", "mirror_l", "mirror_r", "exhaust", "pedal_clutch", "needle_temp",
+              "belt_worn_0", "belt_worn_1", "belt_worn_2", "belt_worn_3"):
         assert P.get(n), n + " missing"
+    nq = lambda n: len(P.get(n, [])) // 23
+    assert nq("tyre") + nq("wheel_bare") == nq("wheel"), "tyre + wheel_bare != wheel"
+    assert keys("tyre") | keys("wheel_bare") == keys("wheel") and not keys("tyre") & keys("wheel_bare"), "tyre / wheel_bare quads differ from wheel"
+    A = mesh["anchors"]
+    for moved, stay in (("mirror_l", ("door_l", "door_r", "body")), ("mirror_r", ("door_l", "door_r", "body")),
+                        ("exhaust", ("body", "door_l", "door_r", "hatch", "bumper_rear", "bumper_rear_paint"))):
+        for n in stay:
+            assert not keys(moved) & keys(n), "%s quads still in %s" % (moved, n)
+    for k in ("mirror_l", "mirror_r", "exhaust"):
+        q = quads_of(k).reshape(-1, 3)
+        c = np.array(A[k + "_center"])
+        assert (c >= q.min(0) - 1e-6).all() and (c <= q.max(0) + 1e-6).all(), "%s_center outside its bbox" % k
+        assert np.allclose(c, (q.min(0) + q.max(0)) / 2, atol=2e-4), "%s_center is not the bbox centre" % k
+    ex = quads_of("exhaust").reshape(-1, 3)
+    assert abs(A["exhaust_mount"][2] - ex[:, 2].max()) < 0.02 and np.allclose(A["exhaust"], np.array(EXHAUST) * S, atol=1e-6), "exhaust anchors"
+    for k in ("pedal_clutch_pivot", "pedal_brake_pivot", "dial_temp", "dial_fuel"):
+        assert k in A, k + " missing"
+    assert A["pedal_clutch_pivot"][0] > A["pedal_brake_pivot"][0] > A["pedal_throttle_pivot"][0], "pedal order"
+    # hinge anchors lie on the stated panel edge (2 cm tolerance, scaled units)
+    def edge_ok(panel_parts, hinge, axes_extreme):
+        q = np.concatenate([quads_of(n).reshape(-1, 3) for n in panel_parts])
+        h = np.array(A[hinge])
+        for ax_, fn in axes_extreme:
+            assert abs(h[ax_] - fn(q[:, ax_])) < 0.02, "%s off its panel edge (axis %d: %.3f vs %.3f)" % (hinge, ax_, h[ax_], fn(q[:, ax_]))
+        assert q[:, 0].min() - 0.02 <= h[0] <= q[:, 0].max() + 0.02 and q[:, 1].min() - 0.02 <= h[1] <= q[:, 1].max() + 0.02 and q[:, 2].min() - 0.02 <= h[2] <= q[:, 2].max() + 0.02, hinge + " outside its panel"
+        return q
+    edge_ok(["bonnet_paint"], "bonnet_hinge", [(2, np.min)])
+    edge_ok(["hatch_paint"], "hatch_hinge", [(1, np.max)])
+    assert abs(A["bonnet_hinge"][0]) < 0.02 and abs(A["hatch_hinge"][0]) < 0.02, "hinge not on the centre line"
+    for dn in ("door_l", "door_r"):
+        q = quads_of(dn + "_paint").reshape(-1, 3)
+        h = np.array(A[dn + "_hinge"])
+        front = q[np.abs(q[:, 2] - DOOR_Z1 * S) < 1e-3]            # the door skin's front shut line
+        assert abs(h[2] - DOOR_Z1 * S) < 0.02, dn + " hinge not on the front edge"
+        near = front[np.abs(front[:, 1] - h[1]) < 0.2]
+        assert len(near) and np.abs(near[:, 0] - h[0]).min() < 0.02, "%s hinge %s is not on the door skin" % (dn, h)
+        assert q[:, 1].min() + 0.25 * (q[:, 1].max() - q[:, 1].min()) < h[1] < q[:, 1].max() - 0.25 * (q[:, 1].max() - q[:, 1].min()), dn + " hinge not near mid height"
+    for i in range(4):
+        q = quads_of("belt_worn_%d" % i).reshape(-1, 3)
+        s_ = np.array(A["seats"][i])
+        assert (np.abs(q[:, 0] - s_[0]) < 0.45).all() and (q[:, 1] > s_[1]).all(), "belt_worn_%d strays from its seat" % i
     worst = 9.0
     for p, uv, n in ENGINE_QUADS:
         for v in p:
@@ -2900,7 +3060,7 @@ def build_all():
                build_windscreen_rear_split, build_roof, build_deck_strips_split, build_underbody, build_flares, build_wheel, build_headlamps,
                build_grille_badge, build_front_extras_split, build_tail_lamps_split, build_mirrors_split, build_door_furniture_split, build_dash,
                build_dials_and_pedals, build_floor_and_shell_split, build_rear_riser, build_doorcards_split, build_headliner_and_roof_items,
-               build_seats, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams, build_engine_bay, build_crash_bars, build_door_jambs, build_boot_aperture, finish_panels, build_panel_anchors):
+               build_seats, build_worn_belts, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams, build_engine_bay, build_crash_bars, build_door_jambs, build_boot_aperture, finish_panels, build_panel_anchors):
         step(fn)
 
 
@@ -2934,7 +3094,7 @@ def stripped_previews(det, paint):
     tiles = []
     for pn in PANELS:
         for inside in (False, True):
-            lo, hi = panel_bounds(pn)
+            lo, hi = panel_bounds(pn, ("mirror_" + pn[-1],) if pn.startswith("door_") else ())
             c = (lo + hi) / 2
             d = np.array(PANEL_VIEWS[pn], float)
             d /= np.linalg.norm(d)

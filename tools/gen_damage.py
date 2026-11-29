@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the crash-damage textures: the shattered-glass overlay and the debris shards.
+"""Draws the crash-damage textures: shattered glass, debris shards, scraped paint and road dirt.
 
 Run from the repository root:  python3 tools/gen_damage.py
 The crack texture is stretched over each pane by the renderer, so it is one self-contained pane of cracks.
@@ -60,6 +60,60 @@ def shards(rng):
     print("wrote 4 shard textures")
 
 
+def wrapped(size, paint):
+    """Runs paint(draw, dx, dy) for every tile offset that can reach the image, so the result repeats seamlessly."""
+    img = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    for dx in (-size * SS, 0, size * SS):
+        for dy in (-size * SS, 0, size * SS):
+            paint(draw, dx, dy)
+    return img
+
+
+def scratches(rng):
+    """Paint scraped off by sliding along the road: long streaks down to primer and bare steel, running along u."""
+    size = 256
+    n = size * SS
+    marks = []
+    for _ in range(260):
+        x, y = rng.uniform(0, n), rng.uniform(0, n)
+        length = n * rng.choice([0.05, 0.1, 0.2, 0.4, 0.7])
+        width = SS * rng.choice([1, 1, 2, 2, 3, 6])
+        steel = rng.random() < 0.6
+        tone = rng.randint(150, 200) if steel else rng.randint(70, 110)
+        colour = (tone, tone, tone + 6, rng.randint(170, 245)) if steel else (tone + 30, tone + 10, tone, rng.randint(150, 220))
+        marks.append((x, y, length, rng.uniform(-0.03, 0.03) * length, width, colour))
+
+    def paint(draw, dx, dy):
+        for x, y, length, drift, width, colour in marks:
+            draw.line([(x + dx, y + dy), (x + dx + length, y + dy + drift)], fill=colour, width=width)
+
+    img = wrapped(size, paint).resize((size, size), Image.LANCZOS)
+    img.save(os.path.join(ROOT, "src/main/resources/assets/golfgti/textures/entity/scratches.png"))
+    print("wrote scratches.png")
+
+
+def dirt(rng):
+    """Dried mud thrown up by the wheels: a brown film with darker clots and a few clean specks."""
+    size = 128
+    n = size * SS
+    blobs = []
+    for _ in range(900):
+        r = SS * rng.choice([1, 1, 2, 2, 3, 5, 9, 14])
+        tone = rng.uniform(0.7, 1.15)
+        colour = (int(96 * tone), int(74 * tone), int(50 * tone), rng.randint(110, 235))
+        blobs.append((rng.uniform(0, n), rng.uniform(0, n), r, r * rng.uniform(0.6, 1.5), colour))
+
+    def paint(draw, dx, dy):
+        for x, y, rx, ry, colour in blobs:
+            draw.ellipse([x + dx - rx, y + dy - ry, x + dx + rx, y + dy + ry], fill=colour)
+
+    img = wrapped(size, paint).filter(ImageFilter.GaussianBlur(SS * 0.8)).resize((size, size), Image.LANCZOS)
+    film = Image.new("RGBA", (size, size), (104, 82, 58, 150))
+    Image.alpha_composite(film, img).save(os.path.join(ROOT, "src/main/resources/assets/golfgti/textures/entity/dirt.png"))
+    print("wrote dirt.png")
+
+
 def main():
     rng = random.Random(1987)
     n = SIZE * SS
@@ -73,6 +127,8 @@ def main():
     img.save(OUT)
     print("wrote", os.path.relpath(OUT, ROOT))
     shards(rng)
+    scratches(rng)
+    dirt(rng)
 
 
 if __name__ == "__main__":
