@@ -11,6 +11,7 @@
   "death.attack.run_over.player": "%1$s was run over by %2$s",
   "death.attack.run_over.item": "%1$s was run over by %2$s",
   "golfgti.msg.fuel": "Fuel: %s / %s l",
+  "golfgti.msg.repair": "Bodywork %s%% · engine %s%%",
   "golfgti.msg.auto_on": "Shift assist on: the gearbox changes for you",
   "golfgti.msg.auto_off": "Shift assist off: manual gearbox",
   "golfgti.msg.hint": "%s ignition · %s/%s gears · %s lights · %s handbrake",
