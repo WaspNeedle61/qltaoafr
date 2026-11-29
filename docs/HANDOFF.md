@@ -8,7 +8,7 @@ with `README.md` (player-facing description of every feature).
 - Repository `WaspNeedle61/qltaoafr`. `main` holds only a one-line README. All of the mod lives on branch
   `hoplite/pella-2b163c21`, open as pull request #1 ("Add Golf GTI Mk2 car mod for Fabric 1.21.1").
 - Fabric mod for Minecraft 1.21.1, Yarn mappings, Java 21, Fabric Loom 1.9.2. Mod id `golfgti`.
-- Build: `./gradlew build` (JDK 21). The jar is `build/libs/golf-gti-mk2-1.0.0.jar`.
+- Build: `./gradlew build` (JDK 21). The jar is `build/libs/golf-gti-mk2-1.1.0.jar`.
 
 ## What the user asked for, in order
 
