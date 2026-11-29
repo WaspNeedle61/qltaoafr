@@ -7,6 +7,10 @@ import dev.golfgti.client.render.SmokeParticle;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
+import dev.golfgti.net.CrashFxPayload;
+import dev.golfgti.client.render.CrashFx;
+import dev.golfgti.client.render.DebrisRenderer;
+import dev.golfgti.client.render.ShardParticle;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -23,6 +27,10 @@ public class GolfGtiClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityRendererRegistry.register(GolfGti.GOLF, GolfRenderer::new);
+		EntityRendererRegistry.register(GolfGti.DEBRIS, DebrisRenderer::new);
+		ParticleFactoryRegistry.getInstance().register(GolfGti.SHARD, ShardParticle.Factory::new);
+		ClientPlayNetworking.registerGlobalReceiver(CrashFxPayload.ID, (payload, context) -> CrashFx.spawn(context.client().world, payload));
+		GolfEntity.clientScrape = CrashFx::scrape;
 		ParticleFactoryRegistry.getInstance().register(GolfGti.EXHAUST, SmokeParticle.Exhaust::new);
 		ParticleFactoryRegistry.getInstance().register(GolfGti.TIRE_SMOKE, SmokeParticle.TireSmoke::new);
 
@@ -42,10 +50,10 @@ public class GolfGtiClient implements ClientModInitializer {
 			int flags = (car.hasDriveFlag(GolfEntity.D_BRAKE) ? GolfEntity.D_BRAKE : 0)
 					| (car.hasDriveFlag(GolfEntity.D_SKID) ? GolfEntity.D_SKID : 0)
 					| (car.hasDriveFlag(GolfEntity.D_WHEELSPIN) ? GolfEntity.D_WHEELSPIN : 0);
-			ClientPlayNetworking.send(new CarStatePayload(car.getGear(), car.getRpm(), car.getSpeed(), car.getSteer(), car.getThrottle(), flags));
+			ClientPlayNetworking.send(new CarStatePayload(car.getGear(), car.getRpm(), car.getSpeed(), car.getSteer(), car.getThrottle(), flags, car.getRoll(), car.getTumblePitch()));
 		};
 
-		GolfEntity.clientImpactSender = (forward, lateral, vertical) -> ClientPlayNetworking.send(new CarImpactPayload(forward, lateral, vertical));
+		GolfEntity.clientImpactSender = (forward, lateral, vertical, roof) -> ClientPlayNetworking.send(new CarImpactPayload(forward, lateral, vertical, roof));
 		DriverControls.register();
 		ClientTickEvents.START_CLIENT_TICK.register(DriverControls::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick);
