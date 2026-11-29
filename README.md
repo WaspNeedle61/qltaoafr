@@ -20,7 +20,7 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 | Get out | Sneak |
 | Accelerate / brake | Forward / back |
 | Steer | Left / right |
-| Handbrake lever (toggle) | Jump |
+| Handbrake lever (toggle); rock an overturned car back onto its wheels | Jump |
 | Ignition | I |
 | Shift up / down | R / V |
 | Shift assist on/off | M |
@@ -30,6 +30,7 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 | Hazard lights | N |
 | Horn | B |
 | Wipers | Y |
+| Head unit | U |
 
 All car keys can be rebound under *Options → Controls → Golf GTI Mk2*.
 
@@ -46,10 +47,23 @@ To set off: get in, press **I**, release the handbrake with **Jump**, press **R*
 
 A crash is measured by the speed the collision takes out of the car and by where it lands on the body.
 
-- **Crush zones**: the front and rear corners and both sides deform separately. The bodywork visibly crumples, buckles and scuffs where it was hit; about 30 km/h into a wall dents the nose, 50 km/h breaks the headlamps, 80 km/h or more writes the front off.
-- **Parts that break**: headlamps and tail lamps stop working on the side that was hit, windows shatter, tyres puncture, the radiator bursts (steam, then an engine that overheats and seizes if you keep driving), the fuel tank leaks after a hard rear impact.
-- **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension and flat tyres pull the car to one side, add drag and cost grip. A very hard frontal crash can set the engine bay on fire.
-- **The crash itself**: the car rebounds a little, an off-centre hit spins it, a parked car that is hit takes the opposite damage and is shunted away, long drops damage the suspension and tyres, and occupants are hurt in proportion to the impact.
+- **Crushing**: the front and rear corners, both sides and the roof deform separately, and the bodywork visibly folds, buckles and scuffs where it was hit. About 30 km/h into a wall dents the nose, 50 km/h breaks the headlamps, 80 km/h or more writes the front off, and far beyond that the whole shell folds.
+- **Parts that come off**: bonnet, bumpers, front doors, tailgate and wheels are torn off by hard hits and fly, bounce and roll away as wreckage, leaving the engine bay, crash bars and door openings exposed. Shards of paint, steel and glass and showers of sparks are thrown in the direction of travel. Wreckage is cleared away after a minute and a half.
+- **Rollovers**: tripped sideways the car rolls over; stopped dead from high speed the tail comes up and over; a block-high rock or ledge taken above about 45 km/h is no longer climbed but launches the car into a tumble. It rolls for as long as it is still travelling, scrapes along on its bodywork and comes to rest on its wheels or its roof, which is crushed a little more by every landing. Use the car, or press **Jump** from inside, to heave an overturned car back onto its wheels.
+- **Parts that break**: headlamps and tail lamps stop working on the side that was hit, windows crack and then fall out, tyres puncture, the radiator bursts (steam, then an engine that overheats and seizes if you keep driving), the fuel tank leaks.
+- **Fire and explosion**: the harder the hit, the likelier the engine bay catches fire. The fire spreads over the whole car, blackens the paint, burns the occupants and anybody standing next to it, and after a while reaches the fuel tank: the car explodes, throws its panels and wheels clear and is left as a burnt-out shell worth three iron ingots. An empty tank cannot explode. Water, rain eventually, or a water bucket puts the fire out. The blast breaks blocks only if the `mobGriefing` game rule allows it and never starts block fires.
+- **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension, flat tyres and missing wheels pull the car to one side, add drag and cost grip. An overturned car stalls.
+- **Other cars and blasts**: a parked car that is hit takes the opposite damage and is shunted away, and an explosion nearby (TNT, a creeper, another car) batters the side facing it.
+
+## Head unit
+
+Press **U** in any seat to open the head unit. It plays your own music: put `.ogg` (Vorbis) or `.wav` files into the `golfgti/tracks` folder inside the game directory (the head unit has a button that opens it) and press *Rescan*. Pick a track from the list, skip back and forth, stop, and set the volume; when a track ends the next one starts.
+
+The music is heard inside the car and, more quietly, by anybody standing near it. On a server only the file name is shared: other players hear the track if they have a file of the same name in their own folder, and nothing otherwise. MP3 is not supported, because the game has no decoder for it.
+
+## Languages
+
+English and Russian.
 
 ## Building
 

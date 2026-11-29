@@ -1,11 +1,14 @@
 package dev.golfgti;
 
 import dev.golfgti.block.HeadlightGlowBlock;
+import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
+import dev.golfgti.net.CrashFxPayload;
+import dev.golfgti.net.RadioPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -43,6 +46,14 @@ public class GolfGti implements ModInitializer {
 					.trackingTickInterval(2)
 					.build("golf_gti"));
 
+	/** A panel or wheel torn off a car in a crash. */
+	public static final EntityType<DebrisEntity> DEBRIS = Registry.register(Registries.ENTITY_TYPE, id("debris"),
+			EntityType.Builder.<DebrisEntity>create(DebrisEntity::new, SpawnGroup.MISC)
+					.dimensions(0.7f, 0.4f)
+					.maxTrackingRange(8)
+					.trackingTickInterval(2)
+					.build("debris"));
+
 	public static final Block HEADLIGHT_GLOW = Registry.register(Registries.BLOCK, id("headlight_glow"),
 			new HeadlightGlowBlock(AbstractBlock.Settings.create()
 					.replaceable()
@@ -67,9 +78,14 @@ public class GolfGti implements ModInitializer {
 	public static final SoundEvent SHIFT = sound("shift");
 	public static final SoundEvent DOOR = sound("door");
 	public static final SoundEvent SWITCH = sound("switch");
+	/** Carrier for the head unit: the audio itself is streamed from the listener's own track files. */
+	public static final SoundEvent RADIO = sound("radio");
 
 	public static final SimpleParticleType EXHAUST = Registry.register(Registries.PARTICLE_TYPE, id("exhaust"), FabricParticleTypes.simple());
 	public static final SimpleParticleType TIRE_SMOKE = Registry.register(Registries.PARTICLE_TYPE, id("tire_smoke"), FabricParticleTypes.simple());
+
+	/** Shards of metal and glass and sparks; only ever spawned by the client's crash effects. */
+	public static final SimpleParticleType SHARD = Registry.register(Registries.PARTICLE_TYPE, id("shard"), FabricParticleTypes.simple());
 
 	public static final RegistryKey<DamageType> RUN_OVER = RegistryKey.of(RegistryKeys.DAMAGE_TYPE, id("run_over"));
 
@@ -92,6 +108,8 @@ public class GolfGti implements ModInitializer {
 		PayloadTypeRegistry.playC2S().register(CarStatePayload.ID, CarStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarActionPayload.ID, CarActionPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarImpactPayload.ID, CarImpactPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(CrashFxPayload.ID, CrashFxPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(RadioPayload.ID, RadioPayload.CODEC);
 
 		// Only the player in the driver's seat may steer the car's state.
 		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {
@@ -102,6 +120,12 @@ public class GolfGti implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(CarImpactPayload.ID, (payload, context) -> {
 			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
 				car.applyDriverImpact(payload);
+			}
+		});
+		// Anybody sitting in the car can reach the head unit
+		ServerPlayNetworking.registerGlobalReceiver(RadioPayload.ID, (payload, context) -> {
+			if (context.player().getVehicle() instanceof GolfEntity car) {
+				car.setRadio(payload.track(), payload.volume(), payload.restart());
 			}
 		});
 		ServerPlayNetworking.registerGlobalReceiver(CarActionPayload.ID, (payload, context) -> {
