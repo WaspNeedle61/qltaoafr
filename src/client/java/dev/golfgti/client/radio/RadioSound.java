@@ -29,6 +29,7 @@ public class RadioSound extends MovingSoundInstance {
 	private final Path file;
 	private final String track;
 	private final int seq;
+	private final float from;
 
 	public RadioSound(GolfEntity car, Path file) {
 		super(GolfGti.RADIO, SoundCategory.RECORDS, SoundInstance.createRandom());
@@ -36,6 +37,8 @@ public class RadioSound extends MovingSoundInstance {
 		this.file = file;
 		this.track = car.getRadioTrack();
 		this.seq = car.getRadioSeq();
+		// With nobody aboard to move it on, a stereo left playing goes round and round its one track
+		this.from = car.hasPassengers() ? Math.max(0f, car.getRadioPosition() / 20f) : 0f;
 		this.repeat = false;
 		this.relative = true;
 		this.attenuationType = SoundInstance.AttenuationType.NONE;
@@ -79,7 +82,7 @@ public class RadioSound extends MovingSoundInstance {
 	public CompletableFuture<AudioStream> getAudioStream(SoundLoader loader, Identifier id, boolean repeatInstantly) {
 		return CompletableFuture.supplyAsync(() -> {
 			try {
-				return TrackLibrary.open(this.file);
+				return TrackLibrary.open(this.file, this.from);
 			} catch (IOException e) {
 				throw new CompletionException(e);
 			}

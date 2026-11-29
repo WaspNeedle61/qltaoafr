@@ -23,6 +23,9 @@ public class HeadUnitScreen extends Screen {
 
 	private final GolfEntity car;
 	private List<String> tracks = List.of();
+	private String playlist = "";
+	private ButtonWidget shuffleButton;
+	private ButtonWidget playlistButton;
 	private int scroll;
 	private int left;
 	private int top;
@@ -36,20 +39,63 @@ public class HeadUnitScreen extends Screen {
 	protected void init() {
 		this.left = (this.width - WIDTH) / 2;
 		this.top = (this.height - HEIGHT) / 2;
-		this.tracks = TrackLibrary.rescan();
+		TrackLibrary.rescan();
+		// Open on the playlist of whatever is playing
+		if (!this.car.getRadioTrack().isEmpty() && TrackLibrary.tracks().contains(this.car.getRadioTrack())) {
+			this.playlist = TrackLibrary.playlist(this.car.getRadioTrack());
+		}
+		showPlaylist();
 		int y = this.top + 56;
-		addDrawableChild(ButtonWidget.builder(Text.literal("<<"), button -> step(-1)).dimensions(this.left + 12, y, 36, 18).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("\u25B6 / \u25A0"), button -> playOrStop()).dimensions(this.left + 52, y, 52, 18).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal(">>"), button -> step(1)).dimensions(this.left + 108, y, 36, 18).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("<<"), button -> step(-1)).dimensions(this.left + 12, y, 28, 18).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal("\u25B6 / \u25A0"), button -> playOrStop()).dimensions(this.left + 43, y, 40, 18).build());
+		addDrawableChild(ButtonWidget.builder(Text.literal(">>"), button -> step(1)).dimensions(this.left + 86, y, 28, 18).build());
+		this.shuffleButton = addDrawableChild(ButtonWidget.builder(shuffleLabel(), button -> {
+			RadioPlayer.shuffle = !RadioPlayer.shuffle;
+			button.setMessage(shuffleLabel());
+		}).dimensions(this.left + 117, y, 55, 18).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("\u2212"), button -> volume(-1)).dimensions(this.left + 176, y, 36, 18).build());
 		addDrawableChild(ButtonWidget.builder(Text.literal("+"), button -> volume(1)).dimensions(this.left + 216, y, 36, 18).build());
 		int bottom = this.top + HEIGHT - 26;
-		addDrawableChild(ButtonWidget.builder(Text.translatable("golfgti.radio.open_folder"), button -> Util.getOperatingSystem().open(TrackLibrary.folder().toFile()))
-				.dimensions(this.left + 12, bottom, 150, 18).build());
+		addDrawableChild(ButtonWidget.builder(Text.translatable("golfgti.radio.folder"), button -> Util.getOperatingSystem().open(TrackLibrary.folder().toFile()))
+				.dimensions(this.left + 12, bottom, 60, 18).build());
+		this.playlistButton = addDrawableChild(ButtonWidget.builder(playlistLabel(), button -> {
+			List<String> lists = TrackLibrary.playlists();
+			this.playlist = lists.get((lists.indexOf(this.playlist) + 1) % lists.size());
+			showPlaylist();
+			button.setMessage(playlistLabel());
+		}).dimensions(this.left + 75, bottom, 112, 18).build());
 		addDrawableChild(ButtonWidget.builder(Text.translatable("golfgti.radio.rescan"), button -> {
-			this.tracks = TrackLibrary.rescan();
-			this.scroll = 0;
-		}).dimensions(this.left + 166, bottom, 86, 18).build());
+			TrackLibrary.rescan();
+			showPlaylist();
+			this.playlistButton.setMessage(playlistLabel());
+		}).dimensions(this.left + 190, bottom, 62, 18).build());
+	}
+
+	private void showPlaylist() {
+		if (!TrackLibrary.playlists().contains(this.playlist)) {
+			this.playlist = "";
+		}
+		this.tracks = TrackLibrary.tracks(this.playlist);
+		this.scroll = 0;
+	}
+
+	private Text shuffleLabel() {
+		return Text.translatable(RadioPlayer.shuffle ? "golfgti.radio.shuffle" : "golfgti.radio.in_order");
+	}
+
+	private Text playlistLabel() {
+		return this.playlist.isEmpty() ? Text.translatable("golfgti.radio.all_tracks") : Text.literal(this.textRenderer.trimToWidth(this.playlist.replace('_', ' '), 104));
+	}
+
+	/** Length of the playing track in seconds, or 0 while that is not known. */
+	private float length() {
+		java.nio.file.Path file = TrackLibrary.find(this.car.getRadioTrack());
+		return file == null ? 0f : TrackLibrary.duration(file);
+	}
+
+	private static String clock(float seconds) {
+		int whole = Math.max(0, (int) seconds);
+		return whole / 60 + ":" + (whole % 60 < 10 ? "0" : "") + whole % 60;
 	}
 
 	private void play(String track) {
@@ -65,7 +111,8 @@ public class HeadUnitScreen extends Screen {
 	}
 
 	private void step(int direction) {
-		String next = TrackLibrary.neighbour(this.car.getRadioTrack(), direction);
+		String current = this.car.getRadioTrack();
+		String next = TrackLibrary.neighbour(current.isEmpty() && !this.tracks.isEmpty() ? this.tracks.get(0) : current, direction, RadioPlayer.shuffle);
 		if (next != null) {
 			play(next);
 		}
@@ -88,6 +135,12 @@ public class HeadUnitScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		// The bar under the title: click where in the track to go
+		float length = length();
+		if (button == 0 && length > 0f && mouseX >= this.left + 16 && mouseX < this.left + WIDTH - 16 && mouseY >= this.top + 26 && mouseY < this.top + 34) {
+			RadioPlayer.seek(this.car, (float) ((mouseX - this.left - 16) / (WIDTH - 32)) * length);
+			return true;
+		}
 		if (button == 0 && mouseX >= this.left + 12 && mouseX < this.left + WIDTH - 12 && mouseY >= listTop() && mouseY < listTop() + ROWS * ROW) {
 			int index = this.scroll + (int) ((mouseY - listTop()) / ROW);
 			if (index < this.tracks.size()) {
@@ -136,11 +189,26 @@ public class HeadUnitScreen extends Screen {
 		for (int i = 0; i < GolfEntity.RADIO_MAX_VOLUME; i++) {
 			context.fill(bars + i * 6, this.top + 35, bars + i * 6 + 4, this.top + 43, i < this.car.getRadioVolume() ? AMBER : AMBER_DIM);
 		}
+		String count = "";
 		if (!this.tracks.isEmpty()) {
 			int index = this.tracks.indexOf(playing);
-			String count = (index < 0 ? "--" : Integer.toString(index + 1)) + "/" + this.tracks.size();
-			context.drawText(this.textRenderer, count, this.left + WIDTH - 16 - this.textRenderer.getWidth(count), this.top + 35, AMBER, false);
+			count = (index < 0 ? "--" : Integer.toString(index + 1)) + "/" + this.tracks.size();
 		}
+		if (!playing.isEmpty()) {
+			// How far through the track, as a bar to click on and as a clock
+			float length = length();
+			float at = this.car.getRadioPosition() / 20f;
+			context.fill(this.left + 16, this.top + 29, this.left + WIDTH - 16, this.top + 31, AMBER_DIM);
+			if (length > 0f) {
+				int done = (int) (inner * MathHelper.clamp(at / length, 0f, 1f));
+				context.fill(this.left + 16, this.top + 29, this.left + 16 + done, this.top + 31, AMBER);
+				context.fill(this.left + 15 + done, this.top + 27, this.left + 17 + done, this.top + 33, AMBER);
+				count = clock(Math.min(at, length)) + " / " + clock(length) + "   " + count;
+			} else {
+				count = clock(at) + "   " + count;
+			}
+		}
+		context.drawText(this.textRenderer, count, this.left + WIDTH - 16 - this.textRenderer.getWidth(count), this.top + 35, AMBER, false);
 
 		if (this.tracks.isEmpty()) {
 			context.drawCenteredTextWithShadow(this.textRenderer, Text.translatable("golfgti.radio.no_tracks"), this.left + WIDTH / 2, listTop() + 14, 0xFFB0B0B8);

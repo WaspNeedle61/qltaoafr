@@ -4,6 +4,7 @@ import dev.golfgti.GolfGti;
 import dev.golfgti.net.CarActionPayload;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CrashFxPayload;
+import java.util.UUID;
 import java.util.HashMap;
 import dev.golfgti.net.CarStatePayload;
 import java.util.HashSet;
@@ -248,6 +249,8 @@ public class GolfEntity extends Entity {
 	/** File name of the track the head unit is playing, or empty when it is stopped. */
 	private static final TrackedData<String> RADIO_TRACK = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.STRING);
 	/** Bumped whenever a track is started, so that clients restart playback even for the same file. */
+	/** The world time at which the playing track was, or would have been, at its beginning. */
+	private static final TrackedData<Integer> RADIO_START = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> RADIO_SEQ = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> RADIO_VOLUME = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	public static final int RADIO_MAX_VOLUME = 10;
@@ -431,6 +434,7 @@ public class GolfEntity extends Entity {
 		builder.add(RIGHT_SEQ, 0);
 		builder.add(RADIO_TRACK, "");
 		builder.add(RADIO_SEQ, 0);
+		builder.add(RADIO_START, 0);
 		builder.add(RADIO_VOLUME, 6);
 		builder.add(LOOSE, 0);
 		builder.add(TEMP, 0f);
@@ -617,8 +621,29 @@ public class GolfEntity extends Entity {
 	 * file name on, so it accepts nothing that could be read as a path.
 	 */
 	public void setRadio(String track, int volume, boolean restart) {
-		if (track.length() > RADIO_NAME_LENGTH || track.contains("/") || track.contains("\\") || track.contains("..")
-				|| track.chars().anyMatch(Character::isISOControl)) {
+		setRadio(track, volume, restart, -1, null);
+	}
+
+	/** How many ticks into its track the head unit is. */
+	public int getRadioPosition() {
+		return (int) getWorld().getTime() - this.dataTracker.get(RADIO_START);
+	}
+
+	/** The player who chose the track that is playing, and so has the file. */
+	public UUID getRadioOwner() {
+		return this.radioOwner;
+	}
+
+	private UUID radioOwner;
+
+	/**
+	 * @param position where to pick the track up, in ticks from its start; negative to leave that alone
+	 * @param by the player at the controls, if any
+	 */
+	public void setRadio(String track, int volume, boolean restart, int position, UUID by) {
+		// A track may sit in one folder, a playlist, and no deeper
+		if (track.length() > RADIO_NAME_LENGTH || track.indexOf('/') != track.lastIndexOf('/') || track.startsWith("/") || track.endsWith("/")
+				|| track.contains("\\") || track.contains("..") || track.chars().anyMatch(Character::isISOControl)) {
 			return;
 		}
 		// A burnt-out car plays nothing
@@ -626,10 +651,17 @@ public class GolfEntity extends Entity {
 			track = "";
 		}
 		this.dataTracker.set(RADIO_VOLUME, MathHelper.clamp(volume, 0, RADIO_MAX_VOLUME));
-		if (!track.equals(getRadioTrack()) || restart && !track.isEmpty()) {
+		boolean seek = position >= 0 && !track.isEmpty();
+		if (!track.equals(getRadioTrack()) || (restart || seek) && !track.isEmpty()) {
+			if (!track.equals(getRadioTrack()) && by != null) {
+				this.radioOwner = by;
+			}
 			this.dataTracker.set(RADIO_TRACK, track);
+			this.dataTracker.set(RADIO_START, (int) getWorld().getTime() - Math.max(0, position));
 			this.dataTracker.set(RADIO_SEQ, getRadioSeq() + 1);
-			playSound(GolfGti.SWITCH, 0.6f, 1.1f);
+			if (!seek) {
+				playSound(GolfGti.SWITCH, 0.6f, 1.1f);
+			}
 		}
 	}
 
@@ -2887,6 +2919,7 @@ public class GolfEntity extends Entity {
 		nbt.putInt("Scrapes", this.dataTracker.get(SCRAPES));
 		nbt.putString("RadioTrack", getRadioTrack());
 		nbt.putInt("RadioVolume", getRadioVolume());
+		nbt.putInt("RadioPosition", getRadioPosition());
 		nbt.put("Trunk", this.trunk.toNbtList(getRegistryManager()));
 	}
 
@@ -2927,7 +2960,7 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(DIRT, this.dirtExact);
 		this.dataTracker.set(SCRAPES, nbt.getInt("Scrapes") & 0xFFFFFF);
 		if (nbt.contains("RadioVolume", NbtElement.INT_TYPE)) {
-			setRadio(nbt.getString("RadioTrack"), nbt.getInt("RadioVolume"), false);
+			setRadio(nbt.getString("RadioTrack"), nbt.getInt("RadioVolume"), false, Math.max(0, nbt.getInt("RadioPosition")), null);
 		}
 		this.trunk.readNbtList(nbt.getList("Trunk", NbtElement.COMPOUND_TYPE), getRegistryManager());
 	}

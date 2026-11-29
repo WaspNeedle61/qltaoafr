@@ -10,6 +10,9 @@ import dev.golfgti.net.CarStatePayload;
 import dev.golfgti.net.CrashFxPayload;
 import dev.golfgti.net.RadioPayload;
 import dev.golfgti.net.SmashPayload;
+import dev.golfgti.net.TrackChunkPayload;
+import dev.golfgti.net.TrackRequestPayload;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -122,6 +125,13 @@ public class GolfGti implements ModInitializer {
 		PayloadTypeRegistry.playS2C().register(CrashFxPayload.ID, CrashFxPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(RadioPayload.ID, RadioPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(SmashPayload.ID, SmashPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(TrackRequestPayload.ID, TrackRequestPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(TrackRequestPayload.ID, TrackRequestPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(TrackChunkPayload.ID, TrackChunkPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(TrackChunkPayload.ID, TrackChunkPayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(TrackRequestPayload.ID, (payload, context) -> TrackRelay.request(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(TrackChunkPayload.ID, (payload, context) -> TrackRelay.receive(context.player(), payload));
+		ServerTickEvents.END_SERVER_TICK.register(TrackRelay::tick);
 
 		// Only the player in the driver's seat may steer the car's state.
 		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {
@@ -137,7 +147,7 @@ public class GolfGti implements ModInitializer {
 		// Anybody sitting in the car can reach the head unit
 		ServerPlayNetworking.registerGlobalReceiver(RadioPayload.ID, (payload, context) -> {
 			if (context.player().getVehicle() instanceof GolfEntity car) {
-				car.setRadio(payload.track(), payload.volume(), payload.restart());
+				car.setRadio(payload.track(), payload.volume(), payload.restart(), payload.position(), context.player().getUuid());
 			}
 		});
 		ServerPlayNetworking.registerGlobalReceiver(SmashPayload.ID, (payload, context) -> {
