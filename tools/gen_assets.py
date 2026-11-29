@@ -2985,8 +2985,8 @@ def _edge(part, axis, fn, out):
 
 
 def build_panel_anchors():
+    for pn in PANELS:
         lo, hi = panel_bounds(pn)
-        lo, hi = panel_bounds(pn, ("mirror_" + pn[-1],) if pn.startswith("door_") else ())
         ANCHORS[pn + "_center"] = tuple((lo + hi) / 2)
     for k in ("mirror_l", "mirror_r", "exhaust"):
         lo, hi = panel_bounds(k)
