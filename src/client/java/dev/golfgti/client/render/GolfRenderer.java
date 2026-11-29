@@ -2,6 +2,8 @@ package dev.golfgti.client.render;
 
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
@@ -21,6 +23,48 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private static final Identifier PAINT = GolfGti.id("textures/entity/golf_gti_paint.png");
 	private static final int FULL_BRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
 	private static final int NO_OVERLAY = OverlayTexture.DEFAULT_UV;
+
+	/** Dial sweeps matching the cluster art: rev counter 0-7000 rpm, speedometer 0-220 km/h, fuel gauge E-F. */
+	private static final float DIAL_START = -135f;
+	private static final float DIAL_SWEEP = 270f;
+	private static final float RPM_MAX = 7000f;
+	private static final float KMH_MAX = 220f;
+	private static final float FUEL_START = -60f;
+	private static final float FUEL_SWEEP = 120f;
+	/** Handbrake lever rests at 12 degrees and rises another 26 when applied. */
+	private static final float HANDBRAKE_REST = 12f;
+	private static final float HANDBRAKE_TRAVEL = 26f;
+	private static final float THROTTLE_PEDAL_TRAVEL = 14f;
+	private static final float BRAKE_PEDAL_TRAVEL = 10f;
+
+	/**
+	 * Gear lever positions in the 020 five-speed H pattern: column (+1 = driver's side, the 1-2 column) and row
+	 * (+1 = forward row 1-3-5, -1 = back row 2-4-R). Neutral rests in the middle of the gate between 3 and 4.
+	 */
+	private static final int[][] GEAR_CELLS = {
+			{-1, -1},   // reverse, behind fifth
+			{0, 0},     // neutral
+			{1, 1},     // first
+			{1, -1},    // second
+			{0, 1},     // third
+			{0, -1},    // fourth
+			{-1, 1},    // fifth
+	};
+
+	/** Smoothed cockpit animation state, one per car; lives only on the render thread. */
+	private static final class Cabin {
+		float time = Float.NaN;
+		float kmh;
+		float rpm;
+		float fuel;
+		float leverX;
+		float leverZ;
+		float handbrake;
+		float throttle;
+		float brake;
+	}
+
+	private final Map<GolfEntity, Cabin> cabins = new WeakHashMap<>();
 
 	public GolfRenderer(EntityRendererFactory.Context context) {
 		super(context);
@@ -85,6 +129,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	}
 
 	private void drawCabinParts(GolfEntity car, float tickDelta, MatrixStack matrices, VertexConsumer consumer, int light) {
+		Cabin cabin = this.cabins.computeIfAbsent(car, key -> new Cabin());
+		advance(cabin, car, tickDelta);
+
 		float[] column = CarMesh.anchor("steering");
 		matrices.push();
 		matrices.translate(column[0], column[1], column[2]);
@@ -92,6 +139,12 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-MathHelper.lerp(tickDelta, car.prevSteer, car.getSteer()) * 130f));
 		CarMesh.draw("steering", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 		matrices.pop();
+
+		drawNeedles(cabin, matrices, consumer, light);
+		drawGearLever(cabin, matrices, consumer, light);
+		hinge("handbrake", "handbrake_pivot", -(HANDBRAKE_REST + HANDBRAKE_TRAVEL * cabin.handbrake), matrices, consumer, light);
+		hinge("pedal_throttle", "pedal_throttle_pivot", THROTTLE_PEDAL_TRAVEL * cabin.throttle, matrices, consumer, light);
+		hinge("pedal_brake", "pedal_brake_pivot", -BRAKE_PEDAL_TRAVEL * cabin.brake, matrices, consumer, light);
 
 		// Parked flat along the scuttle; one sweep goes up and back
 		float phase = MathHelper.lerp(tickDelta, car.prevWiperPhase, car.wiperPhase);
@@ -106,6 +159,98 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			CarMesh.draw("wiper", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 			matrices.pop();
 		}
+	}
+
+	/** Eases the cockpit state towards the car's current state and returns the elapsed ticks since the last frame. */
+	private static float advance(Cabin cabin, GolfEntity car, float tickDelta) {
+		float now = car.age + tickDelta;
+		boolean fresh = Float.isNaN(cabin.time);
+		float dt = fresh ? 0f : MathHelper.clamp(now - cabin.time, 0f, 4f);
+		cabin.time = now;
+
+		float kmh = Math.abs(car.getSpeed()) * 3.6f;
+		float rpm = MathHelper.lerp(tickDelta, car.prevRpm, car.getRpm());
+		float fuel = MathHelper.clamp(car.getFuel() / GolfEntity.TANK_LITRES, 0f, 1f);
+		float hand = car.hasSwitch(GolfEntity.F_HANDBRAKE) ? 1f : 0f;
+		float brake = car.hasDriveFlag(GolfEntity.D_BRAKE) ? 1f : 0f;
+		float throttle = MathHelper.clamp(car.getThrottle(), 0f, 1f);
+		if (fresh) {
+			cabin.kmh = kmh;
+			cabin.rpm = rpm;
+			cabin.fuel = fuel;
+			cabin.handbrake = hand;
+			cabin.brake = brake;
+			cabin.throttle = throttle;
+			int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
+			cabin.leverX = cell[0] * CarMesh.anchor("gear_pattern")[0];
+			cabin.leverZ = cell[1] * CarMesh.anchor("gear_pattern")[1];
+			return dt;
+		}
+		cabin.kmh = approach(cabin.kmh, kmh, 0.45f, dt);
+		cabin.rpm = approach(cabin.rpm, rpm, 0.55f, dt);
+		cabin.fuel = approach(cabin.fuel, fuel, 0.06f, dt);
+		cabin.handbrake = approach(cabin.handbrake, hand, 0.30f, dt);
+		cabin.brake = approach(cabin.brake, brake, 0.55f, dt);
+		cabin.throttle = approach(cabin.throttle, throttle, 0.45f, dt);
+
+		// Gear lever travels through the neutral gate when it changes column
+		float[] pattern = CarMesh.anchor("gear_pattern");
+		int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
+		float targetX = cell[0] * pattern[0];
+		float targetZ = cell[1] * pattern[1];
+		if (Math.abs(cabin.leverX - targetX) > 0.0005f) {
+			cabin.leverZ = approach(cabin.leverZ, 0f, 0.6f, dt);
+			if (Math.abs(cabin.leverZ) < 0.12f * pattern[1]) {
+				cabin.leverX = approach(cabin.leverX, targetX, 0.5f, dt);
+			}
+		} else {
+			cabin.leverX = targetX;
+			cabin.leverZ = approach(cabin.leverZ, targetZ, 0.6f, dt);
+		}
+		return dt;
+	}
+
+	private static float approach(float current, float target, float rate, float dt) {
+		return current + (target - current) * (1f - (float) Math.exp(-rate * dt));
+	}
+
+	private void drawNeedles(Cabin cabin, MatrixStack matrices, VertexConsumer consumer, int light) {
+		float tilt = CarMesh.anchor("dial_tilt")[0];
+		needle("needle_rpm", "dial_rpm", tilt, DIAL_START + DIAL_SWEEP * MathHelper.clamp(cabin.rpm / RPM_MAX, 0f, 1f), matrices, consumer, light);
+		needle("needle_speed", "dial_speed", tilt, DIAL_START + DIAL_SWEEP * MathHelper.clamp(cabin.kmh / KMH_MAX, 0f, 1f), matrices, consumer, light);
+		needle("needle_fuel", "dial_fuel", tilt, FUEL_START + FUEL_SWEEP * cabin.fuel, matrices, consumer, light);
+	}
+
+	/** Needles are modelled in the dial plane pointing up; positive angles sweep clockwise as the driver sees it. */
+	private void needle(String part, String anchor, float tilt, float angle, MatrixStack matrices, VertexConsumer consumer, int light) {
+		float[] pivot = CarMesh.anchor(anchor);
+		matrices.push();
+		matrices.translate(pivot[0], pivot[1], pivot[2]);
+		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(tilt));
+		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(angle));
+		CarMesh.draw(part, matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
+		matrices.pop();
+	}
+
+	private void drawGearLever(Cabin cabin, MatrixStack matrices, VertexConsumer consumer, int light) {
+		float[] pivot = CarMesh.anchor("gear_pivot");
+		float length = CarMesh.anchor("gear_len")[0];
+		matrices.push();
+		matrices.translate(pivot[0], pivot[1], pivot[2]);
+		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((float) Math.toDegrees(Math.atan2(-cabin.leverX, length))));
+		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float) Math.toDegrees(Math.atan2(cabin.leverZ, length))));
+		CarMesh.draw("gear_lever", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
+		matrices.pop();
+	}
+
+	/** Parts hinged about a horizontal axis across the car: handbrake and pedals. */
+	private void hinge(String part, String anchor, float degrees, MatrixStack matrices, VertexConsumer consumer, int light) {
+		float[] pivot = CarMesh.anchor(anchor);
+		matrices.push();
+		matrices.translate(pivot[0], pivot[1], pivot[2]);
+		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(degrees));
+		CarMesh.draw(part, matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
+		matrices.pop();
 	}
 
 	/** Additive overlays for every lamp that is lit, plus the headlight beams. */
