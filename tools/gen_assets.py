@@ -992,6 +992,7 @@ def build_wheel():
         cyl("wheel", V(0.052, 0.060 * math.cos(a), 0.060 * math.sin(a)), "x", 0.008, 0.008, 0.012, 5, M_DARKCH, caps=(False, True))
     # rim without its tyre, and the disc / hub left behind when a wheel is torn off
     parts["wheel_bare"] = list(parts["wheel"][n_tyre:])
+    parts["tyre"] = list(parts["wheel"][:n_tyre])
     parts["brake"] = list(parts["wheel"][n_disc0:n_disc1])
     lathe("brake", [(0.030, 0.045), (0.036, 0.040), (0.036, 0.0)], 10, flat(M_DARKCH), -1)
     for k in range(5):
@@ -1129,8 +1130,8 @@ def build_tail_lamps():
     # exhaust tailpipe
     ex = V(*EXHAUST)
     for dx in (0.0, 0.11):
-        cyl("body", V(ex[0] + dx, ex[1], -1.90), "z", 0.028, 0.028, -0.13, 12, M_CHROME, caps=(False, False))
-        ring_flat("body", ex[0] + dx, ex[1], -2.03, 0.028, 0.022, 12, M_DARKCH, -1)
+        cyl("exhaust", V(ex[0] + dx, ex[1], -1.90), "z", 0.028, 0.028, -0.13, 12, M_CHROME, caps=(False, False))
+        ring_flat("exhaust", ex[0] + dx, ex[1], -2.03, 0.028, 0.022, 12, M_DARKCH, -1)
     # tow-eye cover on the rear valance
     box("body", (0.40, 0.215, -1.99), (0.46, 0.245, -1.97), M_BLACK)
 
@@ -1237,6 +1238,8 @@ DASH_PROF = [(0.93, 0.950), (0.80, 0.958), (0.70, 0.958), (0.66, 0.958), (0.62, 
 DASH_XT = [-0.78, -0.60, -0.40, -0.20, 0.0, 0.10, 0.178, 0.19, 0.30, 0.45, 0.565, 0.582, 0.64, 0.78]
 CLUSTER_C = (0.38, 0.915)
 CLUSTER_TILT = 15.2
+HUD_TEMP_C = (128, 105)                               # HUD coolant gauge pivot in the 256x256 sheet; needle 12 long, sweep -50..+50
+TEMP_B, TEMP_R, TEMP_NEEDLE = 0.020, 0.024, 0.019     # coolant gauge: pivot height above the cluster centre, tick radius, needle length
 BIN_X0, BIN_X1 = 0.19, 0.57
 
 
@@ -1302,6 +1305,7 @@ def build_dash():
     ANCHORS["dial_speed"] = (CLUSTER_C[0] - 0.088, CLUSTER_C[1], cluster_z(CLUSTER_C[1]) - 0.004)
     ANCHORS["dial_rpm"] = (CLUSTER_C[0] + 0.088, CLUSTER_C[1], cluster_z(CLUSTER_C[1]) - 0.004)
     ANCHORS["dial_fuel"] = (CLUSTER_C[0], 0.858, cluster_z(0.858) - 0.004)
+    ANCHORS["dial_temp"] = (CLUSTER_C[0], CLUSTER_C[1] + TEMP_B, cluster_z(CLUSTER_C[1] + TEMP_B) - 0.004)
     ANCHORS["dial_tilt"] = CLUSTER_TILT
     # centre stack: vents, radio, heater controls, ashtray
     for sgn in (1, -1):
@@ -1361,18 +1365,16 @@ def build_dials_and_pedals():
     needle("needle_speed", 0.064, 0.014, 0.0028, M_ORANGE)
     needle("needle_rpm", 0.064, 0.014, 0.0028, M_ORANGE)
     needle("needle_fuel", 0.027, 0.006, 0.0018, M_ORANGE)
+    needle("needle_temp", TEMP_NEEDLE, 0.005, 0.0016, M_ORANGE)
     # pedals: clutch and brake hang from the bulkhead, throttle is floor hinged
     for x, name, kind in ((0.50, "pedal_clutch", "hang"), (0.385, "pedal_brake", "hang"), (0.27, "pedal_throttle", "floor")):
         if kind == "hang":
             piv = V(x, 0.66, 0.80)
-            parts_ = "body" if name == "pedal_clutch" else name
-            org = V(0, 0, 0) if parts_ == "body" else piv
-            a = piv - org
-            obox(parts_, a, a + V(0, -0.27, -0.06), 0.012, 0.010, V(1, 0, 0), M_PLAS2)
+            a = V(0, 0, 0)
+            obox(name, a, a + V(0, -0.27, -0.06), 0.012, 0.010, V(1, 0, 0), M_PLAS2)
             pad_c = a + V(0, -0.28, -0.065)
-            obox(parts_, pad_c + V(0, 0.045, 0.006), pad_c + V(0, -0.045, -0.006), 0.075, 0.012, V(1, 0, 0), M_BLACK)
-            if parts_ != "body":
-                ANCHORS[name + "_pivot"] = (x, 0.66, 0.80)
+            obox(name, pad_c + V(0, 0.045, 0.006), pad_c + V(0, -0.045, -0.006), 0.075, 0.012, V(1, 0, 0), M_BLACK)
+            ANCHORS[name + "_pivot"] = (x, 0.66, 0.80)
         else:
             piv = V(x, 0.265, 0.84)
             a = V(0, 0, 0)
@@ -2040,6 +2042,16 @@ def paint_dash_cluster():
         p.text(cx + 0.026, cy - 0.016, "E", 0.0065, (235, 60, 44, 255) if not glow else (255, 70, 40, 255))
         p.text(cx - 0.026, cy - 0.016, "F", 0.0065, ink)
         p.rect(cx - 0.007, cy - 0.043, cx + 0.007, cy - 0.032, ink)
+        # coolant temperature gauge above the fuel gauge, C at the viewer's left to H at the right; 0 deg = normal
+        hot = (235, 60, 44, 255) if not glow else (255, 70, 40, 255)
+        tx, ty, tr = 0.0, TEMP_B, TEMP_R
+        arc = lambda deg, rad: (tx - math.sin(math.radians(deg)) * rad, ty + math.cos(math.radians(deg)) * rad)
+        p.line([arc(d_, tr - 0.0025) for d_ in np.linspace(22, 50, 8)], hot, 0.0034)
+        for i in range(9):
+            th = -50 + 12.5 * i
+            p.line([arc(th, tr - (0.0068 if i % 4 == 0 else 0.0045)), arc(th, tr)], hot if th > 20 else ink, 0.0014 if i % 4 == 0 else 0.0008)
+        p.text(tx + 0.0125, ty - 0.0075, "C", 0.0058, ink)
+        p.text(tx - 0.0125, ty - 0.0075, "H", 0.0058, hot)
         # odometer window under the rev counter
         p.rect(0.088 - 0.028, -0.052, 0.088 + 0.028, -0.036, (6, 6, 7, 255) if not glow else (0, 0, 0, 255), outline=(90, 90, 96, 255) if not glow else (80, 50, 10, 255), width=SS)
         p.text(0.088, -0.044, "128475.3", 0.0095, (230, 230, 220, 255) if not glow else amber)
@@ -2395,6 +2407,17 @@ def gen_cluster():
         d.line([((cx + math.sin(a) * (r - 5)) * K, (cy - math.cos(a) * (r - 5)) * K), ((cx + math.sin(a) * r) * K, (cy - math.cos(a) * r) * K)], fill=col, width=int((1.4 if i % 4 == 0 else 0.8) * K))
     d.text(((cx - 21) * K, (cy - 3) * K), "E", font=font(6.5 * K), fill=(235, 60, 44, 255), anchor="mm")
     d.text(((cx + 21) * K, (cy - 3) * K), "F", font=font(6.5 * K), fill=(236, 236, 230, 255), anchor="mm")
+    # coolant temperature gauge below the fuel gauge: centre (128, 105), needle 12 long, sweep -50 (C) .. +50 (H), 0 = straight up
+    tx, ty, tr = HUD_TEMP_C[0], HUD_TEMP_C[1], 15
+    tpt = lambda deg, rad: ((tx + math.sin(math.radians(deg)) * rad) * K, (ty - math.cos(math.radians(deg)) * rad) * K)
+    hot = (235, 60, 44, 255)
+    d.line([tpt(a_, tr - 2) for a_ in np.linspace(22, 50, 8)], fill=hot, width=int(2.4 * K), joint="curve")
+    for i in range(9):
+        a_ = -50 + 12.5 * i
+        d.line([tpt(a_, tr - (5 if i % 4 == 0 else 3)), tpt(a_, tr)], fill=hot if a_ > 20 else (236, 236, 230, 255), width=int((1.4 if i % 4 == 0 else 0.8) * K))
+    d.text(((tx - 18) * K, (ty - 5) * K), "C", font=font(6 * K), fill=(236, 236, 230, 255), anchor="mm")
+    d.text(((tx + 18) * K, (ty - 5) * K), "H", font=font(6 * K), fill=hot, anchor="mm")
+    d.ellipse([(tx - 2) * K, (ty - 2) * K, (tx + 2) * K, (ty + 2) * K], fill=(96, 96, 104, 255))
 
     # lamp sprites, 24x24 each at y=128
     def cell(i):
@@ -2432,6 +2455,37 @@ def gen_cluster():
     x, y = cell(8)   # wipers
     d.arc([x - 9 * K, y - 6 * K, x + 9 * K, y + 12 * K], 200, 340, fill=g, width=int(1.4 * K))
     d.line([(x, y + 8 * K), (x + 5 * K, y - 5 * K)], fill=g, width=int(1.4 * K))
+    # second lamp row at y=152: oil pressure, coolant, brakes, seat belt, tyre wear
+    def cell2(i):
+        return (i * 24 + 12) * K, (152 + 12) * K
+
+    x, y = cell2(0)   # oil can
+    d.polygon([(x - 8 * K, y - 1 * K), (x + 3 * K, y - 1 * K), (x + 3 * K, y + 6 * K), (x - 8 * K, y + 6 * K)], fill=rcol)
+    d.polygon([(x - 8 * K, y - 1 * K), (x - 6 * K, y - 4 * K), (x - 1 * K, y - 4 * K), (x + 3 * K, y - 1 * K)], fill=rcol)
+    d.line([(x + 3 * K, y + 1 * K), (x + 7 * K, y - 5 * K), (x + 10 * K, y - 5 * K)], fill=rcol, width=int(1.8 * K))
+    d.line([(x - 7 * K, y - 6 * K), (x - 3 * K, y - 6 * K)], fill=rcol, width=int(1.5 * K))
+    d.polygon([(x + 7 * K, y + 3 * K), (x + 5 * K, y + 7 * K), (x + 9 * K, y + 7 * K)], fill=rcol)
+    d.ellipse([x + 5 * K, y + 5 * K, x + 9 * K, y + 9 * K], fill=rcol)
+    x, y = cell2(1)   # thermometer in waves
+    d.rounded_rectangle([x - 2 * K, y - 9 * K, x + 1 * K, y + 3 * K], radius=int(1.5 * K), outline=rcol, width=int(1.4 * K))
+    d.ellipse([x - 4.5 * K, y + 1 * K, x + 3.5 * K, y + 9 * K], fill=rcol)
+    d.line([(x - 0.5 * K, y - 5 * K), (x - 0.5 * K, y + 3 * K)], fill=rcol, width=int(1.6 * K))
+    for yy in (-6, -2, 3, 7):
+        d.line([(x + 4 * K, y + yy * K), (x + 5.5 * K, y + (yy - 1.5) * K), (x + 7.5 * K, y + (yy + 1.5) * K), (x + 9 * K, y + yy * K)], fill=rcol, width=int(1.2 * K), joint="curve")
+    x, y = cell2(2)   # brake warning
+    d.ellipse([x - 8 * K, y - 8 * K, x + 8 * K, y + 8 * K], outline=rcol, width=int(1.8 * K))
+    d.text((x, y), "!", font=font(11 * K), fill=rcol, anchor="mm")
+    x, y = cell2(3)   # seat belt: seated figure with a diagonal strap
+    d.ellipse([x - 2.5 * K, y - 9 * K, x + 2.5 * K, y - 4 * K], fill=rcol)
+    d.polygon([(x - 4 * K, y - 3 * K), (x + 4 * K, y - 3 * K), (x + 5 * K, y + 3 * K), (x + 8 * K, y + 3 * K), (x + 8 * K, y + 8 * K), (x - 2 * K, y + 8 * K), (x - 4 * K, y + 3 * K)], fill=rcol)
+    d.line([(x - 4 * K, y - 3 * K), (x + 5 * K, y + 5 * K)], fill=(16, 16, 18, 255), width=int(1.8 * K))
+    d.line([(x - 3.5 * K, y - 3 * K), (x + 5.5 * K, y + 5 * K)], fill=rcol, width=int(0.8 * K))
+    x, y = cell2(4)   # tyre cross-section with an exclamation mark
+    d.chord([x - 9 * K, y - 8 * K, x + 9 * K, y + 10 * K], 180, 360, fill=amber)
+    d.rectangle([x - 9 * K, y + 1 * K, x + 9 * K, y + 5 * K], fill=amber)
+    d.rectangle([x - 7 * K, y + 1 * K, x + 7 * K, y + 3 * K], fill=amber)
+    d.rectangle([x - 5.5 * K, y - 1 * K, x + 5.5 * K, y + 5 * K], fill=(16, 16, 18, 255))
+    d.text((x, y + 1 * K), "!", font=font(9 * K), fill=amber, anchor="mm")
     im = im.resize((256, 256), Image.LANCZOS)
     os.makedirs(os.path.join(ASSETS, "textures/gui"), exist_ok=True)
     im.save(os.path.join(ASSETS, "textures/gui/cluster.png"))
@@ -2660,9 +2714,10 @@ def build_crash_bars():
         for x in (-0.40, 0.40):
             xbox((x - 0.03, 0.25, zr0), (x + 0.03, 0.37, zr1), M_PRIMERL)
     cyl("body", V(0.28, 0.36, 1.87), "z", 0.012, 0.012, 0.03, 8, M_DARKCH)                           # tow eye
-    xbox((-0.52, 0.22, -1.82), (-0.28, 0.37, -1.50), M_PRIMERL)                                     # silencer
+    xbox((-0.52, 0.22, -1.82), (-0.28, 0.37, -1.50), M_PRIMERL, "exhaust")                          # silencer
     for x in (-0.45, -0.34):
-        tube("body", [V(x, 0.24, -1.82), V(x, 0.24, -1.90)], 0.028, M_DARKCH, 10)
+        tube("exhaust", [V(x, 0.24, -1.82), V(x, 0.24, -1.90)], 0.028, M_DARKCH, 10)
+    ANCHORS["exhaust_mount"] = (-0.40, 0.295, -1.50)
 
 
 def build_door_jambs():
@@ -2784,7 +2839,7 @@ def build_tail_lamps_split():
 
 
 def build_mirrors_split():
-    _split_run(build_mirrors, [(name, lambda c, q, sg=sg: c[0] * sg > 0, ("body",), False) for name, sg in SIDES])
+    _split_run(build_mirrors, [("mirror_" + name[-1], lambda c, q, sg=sg: c[0] * sg > 0, ("body",), False) for name, sg in SIDES])
 
 
 def build_door_furniture_split():
