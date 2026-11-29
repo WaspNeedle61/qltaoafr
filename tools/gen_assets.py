@@ -174,6 +174,54 @@ def noise_overlay(panel, amount, seed, grain=1):
 # ---------------------------------------------------------------- mesh -----
 parts = defaultdict(list)
 
+# Removable panels: P_paint (painted skin, culled), P (trim and inner skin), P_glass.
+PANELS = ("bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch")
+SPLIT_KINDS = {"body_paint": "_paint", "body": "", "glass": "_glass"}
+
+
+def mark():
+    return {k: len(parts[k]) for k in SPLIT_KINDS}
+
+
+def claim(m, panel, pred=None, kinds=None):
+    """Move quads appended since mark m (optionally those passing pred(centroid, quad)) into the panel's parts."""
+    for k in (kinds or SPLIT_KINDS):
+        keep, moved = [], []
+        for q in parts[k][m[k]:]:
+            (moved if pred is None or pred(sum(q[0]) / 4, q) else keep).append(q)
+        parts[k][m[k]:] = keep
+        if moved:
+            parts[panel + SPLIT_KINDS[k]].extend(moved)
+
+
+def _vkey(v):
+    return tuple(int(round(float(c) * 5000)) for c in v)
+
+
+def shell(quads, depth, mat, part, skip_edge=None):
+    """Inner skin `depth` behind outward-wound quads, plus a lip along every open edge."""
+    acc = {}
+    for p, uv, n in quads:
+        for v in p:
+            acc[_vkey(v)] = acc.get(_vkey(v), 0) + n
+    off = {k: -(v / (np.linalg.norm(v) + 1e-9)) * depth for k, v in acc.items()}
+    edges = {}
+    for p, uv, n in quads:
+        o = [off[_vkey(v)] for v in p]
+        quad(part, [p[i] + o[i] for i in (3, 2, 1, 0)], [mat.c()] * 4, -n)
+        for i in range(4):
+            a, b = p[i], p[(i + 1) % 4]
+            ka, kb = _vkey(a), _vkey(b)
+            if ka == kb:
+                continue
+            e = (min(ka, kb), max(ka, kb))
+            edges.setdefault(e, [0, a, b])[0] += 1
+    for cnt, a, b in edges.values():
+        if cnt != 1 or (skip_edge and skip_edge(a, b)):
+            continue
+        oa, ob = off[_vkey(a)], off[_vkey(b)]
+        quad(part, [a, b, b + ob, a + oa], [mat.c()] * 4)
+
 
 def V(*a):
     return np.array(a, float)
@@ -507,6 +555,15 @@ M_LEATHER = swp((22, 22, 23, 255))
 M_VISOR = swp((70, 68, 64, 255))
 M_ORANGE = swp((240, 90, 20, 255))
 M_PILLAR = swp((44, 44, 48, 255))
+M_PRIMER = swp((62, 62, 66, 255))        # inner skins of the removable panels
+M_PRIMERL = swp((104, 102, 100, 255))    # crash bars, brackets, bare metal
+M_ENG = swp((126, 124, 120, 255))        # engine block / gearbox casting
+M_ENGD = swp((52, 50, 48, 255))
+M_BATT = swp((24, 34, 54, 255))
+M_HOSE = swp((16, 16, 18, 255))
+M_COOLANT = swp((190, 196, 205, 255))
+M_RAD = swp((30, 30, 33, 255))
+M_ORANGEH = swp((200, 110, 24, 255))
 
 
 # ================================================================ BODY ====
@@ -538,7 +595,11 @@ def arch_ticks(wz, n=N_ARCH):
     return ts
 
 
-TUB_Y = [0.20, 0.235, 0.29, 0.40, 0.52, 0.53, 0.595, 0.60, 0.70, 0.77, 0.80, 0.86, 0.935]
+DOOR_Z0, DOOR_Z1 = -0.56, 0.80      # door shut lines (rear, front); door bottom edge at y = DOOR_Y0
+DOOR_Y0 = 0.322
+BUMP_Y = 0.545                      # top of both bumpers
+BUMP_ZF, BUMP_ZR = WZF + RA + 0.003, WZR - RA - 0.003     # where the bumper wrap meets the wheel arches
+TUB_Y = [0.20, 0.235, 0.29, 0.322, 0.40, 0.52, 0.53, 0.545, 0.595, 0.60, 0.70, 0.77, 0.80, 0.86, 0.935]
 # greenhouse side breakpoints (z) per row y: A, A-in, glass, door-glass end, B, B-in, quarter start, quarter end, C-in, C
 YG = [BELT, 0.962, 0.985, 1.07, 1.16, 1.25, 1.32, 1.345, ROOFE]
 ROWD = [0, 0, 1, 1, 1, 1, 1, 0, 0]
@@ -565,7 +626,7 @@ def tub_z_ticks():
     zs += arch_ticks(WZR)
     zs += [-0.72, -0.705, -0.535, -0.52]
     zs += arch_ticks(WZF)
-    zs += [0.89, 0.905, 0.95, -1.60, -1.615, -1.80]
+    zs += [0.89, 0.905, 0.95, -1.60, -1.615, -1.80, DOOR_Z0, DOOR_Z1]
     zs += list(np.linspace(WZF + RA + 0.003, ZS1, 4))[1:]
     zs = sorted(zs)
     out = [zs[0]]
@@ -888,14 +949,17 @@ def build_wheel():
     lathe("wheel", half[:5], n, sw)
     lathe("wheel", [half[4], half[5], (0.0, 0.290), (-0.060, 0.290), (-0.078, 0.282)], n, tread_uv)
     lathe("wheel", [(-0.078, 0.282), (-0.0925, 0.232), (-0.074, 0.188)], n, sw)
+    n_tyre = len(parts["wheel"])
     # rim lip, barrel and dish
     lathe("wheel", [(0.074, 0.188), (0.083, 0.178), (0.060, 0.168)], n, flat(M_ALLOY), -1)
     lathe("wheel", [(0.060, 0.168), (-0.074, 0.180), (-0.074, 0.188)], n, flat(M_DARKCH), -1)
     lathe("wheel", [(-0.030, 0.170), (-0.030, 0.060)], n, flat(M_GREY), -1)
     # vented, drilled brake disc with its hat
+    n_disc0 = len(parts["wheel"])
     lathe("wheel", [(0.008, 0.140), (0.008, 0.075)], n, lambda p, i, k, dk, nn: P_BRAKE.uv(p[2], p[1]), -1)
     lathe("wheel", [(0.008, 0.140), (-0.010, 0.140)], n, flat(M_DARKCH))
     lathe("wheel", [(-0.010, 0.075), (0.030, 0.058), (0.030, 0.045)], 10, flat(M_GREY))
+    n_disc1 = len(parts["wheel"])
     # five twin alloy spokes
     for s in range(5):
         a0 = 2 * math.pi * s / 5 + math.pi / 2
@@ -919,6 +983,13 @@ def build_wheel():
     for k in range(5):
         a = 2 * math.pi * k / 5 + 0.3
         cyl("wheel", V(0.052, 0.060 * math.cos(a), 0.060 * math.sin(a)), "x", 0.008, 0.008, 0.012, 5, M_DARKCH, caps=(False, True))
+    # rim without its tyre, and the disc / hub left behind when a wheel is torn off
+    parts["wheel_bare"] = list(parts["wheel"][n_tyre:])
+    parts["brake"] = list(parts["wheel"][n_disc0:n_disc1])
+    lathe("brake", [(0.030, 0.045), (0.036, 0.040), (0.036, 0.0)], 10, flat(M_DARKCH), -1)
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + 0.3
+        cyl("brake", V(0.036, 0.030 * math.cos(a), 0.030 * math.sin(a)), "x", 0.006, 0.006, 0.026, 5, M_CHROME, caps=(False, True))
 
 
 # ======================================================== EXTERIOR DETAIL ==
@@ -2141,7 +2212,8 @@ def trans(v):
     return m
 
 
-def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0, handbrake=False, throttle=0.0, brake=False, wheel_spin=0.3):
+def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0, handbrake=False, throttle=0.0, brake=False, wheel_spin=0.3,
+          panels=PANELS, body=True, wheel_part="wheel", dynamic=True):
     """Returns {layer: quads} with animated parts placed the way GolfRenderer places them."""
     I = np.eye(4)
     inst = defaultdict(list)
@@ -2152,19 +2224,26 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
             nn = M[:3, :3] @ n
             inst[layer].append((pp, uv, nn))
 
-    add("paint", "body_paint")
-    add("opaque_c", "body_paint")
-    add("opaque", "body")
+    if body:
+        add("paint", "body_paint")
+        add("opaque_c", "body_paint")
+        add("opaque", "body")
+        add("glass", "glass")
+    for pn in panels:
+        add("paint", pn + "_paint")
+        add("opaque_c", pn + "_paint")
+        add("opaque", pn)
+        add("glass", pn + "_glass")
     for i, (sx, wz) in enumerate(((1, WZF), (-1, WZF), (1, WZR), (-1, WZR))):
         M = trans((sx * WX, WY, wz))
         if wz > 0:
             M = M @ rot_y(math.radians(steer * 30))
         if sx < 0:
             M = M @ rot_y(math.pi)
-        add("opaque", "wheel", M @ rot_x(wheel_spin * (1 + 0.3 * i)))
-    for name, M in dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake):
+        if body:
+            add("opaque", wheel_part, M @ rot_x(wheel_spin * (1 + 0.3 * i)))
+    for name, M in (dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake) if body and dynamic else []):
         add("opaque", name, M)
-    add("glass", "glass")
     for l in lights:
         add("add", l)
     return inst
@@ -2426,15 +2505,120 @@ def step(fn):
         print("  %-30s +%d" % (getattr(fn, "__name__", "?"), n1 - n0))
 
 
+SKINS = defaultdict(list)       # outer painted skins per panel that get an inner skin
+SIDES = (("door_l", 1), ("door_r", -1))
+
+
+def _split_run(fn, rules):
+    """Run a builder and move its quads into panels; rules = [(panel, pred, kinds, skin)]."""
+    m = mark()
+    fn()
+    for panel, pred, kinds, skin in rules:
+        before = len(parts[panel + "_paint"])
+        claim(m, panel, pred, kinds)
+        if skin:
+            SKINS[panel] += parts[panel + "_paint"][before:]
+
+
+def build_tub_split():
+    rules = [(name, lambda c, q, sg=sg: c[0] * sg > 0.3 and DOOR_Z0 < c[2] < DOOR_Z1 and c[1] > DOOR_Y0, ("body_paint",), True) for name, sg in SIDES]
+    rules.append(("bumper_front", lambda c, q: c[2] > BUMP_ZF and c[1] < BUMP_Y, ("body_paint",), True))
+    rules.append(("bumper_rear", lambda c, q: c[2] < BUMP_ZR and c[1] < BUMP_Y, ("body_paint",), True))
+    _split_run(build_tub, rules)
+
+
+def build_front_face_split():
+    _split_run(build_front_face, [("bumper_front", lambda c, q: c[1] < BUMP_Y, ("body_paint",), True)])
+
+
+def build_rear_face_split():
+    _split_run(build_rear_face, [("bumper_rear", lambda c, q: c[1] < BUMP_Y, ("body_paint",), True),
+                                 ("hatch", lambda c, q: c[1] > BUMP_Y and (abs(c[0]) < 0.435 or c[1] > 0.86), ("body_paint",), True)])
+
+
+def build_bonnet_split():
+    _split_run(build_bonnet, [("bonnet", None, ("body_paint",), True)])
+
+
+def build_side_glasshouse_split():
+    def door(c, q, sg):
+        return c[0] * sg > 0 and c[1] < 1.345 and -0.5355 < c[2] < zA(c[1]) - 0.044
+    _split_run(build_side_glasshouse, [(name, lambda c, q, sg=sg: door(c, q, sg), None, False) for name, sg in SIDES])
+
+
+def build_windscreen_rear_split():
+    _split_run(build_windscreen_rear, [("hatch", None, None, False)])
+
+
+def build_deck_strips_split():
+    _split_run(build_deck_strips, [("hatch", None, None, False)])
+
+
+def build_front_extras_split():
+    _split_run(build_front_extras, [("bumper_front", lambda c, q: c[2] > 1.9, ("body",), False)])
+
+
+def build_tail_lamps_split():
+    _split_run(build_tail_lamps, [
+        ("hatch", lambda c, q: c[2] < -1.8 and 0.55 < c[1] < 0.94 and abs(c[0]) < 0.3, ("body",), False),
+        ("bumper_rear", lambda c, q: c[1] < 0.3 and c[0] > 0 and c[2] < -1.95, ("body",), False)])
+
+
+def build_mirrors_split():
+    _split_run(build_mirrors, [(name, lambda c, q, sg=sg: c[0] * sg > 0, ("body",), False) for name, sg in SIDES])
+
+
+def build_door_furniture_split():
+    rules = [(name, lambda c, q, sg=sg: c[0] * sg > 0.7 and -0.5 < c[2] < -0.2 and 0.82 < c[1] < 0.89, ("body",), False) for name, sg in SIDES]
+    rules.append(("hatch", lambda c, q: c[2] < -1.65 and 0.95 < c[1] < 1.12 and abs(c[0]) < 0.5, ("body",), False))
+    _split_run(build_door_furniture, rules)
+
+
+def build_doorcards_split():
+    _split_run(build_doorcards, [(name, lambda c, q, sg=sg: c[0] * sg > 0 and c[2] > DOOR_Z0, ("body",), False) for name, sg in SIDES])
+
+
+def build_floor_and_shell_split():
+    _split_run(build_floor_and_shell, [("hatch", lambda c, q: abs(c[2] + 1.82) < 1e-6, ("body",), False)])
+
+
+def finish_panels():
+    """Inner skins for the painted panel skins."""
+    def door_top(a, b):
+        return min(a[1], b[1]) > BELT - 1e-3 and min(a[2], b[2]) > -0.5355 and max(a[2], b[2]) < DOOR_Z1 + 1e-3
+
+    def bump(zc):
+        return lambda a, b: max(a[1], b[1]) < SILL + 5e-4 or (abs(a[2] - zc) < 1e-3 and abs(b[2] - zc) < 1e-3)
+
+    def nose(a, b):
+        return min(a[2], b[2]) > 1.93
+
+    skips = {"bonnet": nose, "door_l": door_top, "door_r": door_top, "bumper_front": bump(BUMP_ZF), "bumper_rear": bump(BUMP_ZR)}
+    for panel in PANELS:
+        shell(SKINS[panel], 0.03, M_PRIMER, panel, skips.get(panel))
+
+
+def panel_bounds(pn):
+    pts = [v for k in ("_paint", "", "_glass") for p, uv, n in parts.get(pn + k, []) for v in p]
+    a = np.array(pts)
+    return a.min(0), a.max(0)
+
+
+def build_panel_anchors():
+    for pn in PANELS:
+        lo, hi = panel_bounds(pn)
+        ANCHORS[pn + "_center"] = tuple((lo + hi) / 2)
+
+
 def build_all():
     P_GLASS.dd.rectangle([0, 0, P_GLASS.w * SS, P_GLASS.h * SS], fill=(100, 135, 150, 92))
     for fn in (paint_side, paint_front, paint_rear, paint_hood, paint_roof, paint_lamps_misc, paint_wheel_tex, paint_dash_cluster):
         fn()
-    for fn in (build_tub, build_front_face, build_rear_face, build_bonnet, build_cowl, build_side_glasshouse, build_windscreen_front,
-               build_windscreen_rear, build_roof, build_deck_strips, build_underbody, build_flares, build_wheel, build_headlamps,
-               build_grille_badge, build_front_extras, build_tail_lamps, build_mirrors, build_door_furniture, build_dash,
-               build_dials_and_pedals, build_floor_and_shell, build_rear_riser, build_doorcards, build_headliner_and_roof_items,
-               build_seats, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams):
+    for fn in (build_tub_split, build_front_face_split, build_rear_face_split, build_bonnet_split, build_cowl, build_side_glasshouse_split, build_windscreen_front,
+               build_windscreen_rear_split, build_roof, build_deck_strips_split, build_underbody, build_flares, build_wheel, build_headlamps,
+               build_grille_badge, build_front_extras_split, build_tail_lamps_split, build_mirrors_split, build_door_furniture_split, build_dash,
+               build_dials_and_pedals, build_floor_and_shell_split, build_rear_riser, build_doorcards_split, build_headliner_and_roof_items,
+               build_seats, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams, finish_panels, build_panel_anchors):
         step(fn)
 
 
@@ -2454,6 +2638,33 @@ def build_windscreen_rear():
     build_windscreen(False)
 
 
+PANEL_VIEWS = {"bonnet": (0, 1, 0), "bumper_front": (0, 0, 1), "bumper_rear": (0, 0, -1), "door_l": (1, 0, 0), "door_r": (-1, 0, 0), "hatch": (0, 0.35, -1)}
+
+
+def stripped_previews(det, paint):
+    bare = scene(panels=())
+    kw = dict(W=1000, H=620)
+    for name, e, t, fov in (("stripped_front", (5.0, 2.2, 5.6), (0, 0.6, 0), 35), ("stripped_rear", (-5.2, 2.4, -5.4), (0, 0.6, 0), 35),
+                            ("stripped_side", (7.5, 0.75, 0), (0, 0.7, 0), 30), ("engine_bay", (0.9, 2.6, 3.6), (0.0, 0.55, 1.45), 32),
+                            ("stripped_front_low", (3.0, 0.7, 4.2), (0.0, 0.5, 1.7), 40), ("stripped_rear_low", (-1.8, 1.2, -3.6), (0.0, 0.7, -1.7), 40),
+                            ("stripped_door", (3.2, 1.5, 1.2), (0.3, 0.7, 0.0), 45), ("engine_bay_front", (0.6, 1.5, 4.6), (0.0, 0.6, 1.6), 34)):
+        render(bare, det, paint, e, t, fov=fov, **kw).save(os.path.join(OUT, "preview_%s.png" % name))
+    tiles = []
+    for inside in (False, True):
+        for pn in PANELS:
+            lo, hi = panel_bounds(pn)
+            c = (lo + hi) / 2
+            d = np.array(PANEL_VIEWS[pn], float)
+            d /= np.linalg.norm(d)
+            dist = float(np.linalg.norm(hi - lo)) * 1.15 + 0.4
+            eye = c + d * dist * (-1 if inside else 1)
+            tiles.append(render(scene(panels=(pn,), body=False), det, paint, eye, c, fov=35, W=330, H=260, bg=(120, 150, 190)))
+    sheet = Image.new("RGB", (330 * len(PANELS), 260 * 2))
+    for i, t_ in enumerate(tiles):
+        sheet.paste(t_, ((i % len(PANELS)) * 330, (i // len(PANELS)) * 260))
+    sheet.save(os.path.join(OUT, "preview_panels.png"))
+
+
 DRIVER_EYE = (SEATS[0][0], SEATS[0][1] + 1.0 / S, SEATS[0][2])
 
 
@@ -2466,6 +2677,10 @@ def main():
     Image.fromarray(det, "RGBA").save(os.path.join(ASSETS, "textures/entity/golf_gti.png"))
     Image.fromarray(paint, "RGBA").save(os.path.join(ASSETS, "textures/entity/golf_gti_paint.png"))
     mesh = export_mesh()
+    if "--stripped" in sys.argv:
+        stripped_previews(det, paint)
+        print({k: len(v) // 23 for k, v in mesh["parts"].items()})
+        return
     counts = {k: len(v) // 23 for k, v in mesh["parts"].items()}
     print("quads:", counts, "total", sum(counts.values()))
     print("anchors:", sorted(mesh["anchors"]))
@@ -2473,6 +2688,7 @@ def main():
     gen_item_icons(det, paint)
     if "--no-preview" in sys.argv:
         return
+    stripped_previews(det, paint)
     eye = DRIVER_EYE
     day = scene(steer=0.6, speed=22.0, rpm=3600, fuel=0.7, gear=3, throttle=0.4)
     shots = {
