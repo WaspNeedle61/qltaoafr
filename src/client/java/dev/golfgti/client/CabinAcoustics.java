@@ -180,7 +180,7 @@ public final class CabinAcoustics {
 		}
 		float level = (change >> 8) / 20f;
 		float size = (change & 255) / 10f;
-		if (filtersEpoch != epoch || reverbSlot == 0) {
+		if (reverbSlot == 0) {
 			reverbEffect = EXTEfx.alGenEffects();
 			EXTEfx.alEffecti(reverbEffect, EXTEfx.AL_EFFECT_TYPE, EXTEfx.AL_EFFECT_REVERB);
 			reverbSlot = EXTEfx.alGenAuxiliaryEffectSlots();
@@ -197,7 +197,12 @@ public final class CabinAcoustics {
 
 	private static boolean supported() {
 		if (supported == null) {
-			long device = ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
+			long context = ALC10.alcGetCurrentContext();
+			if (context == 0L) {
+				// The sound engine is not up yet
+				return false;
+			}
+			long device = ALC10.alcGetContextsDevice(context);
 			supported = device != 0L && ALC10.alcIsExtensionPresent(device, "ALC_EXT_EFX");
 		}
 		return supported;
@@ -220,6 +225,10 @@ public final class CabinAcoustics {
 		}
 		boolean echo = (step & ECHO) != 0;
 		step &= ECHO - 1;
+		if (echo && reverbSlot == 0 && roomSent >= 0) {
+			// The engine has been restarted since the room was last set up
+			tuneRoom(roomSent);
+		}
 		int filter = EXTEfx.AL_FILTER_NULL;
 		if (step < STEPS) {
 			if (FILTERS[step] == 0) {

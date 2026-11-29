@@ -80,6 +80,19 @@ Version 1.2.0 (all run in game, see the pull request for what was observed)
   the body frame: on a slope the view does not pitch with the car.
 - Number plates have a black backing: their back faces showed through the culled bumper skin from below.
 
+Version 1.3.0
+- Seen in game: wreckage can be stood on and is pushed by a player; key cutting and locking ("The car is locked");
+  spare wheel fitted in creative; the fuel pump (20 to 25 l); head unit with playlist and shuffle buttons, the clock
+  and a click on the seek bar (0:04 to 0:38 of 1:00); with two clients on one server, a passenger's client was sent
+  a 10 MB track it lacked (byte-identical), and a crash with both aboard left both seated with no errors; the door glass wound down with V.
+- Compiled but NOT seen or heard in game: echo in enclosed spaces (`CabinAcoustics.listen` / `tuneRoom`, an EFX
+  reverb on an auxiliary send), the blown-exhaust loop, pad wear and brake pads, tyre set, coolant, the jack check in
+  survival,
+  `feelForGround` for driverless cars, `MAY_SMASH` (no predicted block smashing when the server would
+  refuse), queued track uploads (a second track asked for while the first was still uploading used to be dropped).
+- Still never tested: singleplayer, rain spray, loose parts tearing off, the built jar in a normal launcher.
+- `TrackRelay` keeps up to three tracks in server memory (16 MB each) for ten minutes.
+
 Fixes made earlier at the very end of a session (they compile):
 - seat belt key changed from L to O (L is vanilla's advancements key and opened that screen);
 - `GameRendererMixin` hides the floating first-person hand while seated in the car;

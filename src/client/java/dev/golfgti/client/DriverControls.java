@@ -54,7 +54,7 @@ public final class DriverControls {
 		horn = key("horn", GLFW.GLFW_KEY_B);
 		wipers = key("wipers", GLFW.GLFW_KEY_Y);
 		clutch = key("clutch", GLFW.GLFW_KEY_G);
-		window = key("window", GLFW.GLFW_KEY_B);
+		window = key("window", GLFW.GLFW_KEY_V);
 		manualClutch = key("manual_clutch", GLFW.GLFW_KEY_K);
 		seatBelt = key("seat_belt", GLFW.GLFW_KEY_O);
 	}

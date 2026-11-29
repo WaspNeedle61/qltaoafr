@@ -4,6 +4,7 @@ import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.net.RadioPayload;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.nio.file.Files;
 import java.io.OutputStream;
@@ -69,11 +70,20 @@ public final class RadioPlayer {
 		ClientPlayNetworking.send(new RadioPayload(car.getRadioTrack(), car.getRadioVolume(), false, Math.max(0, Math.round(seconds * 20f))));
 	}
 
-	/** The server asks for a track this player chose, for somebody who does not have it. */
+	/** The server asks for a track this player chose, for somebody who does not have it. One file goes at a time. */
 	private static void offer(String track) {
-		Path file = TrackLibrary.find(track);
+		if (!wanted.contains(track) && wanted.size() < 8) {
+			wanted.add(track);
+		}
+	}
+
+	private static final ArrayDeque<String> wanted = new ArrayDeque<>();
+
+	private static void startUpload() {
+		String track = wanted.poll();
+		Path file = track == null ? null : TrackLibrary.find(track);
 		try {
-			if (file == null || uploading != null || Files.size(file) > (long) TrackChunkPayload.CHUNK * TrackChunkPayload.MAX_CHUNKS) {
+			if (file == null || Files.size(file) > (long) TrackChunkPayload.CHUNK * TrackChunkPayload.MAX_CHUNKS) {
 				return;
 			}
 			upload = Files.readAllBytes(file);
@@ -85,6 +95,9 @@ public final class RadioPlayer {
 	}
 
 	private static void pump() {
+		if (uploading == null) {
+			startUpload();
+		}
 		if (uploading == null) {
 			return;
 		}
