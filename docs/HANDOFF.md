@@ -17,7 +17,8 @@ with `README.md` (player-facing description of every feature).
 3. Much heavier destruction: flying debris, rollovers, fire, explosions, deeper crushing. Done, tested in game.
 4. A head unit that plays the player's own tracks, and Russian localization. Done; screen tested in game, playback
    confirmed by capturing the game's audio output (see "Testing without a sound card").
-5. Twelve improvements, listed below. Implemented and committed, but only partly tested. THIS IS THE OPEN WORK.
+5. Twelve improvements, listed below. All have since been run in game; the pull request description records what was observed. Not yet seen: the reverse position of the gear lever (the gear engages), rain spray as distinct from the rain itself, a second player, singleplayer.
+6. MP3 in the head unit (`Mp3Stream`, JLayer) and cabin acoustics (`CabinAcoustics`, `SoundSystemMixin`: a low-pass filter per playing sound, plus interior engine and cabin-drone loops). Measured from the audio capture, not listened to.
 
 ## The twelve items of the last request and their status
 
@@ -73,7 +74,7 @@ injection error, then go through the NOT tested points above.
 
 - Debris wheels and panels are cleared after 90 seconds and have no collision with entities.
 - `door_l_center` / `door_r_center` anchors include the mirror in their bounding box.
-- The head unit shares only file names between players; MP3 is not supported.
+- The head unit shares only file names between players. MP3 is decoded by the bundled JLayer library (LGPL).
 - Server-simulated (driverless) cars assume all four wheels touch the ground.
 - A client that predicts a smashed block is corrected by the server if `mobGriefing` is off, which shows as a hiccup.
 

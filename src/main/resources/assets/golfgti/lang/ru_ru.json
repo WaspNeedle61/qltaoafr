@@ -45,7 +45,7 @@
   "golfgti.radio.missing": "Нет на этом компьютере: %s",
   "golfgti.radio.volume": "ГРОМК",
   "golfgti.radio.no_tracks": "Треки не найдены",
-  "golfgti.radio.hint": "Положите файлы .ogg или .wav в папку с треками и нажмите «Обновить».",
+  "golfgti.radio.hint": "Положите файлы .mp3, .ogg или .wav в папку с треками и нажмите «Обновить».",
   "golfgti.radio.open_folder": "Открыть папку с треками",
   "golfgti.radio.rescan": "Обновить",
   "subtitles.golfgti.radio": "Играет магнитола",

@@ -17,5 +17,8 @@
   "burst": {"subtitle": "subtitles.golfgti.burst", "sounds": [{"name": "golfgti:burst", "attenuation_distance": 48}]},
   "wind": {"subtitle": "subtitles.golfgti.wind", "sounds": [{"name": "golfgti:wind", "attenuation_distance": 16}]},
   "gravel": {"subtitle": "subtitles.golfgti.gravel", "sounds": [{"name": "golfgti:gravel", "attenuation_distance": 32}]},
+  "cabin": {"sounds": [{"name": "golfgti:cabin", "attenuation_distance": 16}]},
+  "engine_low_in": {"subtitle": "subtitles.golfgti.engine", "sounds": [{"name": "golfgti:engine_low_in", "attenuation_distance": 16}]},
+  "engine_high_in": {"subtitle": "subtitles.golfgti.engine", "sounds": [{"name": "golfgti:engine_high_in", "attenuation_distance": 16}]},
   "radio": {"subtitle": "subtitles.golfgti.radio", "sounds": [{"name": "golfgti:switch", "stream": true}]}
 }

@@ -45,7 +45,7 @@
   "golfgti.radio.missing": "Not on this computer: %s",
   "golfgti.radio.volume": "VOL",
   "golfgti.radio.no_tracks": "No tracks found",
-  "golfgti.radio.hint": "Put .ogg or .wav files into the tracks folder, then press Rescan.",
+  "golfgti.radio.hint": "Put .mp3, .ogg or .wav files into the tracks folder, then press Rescan.",
   "golfgti.radio.open_folder": "Open tracks folder",
   "golfgti.radio.rescan": "Rescan",
   "subtitles.golfgti.radio": "Car stereo plays",

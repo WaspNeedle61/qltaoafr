@@ -31,6 +31,8 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 | Horn | B |
 | Wipers | Y |
 | Head unit | U |
+| Seat belt (any seat) | O |
+| Clutch pedal / manual clutch on/off | G / K |
 
 All car keys can be rebound under *Options → Controls → Golf GTI Mk2*.
 
@@ -55,11 +57,27 @@ A crash is measured by the speed the collision takes out of the car and by where
 - **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension, flat tyres and missing wheels pull the car to one side, add drag and cost grip. An overturned car stalls.
 - **Other cars and blasts**: a parked car that is hit takes the opposite damage and is shunted away, and an explosion nearby (TNT, a creeper, another car) batters the side facing it.
 
+## Wear, weather and seat belts
+
+- **Seat belts**: every occupant fastens their own belt with **O**; a red lamp above the dials shows while yours is undone, and the fastened belt is drawn across the seat. In a heavy crash or a roll, unbelted occupants take the full injury and are usually thrown out of the car; belted ones stay in their seats, also upside down, and take about a third of it. Belts are saved with the car.
+- **Manual clutch** (**K** to switch on, **G** is the pedal): the engine stalls if the clutch comes up badly, and a car rolling in gear with a dead engine fires up when the clutch is let in (bump start).
+- **Suspension and surfaces**: each wheel follows the ground, so the body leans with one side on a kerb. Loose ground throws up dust and clods, locked or spinning tyres leave skid marks and smoke, and wet roads throw spray.
+- **Wear**: tyres wear with sliding and wheelspin, brakes fade when hot, and a holed radiator lets the engine overheat (steam from the bonnet, needle in the red) until it cuts out. Warning lamps for charge, fuel, tyres and the belt sit with the dials.
+- **Loose parts**: a bonnet with a broken catch lifts in the wind, loose doors swing open in corners, and both can tear off.
+- **Dirt**: mud builds up on the lower body on loose ground and washes off in the rain.
+
+![warning lamps](docs/warning_lamps.png)
+![kerb](docs/kerb.png)
+
 ## Head unit
 
-Press **U** in any seat to open the head unit. It plays your own music: put `.ogg` (Vorbis) or `.wav` files into the `golfgti/tracks` folder inside the game directory (the head unit has a button that opens it) and press *Rescan*. Pick a track from the list, skip back and forth, stop, and set the volume; when a track ends the next one starts.
+Press **U** in any seat to open the head unit. It plays your own music: put `.mp3`, `.ogg` (Vorbis) or `.wav` files into the `golfgti/tracks` folder inside the game directory (the head unit has a button that opens it) and press *Rescan*. Pick a track from the list, skip back and forth, stop, and set the volume; when a track ends the next one starts.
 
-The music is heard inside the car and, more quietly, by anybody standing near it. On a server only the file name is shared: other players hear the track if they have a file of the same name in their own folder, and nothing otherwise. MP3 is not supported, because the game has no decoder for it.
+The music is heard inside the car and, more quietly, by anybody standing near it. On a server only the file name is shared: other players hear the track if they have a file of the same name in their own folder, and nothing otherwise. MP3 files are decoded by the bundled JLayer 1.0.1 library (LGPL), which ships inside the mod jar.
+
+## Cabin acoustics
+
+What you hear depends on where you are listening from. Sitting inside with the doors shut and the glass in, the engine, tyres, wind and the world outside lose most of their treble and come through as a dull drone, with a separate interior engine note and a cabin boom that rises with speed; opening the throttle lets more induction roar in. Switches, the belt buckle and the head unit stay clear. Broken glass, missing or loose doors and a crushed roof let the outside back in. From outside, or from the third-person camera, the engine has its full bark, and a head unit playing in a closed car is mostly bass coming through the panels.
 
 ## Languages
 

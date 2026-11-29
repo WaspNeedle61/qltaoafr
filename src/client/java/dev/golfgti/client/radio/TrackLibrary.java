@@ -22,7 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The player's own music for the head unit: every .ogg (Vorbis) and .wav file in the "golfgti/tracks" folder of
+ * The player's own music for the head unit: every .ogg (Vorbis), .mp3 and .wav file in the "golfgti/tracks" folder of
  * the game directory. Tracks are identified by file name, which is all that is shared with other players.
  */
 public final class TrackLibrary {
@@ -38,7 +38,7 @@ public final class TrackLibrary {
 
 	private static boolean isTrack(String name) {
 		String lower = name.toLowerCase(Locale.ROOT);
-		return lower.endsWith(".ogg") || lower.endsWith(".wav");
+		return lower.endsWith(".ogg") || lower.endsWith(".wav") || lower.endsWith(".mp3");
 	}
 
 	/** Reads the folder again, creating it if need be, and returns the track file names in alphabetical order. */
@@ -91,7 +91,11 @@ public final class TrackLibrary {
 	public static AudioStream open(Path file) throws IOException {
 		InputStream in = new BufferedInputStream(Files.newInputStream(file));
 		try {
-			if (file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".wav")) {
+			String lower = file.getFileName().toString().toLowerCase(Locale.ROOT);
+			if (lower.endsWith(".mp3")) {
+				return new Mp3Stream(in);
+			}
+			if (lower.endsWith(".wav")) {
 				return new WavStream(in);
 			}
 			return new OggAudioStream(in);

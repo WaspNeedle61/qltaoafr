@@ -70,6 +70,8 @@ public class GolfGti implements ModInitializer {
 
 	public static final SoundEvent ENGINE_LOW = sound("engine_low");
 	public static final SoundEvent ENGINE_HIGH = sound("engine_high");
+	public static final SoundEvent ENGINE_LOW_IN = sound("engine_low_in");
+	public static final SoundEvent ENGINE_HIGH_IN = sound("engine_high_in");
 	public static final SoundEvent STARTER = sound("starter");
 	public static final SoundEvent HORN = sound("horn");
 	public static final SoundEvent BLINKER_ON = sound("blinker_on");
@@ -86,6 +88,7 @@ public class GolfGti implements ModInitializer {
 	public static final SoundEvent BURST = sound("burst");
 	public static final SoundEvent WIND = sound("wind");
 	public static final SoundEvent GRAVEL = sound("gravel");
+	public static final SoundEvent CABIN = sound("cabin");
 	/** Carrier for the head unit: the audio itself is streamed from the listener's own track files. */
 	public static final SoundEvent RADIO = sound("radio");
 

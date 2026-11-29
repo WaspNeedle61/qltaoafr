@@ -1501,6 +1501,12 @@ public class GolfEntity extends Entity {
 	// ------------------------------------------------------------------ server
 
 	private void serverTick() {
+		// Empty seats have no belt done up, so whoever gets in next starts unbelted. Checked here rather than on getting
+		// in, as occupants saved with the car climb back in after its belts have been read
+		int worn = this.dataTracker.get(BELTS) & (1 << getPassengerList().size()) - 1;
+		if (worn != this.dataTracker.get(BELTS)) {
+			this.dataTracker.set(BELTS, worn);
+		}
 		int engine = getEngineState();
 		if (engine == ENGINE_CRANKING && --this.crankTicks <= 0) {
 			// A damaged engine may need several attempts
@@ -2670,8 +2676,6 @@ public class GolfEntity extends Entity {
 		passenger.setYaw(getYaw());
 		passenger.setHeadYaw(getYaw());
 		if (!getWorld().isClient) {
-			// Whoever gets in starts unbelted
-			this.dataTracker.set(BELTS, this.dataTracker.get(BELTS) & ~(1 << getPassengerList().indexOf(passenger)));
 			playSound(GolfGti.DOOR, 0.8f, 1.0f);
 		}
 	}
@@ -2695,7 +2699,9 @@ public class GolfEntity extends Entity {
 		double[] seat = SEATS[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, SEATS.length - 1)];
 		double lift = Double.isNaN(this.visualY) ? 0 : this.visualY - getY();
 		// Under a flattened roof the occupants are pressed down into their seats
-		Vec3d at = new Vec3d(seat[0], seat[1] + lift - 0.45 * getZoneDamage(Z_ROOF), seat[2]);
+		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
+		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;
+		Vec3d at = new Vec3d(seat[0], seat[1] + sit + lift - 0.45 * getZoneDamage(Z_ROOF), seat[2]);
 		if (this.roll != 0f || this.tumblePitch != 0f) {
 			// The head stays where it belongs inside the turned-over car; the renderer turns the body about it
 			Vector3f head = new Vector3f((float) at.x, (float) (at.y + HEAD_HEIGHT - ROLL_PIVOT), (float) at.z)

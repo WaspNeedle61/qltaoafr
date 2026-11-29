@@ -256,10 +256,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		if (present != 0) {
-			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TEXTURE)), light, attached, present, false);
+			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(TEXTURE)), light, attached, present, false);
 		}
 		if (cracked != 0) {
-			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(CRACKS)), light, attached, cracked, true);
+			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(CRACKS)), light, attached, cracked, true);
 		}
 
 		if (!burnt) {

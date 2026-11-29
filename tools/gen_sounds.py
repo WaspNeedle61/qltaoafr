@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Synthesises every Golf GTI sound (mono, 44.1 kHz, Ogg Vorbis).
 
-Run from the repo root: python tools/gen_sounds.py  (needs numpy and ffmpeg/libvorbis).
+Run from the repo root: python tools/gen_sounds.py [name ...]  (needs numpy and ffmpeg/libvorbis; with names,
+only those sounds are rendered).
 
 Loops (engine_*, horn, skid, wind, gravel) are built cyclically (whole numbers of cycles,
 FFT-shaped noise) so they repeat without a click. CarSounds.java plays engine_low at
@@ -10,6 +11,7 @@ pitch rpm/1500 and engine_high at pitch rpm/4000, so the loops are rendered at 1
 """
 import os
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -297,6 +299,17 @@ def wind():
     return (air * gust + 0.55 * road)
 
 
+def cabin():
+    """Inside the car at speed: tyre roar through the floor and the boom of the body shell, nothing above 400 Hz."""
+    n = 3 * SR
+    own = np.random.default_rng(1987_2)                 # its own generator, so that it can be rendered alone
+    t = np.arange(n) / n
+    roar = lowpass(fnoise(n, 25, 420, 1.1, own), 240, order=3)
+    boom = 0.9 * bandpass(fnoise(n, 30, 70, 0.0, own), 38, 55) + 0.6 * bandpass(fnoise(n, 70, 130, 0.0, own), 82, 104)
+    swell = 1 + 0.15 * np.sin(TAU * 2 * t) + 0.1 * np.sin(TAU * 3 * t + 2)
+    return roar * swell + boom
+
+
 def gravel():
     n = 2 * SR
     bed = bandpass(fnoise(n, 400, 8000, 0.3), 500, 7000)
@@ -312,12 +325,16 @@ def gravel():
     return np.tanh(0.7 * y / y.std())
 
 
-def main():
+def main(only=()):
     os.makedirs(OUT, exist_ok=True)
     for name, rpm, cyc, br, nl, pk in (("engine_low", 1500, 40, 0.0, 0.35, -2.0),
                                        ("engine_high", 4000, 80, 0.25, 0.55, -2.0)):
         x, pk = engine_loop(rpm, cyc, br, nl, pk)
-        write(name, x, pk, loop=True)
+        if not only or name in only:
+            write(name, x, pk, loop=True)
+        # The same engine heard through the bulkhead: the firing boom, with only a trace of the mechanical noise
+        if not only or name + "_in" in only:
+            write(name + "_in", lowpass(x, 520, order=2) + 0.07 * x, pk - 1.0, loop=True)
     # (generator, peak dBFS, loop)
     sounds = {
         "starter": (starter, -3, 0), "horn": (horn, -3, 1), "blinker_on": (blinker_on, -14, 0),
@@ -325,11 +342,12 @@ def main():
         "skid": (skid, -5, 1), "crash": (crash, -2.5, 0), "door": (door, -5, 0),
         "stall": (stall, -4, 0), "grind": (grind, -5, 0), "belt": (belt, -10, 0),
         "scrape": (scrape, -6, 0), "burst": (burst, -3, 0), "wind": (wind, -8, 1),
-        "gravel": (gravel, -7, 1),
+        "gravel": (gravel, -7, 1), "cabin": (cabin, -5, 1),
     }
     for name, (fn, pk, lp) in sounds.items():
-        write(name, fn(), pk, loop=bool(lp))
+        if not only or name in only:
+            write(name, fn(), pk, loop=bool(lp))
 
 
 if __name__ == "__main__":
-    main()
+    main(set(sys.argv[1:]))

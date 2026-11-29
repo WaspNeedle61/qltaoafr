@@ -42,6 +42,10 @@ public class RadioSound extends MovingSoundInstance {
 		this.volume = loudness();
 	}
 
+	public GolfEntity car() {
+		return this.car;
+	}
+
 	private float loudness() {
 		float level = this.car.getRadioVolume() / (float) GolfEntity.RADIO_MAX_VOLUME;
 		Entity listener = MinecraftClient.getInstance().getCameraEntity();
