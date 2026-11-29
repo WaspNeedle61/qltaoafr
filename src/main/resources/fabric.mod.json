@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "golfgti",
+  "version": "${version}",
+  "name": "Golf GTI Mk2",
+  "description": "A fully drivable Volkswagen Golf Mk2 GTI: real gearbox and engine figures, ignition, lights, indicators, horn, wipers, fuel and a boot.",
+  "authors": ["Hoplite"],
+  "license": "MIT",
+  "icon": "assets/golfgti/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.golfgti.GolfGti"],
+    "client": ["dev.golfgti.client.GolfGtiClient"]
+  },
+  "mixins": [
+    {
+      "config": "golfgti.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

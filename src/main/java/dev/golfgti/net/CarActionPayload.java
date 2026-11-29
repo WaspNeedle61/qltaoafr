@@ -1,0 +1,32 @@
+package dev.golfgti.net;
+
+import dev.golfgti.GolfGti;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.codec.PacketCodecs;
+import net.minecraft.network.packet.CustomPayload;
+
+/** A switch or lever operated by the driver. */
+public record CarActionPayload(int action) implements CustomPayload {
+	public static final int IGNITION = 0;
+	public static final int LIGHTS = 1;
+	public static final int HIGH_BEAM = 2;
+	public static final int SIGNAL_LEFT = 3;
+	public static final int SIGNAL_RIGHT = 4;
+	public static final int SIGNAL_OFF = 5;
+	public static final int HAZARD = 6;
+	public static final int HORN_ON = 7;
+	public static final int HORN_OFF = 8;
+	public static final int WIPERS = 9;
+	public static final int HANDBRAKE = 10;
+	public static final int AUTO_SHIFT = 11;
+
+	public static final CustomPayload.Id<CarActionPayload> ID = new CustomPayload.Id<>(GolfGti.id("car_action"));
+	public static final PacketCodec<RegistryByteBuf, CarActionPayload> CODEC = PacketCodec.tuple(
+			PacketCodecs.VAR_INT, CarActionPayload::action, CarActionPayload::new);
+
+	@Override
+	public Id<? extends CustomPayload> getId() {
+		return ID;
+	}
+}

@@ -1,0 +1,106 @@
+package dev.golfgti;
+
+import dev.golfgti.block.HeadlightGlowBlock;
+import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.item.GolfItem;
+import dev.golfgti.net.CarActionPayload;
+import dev.golfgti.net.CarStatePayload;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
+import net.minecraft.block.AbstractBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.piston.PistonBehavior;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnGroup;
+import net.minecraft.entity.damage.DamageType;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroup;
+import net.minecraft.item.ItemStack;
+import net.minecraft.particle.SimpleParticleType;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.sound.SoundEvent;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+
+public class GolfGti implements ModInitializer {
+	public static final String MOD_ID = "golfgti";
+
+	public static Identifier id(String path) {
+		return Identifier.of(MOD_ID, path);
+	}
+
+	public static final EntityType<GolfEntity> GOLF = Registry.register(Registries.ENTITY_TYPE, id("golf_gti"),
+			EntityType.Builder.<GolfEntity>create(GolfEntity::new, SpawnGroup.MISC)
+					.dimensions(1.9f, 1.6f)
+					.maxTrackingRange(10)
+					.trackingTickInterval(2)
+					.build("golf_gti"));
+
+	public static final Block HEADLIGHT_GLOW = Registry.register(Registries.BLOCK, id("headlight_glow"),
+			new HeadlightGlowBlock(AbstractBlock.Settings.create()
+					.replaceable()
+					.noCollision()
+					.dropsNothing()
+					.nonOpaque()
+					.noBlockBreakParticles()
+					.pistonBehavior(PistonBehavior.DESTROY)
+					.luminance(state -> 15)));
+
+	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(new Item.Settings().maxCount(1)));
+	public static final Item FUEL_CANISTER = Registry.register(Registries.ITEM, id("fuel_canister"), new Item(new Item.Settings().maxCount(16)));
+
+	public static final SoundEvent ENGINE_LOW = sound("engine_low");
+	public static final SoundEvent ENGINE_HIGH = sound("engine_high");
+	public static final SoundEvent STARTER = sound("starter");
+	public static final SoundEvent HORN = sound("horn");
+	public static final SoundEvent BLINKER_ON = sound("blinker_on");
+	public static final SoundEvent BLINKER_OFF = sound("blinker_off");
+	public static final SoundEvent SKID = sound("skid");
+	public static final SoundEvent CRASH = sound("crash");
+	public static final SoundEvent SHIFT = sound("shift");
+	public static final SoundEvent DOOR = sound("door");
+	public static final SoundEvent SWITCH = sound("switch");
+
+	public static final SimpleParticleType EXHAUST = Registry.register(Registries.PARTICLE_TYPE, id("exhaust"), FabricParticleTypes.simple());
+	public static final SimpleParticleType TIRE_SMOKE = Registry.register(Registries.PARTICLE_TYPE, id("tire_smoke"), FabricParticleTypes.simple());
+
+	public static final RegistryKey<DamageType> RUN_OVER = RegistryKey.of(RegistryKeys.DAMAGE_TYPE, id("run_over"));
+
+	public static final ItemGroup GROUP = Registry.register(Registries.ITEM_GROUP, id("main"), FabricItemGroup.builder()
+			.displayName(Text.translatable("itemGroup.golfgti.main"))
+			.icon(() -> new ItemStack(GOLF_ITEM))
+			.entries((context, entries) -> {
+				entries.add(GOLF_ITEM);
+				entries.add(FUEL_CANISTER);
+			})
+			.build());
+
+	private static SoundEvent sound(String name) {
+		Identifier id = id(name);
+		return Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
+	}
+
+	@Override
+	public void onInitialize() {
+		PayloadTypeRegistry.playC2S().register(CarStatePayload.ID, CarStatePayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(CarActionPayload.ID, CarActionPayload.CODEC);
+
+		// Only the player in the driver's seat may steer the car's state.
+		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {
+			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
+				car.applyDriverState(payload);
+			}
+		});
+		ServerPlayNetworking.registerGlobalReceiver(CarActionPayload.ID, (payload, context) -> {
+			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
+				car.handleAction(payload.action(), context.player());
+			}
+		});
+	}
+}
