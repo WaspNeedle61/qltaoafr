@@ -28,15 +28,17 @@ public final class CarMesh {
 	private static Map<String, float[]> parts = Map.of();
 	private static Map<String, float[]> anchors = Map.of();
 
-	// Window panes of the "glass" part, for the crack overlay
+	// Window panes, for glass that is cracked or gone
 	public static final int PANE_FRONT = 1;
 	public static final int PANE_REAR = 2;
 	public static final int PANE_LEFT = 4;
 	public static final int PANE_RIGHT = 8;
+	public static final int ALL_PANES = 15;
+	private static final String[] GLASS_PARTS = {"glass", "door_l_glass", "door_r_glass", "hatch_glass"};
 	/** Per pane: min and max along its width (x, or z for side windows), then min and max height. */
 	private static final float[][] paneBounds = new float[4][4];
 
-	// Lamp quadrants, for lamps that only light on the corners that are intact
+	// Quadrants of the car, for lamps that only light on the corners that are intact
 	public static final int FRONT_LEFT = 1;
 	public static final int FRONT_RIGHT = 2;
 	public static final int REAR_LEFT = 4;
@@ -77,28 +79,44 @@ public final class CarMesh {
 		measure();
 	}
 
+	private static float[] floats(JsonArray array) {
+		float[] out = new float[array.size()];
+		for (int i = 0; i < out.length; i++) {
+			out[i] = array.get(i).getAsFloat();
+		}
+		return out;
+	}
+
 	/** Tells the crash deformation how long and wide the body is, and finds the extents of each window. */
 	private static void measure() {
-		float[] paint = parts.get("body_paint");
-		if (paint != null) {
-			float nose = 0;
-			float tail = 0;
-			float width = 0;
-			for (int q = 0; q + QUAD_FLOATS <= paint.length; q += QUAD_FLOATS) {
+		float nose = 0;
+		float tail = 0;
+		float width = 0;
+		for (String name : new String[] {"body_paint", "bumper_front", "bumper_rear"}) {
+			float[] data = parts.get(name);
+			if (data == null) {
+				continue;
+			}
+			for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
 				for (int v = 0; v < 4; v++) {
-					width = Math.max(width, Math.abs(paint[q + v * 5]));
-					nose = Math.max(nose, paint[q + v * 5 + 2]);
-					tail = Math.min(tail, paint[q + v * 5 + 2]);
+					width = Math.max(width, Math.abs(data[q + v * 5]));
+					nose = Math.max(nose, data[q + v * 5 + 2]);
+					tail = Math.min(tail, data[q + v * 5 + 2]);
 				}
 			}
+		}
+		if (width > 0) {
 			CrashDeform.setBounds(nose, tail, width);
 		}
 		for (float[] bounds : paneBounds) {
 			bounds[0] = bounds[2] = Float.MAX_VALUE;
 			bounds[1] = bounds[3] = -Float.MAX_VALUE;
 		}
-		float[] glass = parts.get("glass");
-		if (glass != null) {
+		for (String name : GLASS_PARTS) {
+			float[] glass = parts.get(name);
+			if (glass == null) {
+				continue;
+			}
 			for (int q = 0; q + QUAD_FLOATS <= glass.length; q += QUAD_FLOATS) {
 				int pane = Integer.numberOfTrailingZeros(paneOf(glass, q));
 				float[] bounds = paneBounds[pane];
@@ -114,31 +132,26 @@ public final class CarMesh {
 		}
 	}
 
-	/** Side windows face sideways; of the rest, the windscreen faces forwards. */
+	/** Side windows face sideways; of the rest, the windscreen is the one ahead of the cabin's middle. */
 	private static int paneOf(float[] glass, int q) {
-		float nx = glass[q + 20];
-		if (Math.abs(nx) > 0.7f) {
+		if (Math.abs(glass[q + 20]) > 0.7f) {
 			return glass[q] + glass[q + 10] > 0 ? PANE_LEFT : PANE_RIGHT;
 		}
-		return glass[q + 22] > 0 ? PANE_FRONT : PANE_REAR;
+		return glass[q + 2] + glass[q + 12] > -1.0f ? PANE_FRONT : PANE_REAR;
 	}
 
-	/** Body-fixed parts drawn while a deformation is set are bent by it; pass null for animated parts. */
-	public static void setDeform(CrashDeform crash) {
-		deform = crash;
-	}
-
-	private static float[] floats(JsonArray array) {
-		float[] out = new float[array.size()];
-		for (int i = 0; i < out.length; i++) {
-			out[i] = array.get(i).getAsFloat();
-		}
-		return out;
+	public static boolean has(String part) {
+		return parts.containsKey(part);
 	}
 
 	public static float[] anchor(String name) {
 		float[] value = anchors.get(name);
 		return value != null ? value : new float[] {0, 0, 0};
+	}
+
+	/** Body-fixed parts drawn while a deformation is set are bent by it; pass null for animated parts. */
+	public static void setDeform(CrashDeform crash) {
+		deform = crash;
 	}
 
 	public static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a) {
@@ -164,16 +177,19 @@ public final class CarMesh {
 		}
 	}
 
-	/** Lays the shattered-glass texture over the chosen window panes, stretched to fill each one. */
-	public static void drawCracks(MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int panes) {
-		float[] data = parts.get("glass");
+	/**
+	 * Draws the chosen window panes of a glass part. With {@code cracks} the texture coordinates are replaced so
+	 * that the shattered-glass texture is stretched over each whole pane.
+	 */
+	public static void drawGlass(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float shade, int panes, boolean cracks) {
+		float[] data = parts.get(part);
 		if (data == null || panes == 0) {
 			return;
 		}
 		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
 			int pane = paneOf(data, q);
 			if ((panes & pane) != 0) {
-				emit(data, q, entry, consumer, light, overlay, 1f, 1f, 1f, 255, paneBounds[Integer.numberOfTrailingZeros(pane)]);
+				emit(data, q, entry, consumer, light, overlay, shade, shade, shade, 255, cracks ? paneBounds[Integer.numberOfTrailingZeros(pane)] : null);
 			}
 		}
 	}
