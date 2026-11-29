@@ -28,6 +28,23 @@ public final class CarMesh {
 	private static Map<String, float[]> parts = Map.of();
 	private static Map<String, float[]> anchors = Map.of();
 
+	// Window panes of the "glass" part, for the crack overlay
+	public static final int PANE_FRONT = 1;
+	public static final int PANE_REAR = 2;
+	public static final int PANE_LEFT = 4;
+	public static final int PANE_RIGHT = 8;
+	/** Per pane: min and max along its width (x, or z for side windows), then min and max height. */
+	private static final float[][] paneBounds = new float[4][4];
+
+	// Lamp quadrants, for lamps that only light on the corners that are intact
+	public static final int FRONT_LEFT = 1;
+	public static final int FRONT_RIGHT = 2;
+	public static final int REAR_LEFT = 4;
+	public static final int REAR_RIGHT = 8;
+	public static final int ALL = 15;
+
+	private static CrashDeform deform;
+
 	private CarMesh() {
 	}
 
@@ -57,6 +74,58 @@ public final class CarMesh {
 		}
 		parts = newParts;
 		anchors = newAnchors;
+		measure();
+	}
+
+	/** Tells the crash deformation how long and wide the body is, and finds the extents of each window. */
+	private static void measure() {
+		float[] paint = parts.get("body_paint");
+		if (paint != null) {
+			float nose = 0;
+			float tail = 0;
+			float width = 0;
+			for (int q = 0; q + QUAD_FLOATS <= paint.length; q += QUAD_FLOATS) {
+				for (int v = 0; v < 4; v++) {
+					width = Math.max(width, Math.abs(paint[q + v * 5]));
+					nose = Math.max(nose, paint[q + v * 5 + 2]);
+					tail = Math.min(tail, paint[q + v * 5 + 2]);
+				}
+			}
+			CrashDeform.setBounds(nose, tail, width);
+		}
+		for (float[] bounds : paneBounds) {
+			bounds[0] = bounds[2] = Float.MAX_VALUE;
+			bounds[1] = bounds[3] = -Float.MAX_VALUE;
+		}
+		float[] glass = parts.get("glass");
+		if (glass != null) {
+			for (int q = 0; q + QUAD_FLOATS <= glass.length; q += QUAD_FLOATS) {
+				int pane = Integer.numberOfTrailingZeros(paneOf(glass, q));
+				float[] bounds = paneBounds[pane];
+				for (int v = 0; v < 4; v++) {
+					float along = glass[q + v * 5 + (pane >= 2 ? 2 : 0)];
+					float up = glass[q + v * 5 + 1];
+					bounds[0] = Math.min(bounds[0], along);
+					bounds[1] = Math.max(bounds[1], along);
+					bounds[2] = Math.min(bounds[2], up);
+					bounds[3] = Math.max(bounds[3], up);
+				}
+			}
+		}
+	}
+
+	/** Side windows face sideways; of the rest, the windscreen faces forwards. */
+	private static int paneOf(float[] glass, int q) {
+		float nx = glass[q + 20];
+		if (Math.abs(nx) > 0.7f) {
+			return glass[q] + glass[q + 10] > 0 ? PANE_LEFT : PANE_RIGHT;
+		}
+		return glass[q + 22] > 0 ? PANE_FRONT : PANE_REAR;
+	}
+
+	/** Body-fixed parts drawn while a deformation is set are bent by it; pass null for animated parts. */
+	public static void setDeform(CrashDeform crash) {
+		deform = crash;
 	}
 
 	private static float[] floats(JsonArray array) {
@@ -73,28 +142,102 @@ public final class CarMesh {
 	}
 
 	public static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a) {
+		draw(part, entry, consumer, light, overlay, r, g, b, a, ALL);
+	}
+
+	/** Draws the quads of a part that lie in the given quadrants of the car. */
+	public static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a, int quadrants) {
 		float[] data = parts.get(part);
-		if (data == null) {
+		if (data == null || quadrants == 0) {
 			return;
 		}
-		Matrix4f matrix = entry.getPositionMatrix();
-		int red = (int) (r * 255f);
-		int green = (int) (g * 255f);
-		int blue = (int) (b * 255f);
 		int alpha = (int) (a * 255f);
 		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
-			float nx = data[q + 20];
-			float ny = data[q + 21];
-			float nz = data[q + 22];
-			for (int v = 0; v < 4; v++) {
-				int i = q + v * 5;
-				consumer.vertex(matrix, data[i], data[i + 1], data[i + 2])
-						.color(red, green, blue, alpha)
-						.texture(data[i + 3], data[i + 4])
-						.overlay(overlay)
-						.light(light)
-						.normal(entry, nx, ny, nz);
+			if (quadrants != ALL) {
+				boolean left = data[q] + data[q + 10] > 0;
+				boolean front = data[q + 2] + data[q + 12] > 0;
+				if ((quadrants & (front ? left ? FRONT_LEFT : FRONT_RIGHT : left ? REAR_LEFT : REAR_RIGHT)) == 0) {
+					continue;
+				}
 			}
+			emit(data, q, entry, consumer, light, overlay, r, g, b, alpha, null);
+		}
+	}
+
+	/** Lays the shattered-glass texture over the chosen window panes, stretched to fill each one. */
+	public static void drawCracks(MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int panes) {
+		float[] data = parts.get("glass");
+		if (data == null || panes == 0) {
+			return;
+		}
+		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
+			int pane = paneOf(data, q);
+			if ((panes & pane) != 0) {
+				emit(data, q, entry, consumer, light, overlay, 1f, 1f, 1f, 255, paneBounds[Integer.numberOfTrailingZeros(pane)]);
+			}
+		}
+	}
+
+	private static final float[] POS = new float[12];
+	private static final float[] SHADE = new float[4];
+
+	private static void emit(float[] data, int q, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay,
+			float r, float g, float b, int alpha, float[] pane) {
+		Matrix4f matrix = entry.getPositionMatrix();
+		float nx = data[q + 20];
+		float ny = data[q + 21];
+		float nz = data[q + 22];
+		CrashDeform crash = deform;
+		for (int v = 0; v < 4; v++) {
+			int i = q + v * 5;
+			if (crash != null) {
+				crash.apply(data[i], data[i + 1], data[i + 2]);
+				POS[v * 3] = crash.x;
+				POS[v * 3 + 1] = crash.y;
+				POS[v * 3 + 2] = crash.z;
+				SHADE[v] = crash.shade;
+			} else {
+				POS[v * 3] = data[i];
+				POS[v * 3 + 1] = data[i + 1];
+				POS[v * 3 + 2] = data[i + 2];
+				SHADE[v] = 1f;
+			}
+		}
+		if (crash != null) {
+			// Crumpled panels catch the light differently: take the normal of the bent face
+			float ax = POS[3] - POS[0];
+			float ay = POS[4] - POS[1];
+			float az = POS[5] - POS[2];
+			float bx = POS[6] - POS[0];
+			float by = POS[7] - POS[1];
+			float bz = POS[8] - POS[2];
+			float cx = ay * bz - az * by;
+			float cy = az * bx - ax * bz;
+			float cz = ax * by - ay * bx;
+			float length = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
+			if (length > 1.0e-6f) {
+				float sign = cx * nx + cy * ny + cz * nz < 0 ? -1f / length : 1f / length;
+				nx = cx * sign;
+				ny = cy * sign;
+				nz = cz * sign;
+			}
+		}
+		for (int v = 0; v < 4; v++) {
+			int i = q + v * 5;
+			float u = data[i + 3];
+			float w = data[i + 4];
+			if (pane != null) {
+				boolean side = Math.abs(data[q + 20]) > 0.7f;
+				u = (data[i + (side ? 2 : 0)] - pane[0]) / (pane[1] - pane[0]);
+				w = 1f - (data[i + 1] - pane[2]) / (pane[3] - pane[2]);
+			}
+			float shade = SHADE[v] * 255f;
+			consumer.vertex(matrix, POS[v * 3], POS[v * 3 + 1], POS[v * 3 + 2])
+					.color((int) (r * shade), (int) (g * shade), (int) (b * shade), alpha)
+					.texture(u, w)
+					.overlay(overlay)
+					.light(light)
+					.normal(entry, nx, ny, nz);
 		}
 	}
 }
