@@ -4,6 +4,7 @@ import dev.golfgti.block.HeadlightGlowBlock;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
+import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
@@ -90,11 +91,17 @@ public class GolfGti implements ModInitializer {
 	public void onInitialize() {
 		PayloadTypeRegistry.playC2S().register(CarStatePayload.ID, CarStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarActionPayload.ID, CarActionPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(CarImpactPayload.ID, CarImpactPayload.CODEC);
 
 		// Only the player in the driver's seat may steer the car's state.
 		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {
 			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
 				car.applyDriverState(payload);
+			}
+		});
+		ServerPlayNetworking.registerGlobalReceiver(CarImpactPayload.ID, (payload, context) -> {
+			if (context.player().getVehicle() instanceof GolfEntity car && car.getControllingPassenger() == context.player()) {
+				car.applyDriverImpact(payload);
 			}
 		});
 		ServerPlayNetworking.registerGlobalReceiver(CarActionPayload.ID, (payload, context) -> {

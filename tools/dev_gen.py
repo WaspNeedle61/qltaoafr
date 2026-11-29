@@ -1,0 +1,972 @@
+#!/usr/bin/env python3
+"""Procedurally builds the Golf GTI Mk2 mesh, textures, GUI art and icons.
+
+Run from the repository root:  python3 tools/gen_assets.py   (add --no-preview to skip renders)
+Geometry is authored in real metres and exported scaled by S so the car fits
+Minecraft player proportions. Previews are written to tools/out/.
+Axes: +x = car's left (driver side), +y up, +z forward.
+"""
+import json, math, os, sys
+from collections import defaultdict
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, "src/main/resources/assets/golfgti")
+OUT = os.path.join(ROOT, "tools/out")
+S = 1.2            # world scale
+ATLAS = 2048
+SS = 3             # texture supersampling
+
+# ---------------------------------------------------------------- atlas ----
+_shelf = {"x": 0, "y": 0, "h": 0}
+panels = []
+
+
+def alloc(w, h):
+    if _shelf["x"] + w > ATLAS:
+        _shelf["x"] = 0
+        _shelf["y"] += _shelf["h"]
+        _shelf["h"] = 0
+    x, y = _shelf["x"], _shelf["y"]
+    _shelf["x"] += w
+    _shelf["h"] = max(_shelf["h"], h)
+    assert y + h <= ATLAS, "atlas full"
+    return x, y
+
+
+class Panel:
+    PAD = 2
+
+    def __init__(self, w, h, base=(0, 0, 0, 0), mode="cutout"):
+        self.w, self.h = int(w), int(h)
+        w, h = self.w, self.h
+        self.x, self.y = alloc(w, h)
+        self.mode = mode
+        self.det = Image.new("RGBA", (w * SS, h * SS), base)
+        self.sh = Image.new("L", (w * SS, h * SS), 255)
+        self.dd = ImageDraw.Draw(self.det)
+        self.ds = ImageDraw.Draw(self.sh)
+        self.map(0, 1, 0, 1)
+        panels.append(self)
+
+    @classmethod
+    def metric(cls, wm, hm, ppm, a0, a1, b0, b1, flip=False, **kw):
+        """Panel covering [a0,a1]x[b0,b1] world units at ppm pixels per metre."""
+        p = cls(round(wm * ppm) + 2 * cls.PAD, round(hm * ppm) + 2 * cls.PAD, **kw)
+        return p.map(a0, a1, b0, b1, flip)
+
+    def map(self, a0, a1, b0, b1, flip=False):
+        self.a0, self.a1, self.b0, self.b1, self.flip = a0, a1, b0, b1, flip
+        return self
+
+    def _n(self, a, b):
+        u = (a - self.a0) / (self.a1 - self.a0)
+        if self.flip:
+            u = 1 - u
+        v = (self.b1 - b) / (self.b1 - self.b0)
+        p = self.PAD
+        return p + u * (self.w - 2 * p), p + v * (self.h - 2 * p)
+
+    def pix(self, a, b):
+        x, y = self._n(a, b)
+        return x * SS, y * SS
+
+    def uv(self, a, b):
+        x, y = self._n(a, b)
+        return (self.x + x) / ATLAS, (self.y + y) / ATLAS
+
+    def q(self):
+        """uv corners (bl, br, tr, tl) of the whole panel."""
+        return [self.uv(self.a0, self.b0), self.uv(self.a1, self.b0), self.uv(self.a1, self.b1), self.uv(self.a0, self.b1)]
+
+    def c(self):
+        return self.uv((self.a0 + self.a1) / 2, (self.b0 + self.b1) / 2)
+
+    def ppm(self):
+        return (self.w - 2 * self.PAD) * SS / abs(self.a1 - self.a0)
+
+    def _dr(self, layer):
+        return self.dd if layer == "d" else self.ds
+
+    def rect(self, a0, b0, a1, b1, fill, layer="d", outline=None, width=1):
+        x0, y0 = self.pix(a0, b0)
+        x1, y1 = self.pix(a1, b1)
+        self._dr(layer).rectangle([min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)], fill=fill, outline=outline, width=width)
+
+    def rrect(self, a0, b0, a1, b1, r, fill, layer="d", outline=None, width=1):
+        x0, y0 = self.pix(a0, b0)
+        x1, y1 = self.pix(a1, b1)
+        self._dr(layer).rounded_rectangle([min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)], radius=r * self.ppm(), fill=fill, outline=outline, width=width)
+
+    def poly(self, pts, fill, layer="d"):
+        self._dr(layer).polygon([self.pix(a, b) for a, b in pts], fill=fill)
+
+    def line(self, pts, fill, w=0.008, layer="d"):
+        self._dr(layer).line([self.pix(a, b) for a, b in pts], fill=fill, width=max(1, int(round(w * self.ppm()))), joint="curve")
+
+    def circle(self, a, b, r, fill, layer="d", outline=None, width=1):
+        x, y = self.pix(a, b)
+        rr = r * self.ppm()
+        self._dr(layer).ellipse([x - rr, y - rr, x + rr, y + rr], fill=fill, outline=outline, width=max(1, int(width)))
+
+    def text(self, a, b, s, size, fill, layer="d", anchor="mm"):
+        x, y = self.pix(a, b)
+        self._dr(layer).text((x, y), s, font=font(size * self.ppm()), fill=fill, anchor=anchor)
+
+    def vgrad(self, stops):
+        """Vertical paint-shade gradient; stops = [(b, level)], b in panel units."""
+        arr = np.asarray(self.sh).copy()
+        H = arr.shape[0]
+        ys = np.array([self.pix(self.a0, b)[1] for b, _ in stops])
+        ls = np.array([l for _, l in stops], float)
+        o = np.argsort(ys)
+        col = np.interp(np.arange(H), ys[o], ls[o])
+        arr[:] = col[:, None].astype(np.uint8)
+        self.sh = Image.fromarray(arr)
+        self.ds = ImageDraw.Draw(self.sh)
+
+    def fill_gradient(self, fn):
+        """Per-pixel RGBA detail from fn(A, B) -> (H,W,4) array over panel world coords (low-res, upsampled)."""
+        h, w = self.det.size[1], self.det.size[0]
+        ys, xs = np.mgrid[0:h, 0:w]
+        a = self.a0 + ((xs + 0.5) / SS - self.PAD) / (self.w - 2 * self.PAD) * (self.a1 - self.a0) * (-1 if self.flip else 1) + (self.a1 - self.a0 if self.flip else 0)
+        b = self.b1 - ((ys + 0.5) / SS - self.PAD) / (self.h - 2 * self.PAD) * (self.b1 - self.b0)
+        self.det = Image.fromarray(np.clip(fn(a, b), 0, 255).astype(np.uint8), "RGBA")
+        self.dd = ImageDraw.Draw(self.det)
+
+
+_fonts = {}
+
+
+def font(px):
+    px = max(6, int(px))
+    if px not in _fonts:
+        _fonts[px] = ImageFont.load_default(size=px)
+    return _fonts[px]
+
+
+def swatch(color, size=8, mode="cutout"):
+    return Panel(size, size, base=color, mode=mode)
+
+
+def noise_overlay(panel, amount, seed, grain=1):
+    rng = np.random.default_rng(seed)
+    arr = np.asarray(panel.det).astype(np.int16)
+    n = rng.integers(-amount, amount + 1, size=(arr.shape[0] // (SS * grain) + 1, arr.shape[1] // (SS * grain) + 1, 1))
+    n = np.repeat(np.repeat(n, SS * grain, 0), SS * grain, 1)[:arr.shape[0], :arr.shape[1]]
+    arr[..., :3] = np.clip(arr[..., :3] + n, 0, 255)
+    panel.det = Image.fromarray(arr.astype(np.uint8), "RGBA")
+    panel.dd = ImageDraw.Draw(panel.det)
+
+
+# ---------------------------------------------------------------- mesh -----
+parts = defaultdict(list)
+
+
+def V(*a):
+    return np.array(a, float)
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def clamp(x, lo, hi):
+    return lo if x < lo else hi if x > hi else x
+
+
+def smooth(t):
+    t = clamp(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def ip(x, xs, ys):
+    return float(np.interp(x, xs, ys))
+
+
+def quad(part, pts, uvs, out=None):
+    p = [np.array(v, float) for v in pts]
+    n = np.cross(p[1] - p[0], p[2] - p[0])
+    if np.linalg.norm(n) < 1e-8:
+        n = np.cross(p[2] - p[0], p[3] - p[0])
+    if np.linalg.norm(n) < 1e-8:
+        return None
+    n = n / np.linalg.norm(n)
+    uvs = [tuple(u) for u in uvs]
+    if callable(out):
+        out = out(sum(p) / 4)
+    if out is not None and np.dot(n, np.array(out, float)) < 0:
+        n, p, uvs = -n, p[::-1], uvs[::-1]
+    parts[part].append((p, uvs, n))
+    return n
+
+
+def uvc(mat):
+    c = mat.c()
+    return lambda p: c
+
+
+def proj(panel, a, b):
+    """uv function projecting a point onto a panel using two axes ('x','y','z', or callables)."""
+    idx = {"x": 0, "y": 1, "z": 2}
+    fa = (lambda p: p[idx[a]]) if isinstance(a, str) else a
+    fb = (lambda p: p[idx[b]]) if isinstance(b, str) else b
+    return lambda p: panel.uv(fa(p), fb(p))
+
+
+def grid(part, P, uvf, out=None, skip=None, rev=False):
+    """Quads over a (rows x cols) array of points. uvf(point)->uv, or a Panel/swatch."""
+    if isinstance(uvf, Panel):
+        uvf = uvc(uvf)
+    nj, ni = len(P), len(P[0])
+    for j in range(nj - 1):
+        for i in range(ni - 1):
+            if skip and skip(j, i):
+                continue
+            pts = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]
+            if rev:
+                pts = pts[::-1]
+            quad(part, pts, [uvf(p) for p in pts], out)
+
+
+def poly(part, pts, uvf, out=None):
+    """Quad (or triangle as a degenerate quad)."""
+    if isinstance(uvf, Panel):
+        uvf = uvc(uvf)
+    if len(pts) == 3:
+        pts = [pts[0], pts[1], pts[2], pts[2]]
+    quad(part, pts, [uvf(p) for p in pts], out)
+
+
+def fan(part, centre, ring, uvf, out=None, closed=True):
+    if isinstance(uvf, Panel):
+        uvf = uvc(uvf)
+    n = len(ring)
+    for i in range(n if closed else n - 1):
+        a, b = ring[i], ring[(i + 1) % n]
+        quad(part, [centre, a, b, b], [uvf(centre), uvf(a), uvf(b), uvf(b)], out)
+
+
+def bridge(part, r0, r1, uvf, out=None, closed=True):
+    """Quads between two equal-length rings."""
+    if isinstance(uvf, Panel):
+        uvf = uvc(uvf)
+    n = len(r0)
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        pts = [r0[i], r0[j], r1[j], r1[i]]
+        quad(part, pts, [uvf(p) for p in pts], out)
+
+
+def box(part, lo, hi, mat, mats=None, skip=()):
+    """Axis-aligned box. mat is a Panel/uv function; mats overrides per face key (+x,-x,+y,-y,+z,-z)."""
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    faces = {
+        "+x": ([(x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)], (1, 0, 0)),
+        "-x": ([(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], (-1, 0, 0)),
+        "+y": ([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, 1, 0)),
+        "-y": ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0)),
+        "+z": ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1)),
+        "-z": ([(x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)], (0, 0, -1)),
+    }
+    for k, (pts, n) in faces.items():
+        if k in skip:
+            continue
+        m = (mats or {}).get(k, mat)
+        if m is None:
+            continue
+        uf = uvc(m) if isinstance(m, Panel) else m
+        quad(part, pts, [uf(p) for p in pts], n)
+
+
+def cyl(part, c, axis, r0, r1, h, n, mat, caps=(True, True), phase=0.0, out_in=False):
+    """Frustum along axis ('x','y','z') from c: radius r0 at 0 to r1 at +h."""
+    ax = {"x": 0, "y": 1, "z": 2}[axis]
+    a1, a2 = [i for i in range(3) if i != ax]
+    c = np.array(c, float)
+
+    def ring(r, off):
+        pts = []
+        for k in range(n):
+            a = phase + 2 * math.pi * k / n
+            p = c.copy()
+            p[ax] += off
+            p[a1] += r * math.cos(a)
+            p[a2] += r * math.sin(a)
+            pts.append(p)
+        return pts
+
+    r_a, r_b = ring(r0, 0), ring(r1, h)
+    sgn = -1 if out_in else 1
+    uf = uvc(mat) if isinstance(mat, Panel) else mat
+    for i in range(n):
+        j = (i + 1) % n
+        pts = [r_a[i], r_a[j], r_b[j], r_b[i]]
+        mid = sum(pts) / 4
+        o = mid - c
+        o[ax] = 0
+        quad(part, pts, [uf(p) for p in pts], sgn * o)
+    for flag, rr, sgn2 in ((caps[0], r_a, -1), (caps[1], r_b, 1)):
+        if flag:
+            ctr = c.copy()
+            ctr[ax] += 0 if sgn2 < 0 else h
+            o = np.zeros(3)
+            o[ax] = sgn2
+            fan(part, ctr, rr, uf, o)
+
+
+def disc_pts(c, ax, r, n, phase=0.0):
+    a1, a2 = [i for i in range(3) if i != ax]
+    out = []
+    for k in range(n):
+        a = phase + 2 * math.pi * k / n
+        p = np.array(c, float)
+        p[a1] += r * math.cos(a)
+        p[a2] += r * math.sin(a)
+        out.append(p)
+    return out
+
+
+def mirror_parts(names, nsrc=None):
+    """Mirror existing quads of the given parts across x=0 (adds the mirrored copies)."""
+    for nm in names:
+        for p, uv, n in list(parts[nm]):
+            parts[nm].append(([np.array([-v[0], v[1], v[2]]) for v in p][::-1], uv[::-1], np.array([-n[0], n[1], n[2]])))
+
+
+# ------------------------------------------------------------ dimensions ---
+HW = 0.8325        # max half width
+WZF, WZR, WY, WR = 1.19, -1.285, 0.29, 0.29      # axle z, wheel centre height, tyre radius
+WX = 0.715         # wheel centre x
+TW = 0.0925        # half tyre width
+RA = 0.365         # arch radius
+XIN = 0.56         # inner wheel-well wall
+SILL = 0.20        # underside / sill bottom
+BELT = 0.935       # belt line height
+ROOFE = 1.375      # roof edge height
+ROOFC = 1.405      # roof crown
+ZS0, ZS1 = -1.76, 1.75      # end of the straight side wall
+XE_F, XE_R = 0.69, 0.70     # half width of the flat nose / tail faces
+FACE_Z_F, FACE_Z_R = 1.995, -1.995
+
+SEATS = [(0.38, 0.275, -0.15), (-0.38, 0.275, -0.15), (0.36, 0.30, -1.05), (-0.36, 0.30, -1.05)]
+STEER_PIVOT = (0.38, 0.85, 0.50)
+STEER_TILT = 22.0
+EXHAUST = (-0.45, 0.24, -2.02)
+
+W_Y = [0.20, 0.26, 0.34, 0.50, 0.70, 0.77, 0.79, 0.82, 0.86, 0.935, 1.0]
+W_X = [0.770, 0.808, 0.822, 0.8285, 0.8325, 0.8325, 0.8290, 0.8200, 0.8090, 0.7950, 0.775]
+
+
+def w_prof(y):
+    """half width of the lower body at height y (crease at 0.77-0.79)."""
+    return ip(y, W_Y, W_X)
+
+
+YT_Z = [-1.99, -1.86, -1.80, 0.60, 0.95, 1.5, 1.95, 2.0]
+YT_Y = [0.915, 0.935, BELT, BELT, BELT, 0.848, 0.805, 0.80]
+
+
+def yt(z):
+    """height of the shoulder line (top edge of the lower body) at z."""
+    return ip(z, YT_Z, YT_Y)
+
+
+FRONT_Y = [0.20, 0.26, 0.30, 0.52, 0.545, 0.60, 0.75, 0.80, 0.85]
+FRONT_Z = [1.955, 1.985, 1.995, 1.995, 1.967, 1.963, 1.953, 1.945, 1.935]
+REAR_Y = [0.20, 0.26, 0.30, 0.52, 0.545, 0.60, 0.93, 0.94]
+REAR_Z = [-1.955, -1.985, -1.995, -1.995, -1.975, -1.972, -1.865, -1.86]
+
+
+def zf_prof(y):
+    return ip(y, FRONT_Y, FRONT_Z)
+
+
+def zr_prof(y):
+    return ip(y, REAR_Y, REAR_Z)
+
+
+def bump_x(y, z):
+    """bumpers stand 12 mm proud and wrap round to the arches."""
+    return 0.012 * smooth((abs(z) - 1.50) / 0.25) * (1 - smooth((y - 0.50) / 0.04))
+
+
+def arch_ybot(z):
+    for wz in (WZF, WZR):
+        dz = z - wz
+        if abs(dz) < RA:
+            return WY + math.sqrt(RA * RA - dz * dz)
+    return SILL
+
+
+# A / C pillar silhouette (z as function of height on the side glasshouse)
+def zA(y):
+    return 0.95 - (y - BELT) / (ROOFE - BELT) * 0.65
+
+
+def zC(y):
+    return -1.80 + (y - BELT) / (ROOFE - BELT) * 0.45
+
+
+def xs(y):
+    """half width of the glasshouse side at height y (tumblehome)."""
+    t = clamp((y - BELT) / (ROOFE - BELT), 0, 1)
+    return 0.783 - 0.183 * (0.35 * t + 0.65 * t * t)
+
+
+def roof_y(x, z=0.0):
+    return ROOFE + (ROOFC - ROOFE) * (1 - (x / 0.60) ** 2)
+
+
+# ---------------------------------------------------------------- panels ---
+def swp(color):
+    return swatch(color)
+
+
+P_SIDE = Panel.metric(3.98, 1.20, 470, -1.99, 1.99, 0.19, 1.39)
+P_FRONT = Panel.metric(1.40, 0.68, 560, -0.70, 0.70, 0.19, 0.87)
+P_REAR = Panel.metric(1.40, 0.78, 560, -0.70, 0.70, 0.19, 0.97)
+P_HOOD = Panel.metric(1.67, 1.07, 380, -0.835, 0.835, 0.90, 1.97)
+P_ROOF = Panel.metric(1.24, 1.78, 380, -0.62, 0.62, -1.46, 0.32)
+M_PAINT = swp((0, 0, 0, 0))
+M_BLACK = swp((26, 26, 28, 255))
+M_RUBBER = swp((12, 12, 13, 255))
+M_UNDER = swp((18, 18, 19, 255))
+M_CARPET = swp((36, 35, 38, 255))
+M_TRIM = swp((44, 44, 48, 255))
+M_CHROME = swp((196, 200, 206, 255))
+M_DARKCH = swp((120, 124, 130, 255))
+M_KNOB = swp((236, 236, 230, 255))
+M_RED = swp((170, 20, 22, 255))
+M_SEATSIDE = swp((30, 30, 33, 255))
+M_ALLOY = swp((178, 182, 188, 255))
+M_GREY = swp((74, 74, 78, 255))
+M_LGREY = swp((120, 120, 124, 255))
+M_HEADL = swp((78, 78, 82, 255))
+P_GLASS = Panel(16, 16, base=(0, 0, 0, 0), mode="translucent")
+P_MIRRORG = swp((110, 135, 160, 255))
+P_BEAM = Panel(64, 128, base=(0, 0, 0, 255), mode="emissive")
+P_GLOW_R = Panel(64, 64, base=(0, 0, 0, 255), mode="emissive")      # radial white
+P_GLOW_A = Panel(32, 32, base=(0, 0, 0, 255), mode="emissive")      # amber
+P_GLOW_RED = Panel(32, 32, base=(0, 0, 0, 255), mode="emissive")
+P_GLOW_W = Panel(32, 32, base=(0, 0, 0, 255), mode="emissive")
+
+
+P_SIDE.flip = True    # image shows the left flank as seen from outside; the right flank reuses it at the same z
+
+
+def uv_sidep(p):
+    return P_SIDE.uv(p[2], p[1])
+
+
+# ================================================================ BODY ====
+def inset(y, z):
+    return 0.012 * smooth((y - (yt(z) - 0.045)) / 0.045)
+
+
+def side_pt(z, yrow):
+    y = clamp(yrow, arch_ybot(z), yt(z))
+    return V(w_prof(y) + bump_x(y, z) - inset(y, z), y, z)
+
+
+def corner_pt(front, phi, yrow):
+    zend = zf_prof if front else zr_prof
+    xe = XE_F if front else XE_R
+    zs = ZS1 if front else ZS0
+    z = zs + (zend(yrow) - zs) * math.sin(phi)
+    y = clamp(yrow, SILL, yt(z))
+    z = zs + (zend(y) - zs) * math.sin(phi)
+    w = w_prof(y) + bump_x(y, z) - inset(y, z)
+    return V(xe + (w - xe) * math.cos(phi), y, z)
+
+
+def arch_ticks(wz, n=18):
+    ts = [wz - RA - 0.003]
+    for k in range(n + 1):
+        ts.append(wz + RA * math.cos(math.pi - math.pi * k / n))
+    ts.append(wz + RA + 0.003)
+    return ts
+
+
+TUB_Y = [0.20, 0.235, 0.29, 0.40, 0.52, 0.545, 0.60, 0.70, 0.77, 0.80, 0.84, 0.885, 0.935]
+# greenhouse side breakpoints (z) per row y: A, A-in, glass, door-glass end, B, B-in, quarter start, quarter end, C-in, C
+YG = [BELT, 0.962, 0.985, 1.07, 1.16, 1.25, 1.32, 1.345, ROOFE]
+ROWD = [0, 0, 1, 1, 1, 1, 1, 0, 0]
+GLASS_D = 0.012
+
+
+def side_breaks(y):
+    a = zA(y)
+    c = zC(y)
+    return [a, a - 0.045, a - 0.060, -0.520, -0.535, -0.705, -0.720, c + 0.20, c + 0.185, c]
+
+
+COLD = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0]
+SIDE_CLS = {
+    "mid": "PSGSKSGSP",
+    "seal": "PSSSKSSSP",
+    "paint": "PPPPKPPPP",
+}
+BAND_CLS = ["paint", "seal", "mid", "mid", "mid", "mid", "seal", "paint"]
+
+
+def tub_z_ticks():
+    zs = list(np.linspace(ZS0, WZR - RA - 0.003, 4))[:-1]
+    zs += arch_ticks(WZR)
+    zs += [-0.80, -0.72, -0.705, -0.535, -0.52, -0.30, 0.0, 0.30, 0.60]
+    zs += arch_ticks(WZF)
+    zs += [0.89, 0.905, 0.95, -1.60, -1.615, -1.80]
+    zs += list(np.linspace(WZF + RA + 0.003, ZS1, 4))[1:]
+    zs = sorted(zs)
+    out = [zs[0]]
+    for z in zs[1:]:
+        if z - out[-1] > 0.0009:
+            out.append(z)
+    return out
+
+
+def tub_out(c):
+    return V(c[0] - clamp(c[0], -0.5, 0.5), 0.0, c[2] - clamp(c[2], ZS0, ZS1))
+
+
+def build_tub():
+    cols = []
+    for k in range(7):
+        cols.append(("cr", math.pi / 2 * (1 - k / 6)))      # rear arc: phi 90 .. 0  (face end -> side)
+    for z in tub_z_ticks():
+        cols.append(("s", z))
+    for k in range(1, 7):
+        cols.append(("cf", math.pi / 2 * (k / 6)))          # front arc: phi 0 .. 90 (side -> face end)
+    # note: arc index 0 (phi=90) is the face end; rear arc runs phi 90 -> 0 so z increases towards the side
+    def vtx(col, y):
+        kind, p = col
+        if kind == "s":
+            return side_pt(p, y)
+        return corner_pt(kind == "cf", p, y)
+
+    P = [[vtx(c, y) for c in cols] for y in TUB_Y]
+    for sgn in (1, -1):
+        Q = [[V(sgn * v[0], v[1], v[2]) for v in row] for row in P]
+        grid("body_paint", Q, uv_sidep, out=tub_out)
+    return P
+
+
+def bulge(x, xe):
+    return 0.015 * (1 - (x / xe) ** 2)
+
+
+def rbox(x, y, x0, x1, y0, y1, d, r):
+    t = min(x - x0, x1 - x, y - y0, y1 - y) / r
+    return d * clamp(t, 0.0, 1.0)
+
+
+def face_disp_front(x, y):
+    x = abs(x)
+    d = 0.0
+    d -= rbox(x, y, -9, 0.40, 0.40, 0.47, 0.024, 0.01)                 # lower intake
+    d -= rbox(x, y, 0.39, 0.51, 0.63, 0.75, 0.04, 0.01)                # inner lamp pocket
+    d -= rbox(x, y, 0.525, 0.645, 0.63, 0.75, 0.04, 0.01)              # outer lamp pocket
+    d -= rbox(x, y, -9, 0.31, 0.635, 0.75, 0.03, 0.01)                 # grille
+    return d
+
+
+FRONT_XT = [0.0, 0.15, 0.30, 0.31, 0.32, 0.39, 0.40, 0.41, 0.50, 0.51, 0.525, 0.535, 0.635, 0.645, XE_F]
+FRONT_YT = [0.20, 0.235, 0.29, 0.40, 0.41, 0.46, 0.47, 0.52, 0.545, 0.60, 0.63, 0.635, 0.64, 0.74, 0.75, 0.775, 0.805]
+
+
+def build_face(front):
+    xe = XE_F if front else XE_R
+    xt = FRONT_XT if front else REAR_XT
+    yt_ = FRONT_YT if front else REAR_YT
+    sgn_z = 1 if front else -1
+    xs_ = sorted(set([-x for x in xt] + list(xt)))
+    ytop = yt(zf_prof(0.8)) if front else 0.935
+    zprof = zf_prof if front else zr_prof
+    dispf = face_disp_front if front else face_disp_rear
+    P = []
+    for y in yt_:
+        y2 = min(y, ytop)
+        P.append([V(x, y2, zprof(y2) - sgn_z * (bulge(x, xe) - dispf(x, y2))) for x in xs_])
+    uvp = proj(P_FRONT if front else P_REAR, "x", "y")
+    grid("body_paint", P, uvp, out=(0, 0, sgn_z))
+    return P
+
+
+def face_disp_rear(x, y):
+    x = abs(x)
+    d = 0.0
+    d -= rbox(x, y, 0.43, 0.70, 0.64, 0.86, 0.03, 0.01)                # tail lamp pocket
+    d -= rbox(x, y, -9, 0.26, 0.605, 0.695, 0.015, 0.01)               # plate recess
+    return d
+
+
+REAR_XT = [0.0, 0.14, 0.25, 0.26, 0.27, 0.42, 0.43, 0.44, 0.60, XE_R]
+REAR_YT = [0.20, 0.235, 0.29, 0.40, 0.52, 0.545, 0.60, 0.605, 0.615, 0.685, 0.695, 0.64, 0.65, 0.76, 0.85, 0.86, 0.90, 0.935]
+REAR_YT = sorted(set(REAR_YT))
+
+
+def bonnet_rows():
+    rows = []
+    for k in range(7):
+        phi = math.pi / 2 * (1 - k / 6)
+        v = corner_pt(True, phi, yt(1.9))
+        rows.append((v[2], v[0], v[1]))
+    for z in (1.6, 1.45, 1.3, 1.15, 1.0, 0.95):
+        y = yt(z)
+        rows.append((z, w_prof(y) + bump_x(y, z) - inset(y, z), y))
+    return rows
+
+
+def build_bonnet():
+    rows = bonnet_rows()
+    cs = [-1 + 2 * i / 14 for i in range(15)]
+    P = []
+    for z, xb, y0 in rows:
+        cr = ip(z, [0.95, 1.5], [0.010, 0.028]) * smooth((rows[0][0] - z) / 0.06)
+        P.append([V(c * xb, y0 + cr * (1 - c * c), z) for c in cs])
+    grid("body_paint", P, proj(P_HOOD, "x", "z"), out=(0, 1, 0))
+    return P
+
+
+def build_cowl():
+    # black plenum strip between bonnet and windscreen
+    z0, z1 = 0.95, 0.905
+    cs = [-1 + 2 * i / 10 for i in range(11)]
+    P = []
+    for z in (z0, z1):
+        y = BELT + 0.010 * (1 - 0.0)
+        P.append([V(c * 0.783, y + 0.01 * (1 - c * c), z) for c in cs])
+    grid("body", P, M_BLACK, out=(0, 1, 0))
+
+
+# ============================================================ GLASSHOUSE ==
+def window_grid(B, cls_rows, rowd, cold, inward, outward, pu, paint_part="body_paint"):
+    """B[j][k]: surface points. cls_rows[b]: string of cell classes P(aint) S(eal) G(lass) K(black) per column.
+    Rows/cols flagged in rowd/cold are recessed by GLASS_D along `inward`."""
+    nj, nk = len(B), len(B[0])
+    Q = [[B[j][k] + inward * (GLASS_D * rowd[j] * cold[k]) for k in range(nk)] for j in range(nj)]
+    for b in range(nj - 1):
+        for c in range(nk - 1):
+            cl = cls_rows[b][c]
+            pts = [Q[b][c], Q[b][c + 1], Q[b + 1][c + 1], Q[b + 1][c]]
+            if cl == "P":
+                quad(paint_part, pts, [pu(p) for p in pts], outward)
+            elif cl == "G":
+                quad("glass", pts, [P_GLASS.c()] * 4, outward)
+            elif cl == "S":
+                quad("body", pts, [M_RUBBER.c()] * 4, outward)
+            else:
+                quad("body", pts, [M_BLACK.c()] * 4, outward)
+
+
+def build_side_glasshouse():
+    for sgn in (1, -1):
+        B = []
+        for y in YG:
+            B.append([V(sgn * xs(y), y, z) for z in side_breaks(y)])
+        cls = [SIDE_CLS[b] for b in BAND_CLS]
+        window_grid(B, cls, ROWD, COLD, V(-sgn, 0, 0), V(sgn, 0.2, 0), uv_sidep)
+
+
+def edge_cols(xe, pw1=0.045, pw2=0.06, ng=9):
+    a1 = 1 - pw1 / xe
+    a2 = 1 - pw2 / xe
+    g = [-a2 + 2 * a2 * i / ng for i in range(ng + 1)]
+    return [-1, -a1] + g + [a1, 1]
+
+
+def build_windscreen(front=True):
+    rows = []
+    for j, y in enumerate(YG):
+        s = (y - BELT) / (ROOFE - BELT)
+        xe = xs(y)
+        zedge = zA(y) if front else zC(y)
+        row = []
+        for c in edge_cols(xe):
+            cr = (0.010 + 0.020 * s) * (1 - c * c)
+            bul = 0.035 * (1 - c * c) * (0.5 + 0.5 * s)
+            z = zedge + bul if front else zedge - bul
+            row.append(V(c * xe, y + cr, z))
+        rows.append(row)
+    ng = len(rows[0])
+    colflags = [0, 0] + [1] * (ng - 4) + [0, 0]
+    cl_mid = "P" + "S" + "G" * (ng - 5) + "S" + "P"
+    cl_seal = "P" + "S" * (ng - 3) + "P"
+    if front:
+        cls = ["K" * (ng - 1), cl_seal, cl_mid, cl_mid, cl_mid, cl_mid, cl_seal, "P" * (ng - 1)]
+        outward = V(0, 0.83, 0.56)
+    else:
+        cls = ["P" * (ng - 1), cl_seal, cl_mid, cl_mid, cl_mid, cl_mid, cl_seal, "P" * (ng - 1)]
+        outward = V(0, 0.72, -0.69)
+    window_grid(rows, cls, ROWD, colflags, -outward / np.linalg.norm(outward), outward, uv_sidep)
+    return rows
+
+
+def roof_z(x, front):
+    c = 1 - (x / 0.60) ** 2
+    return (0.30 + 0.035 * c) if front else (-1.35 - 0.035 * c)
+
+
+def build_roof():
+    cs = [-1 + 2 * i / 16 for i in range(17)]
+    us = [0, 0.03, 0.10, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 0.97, 1.0]
+    P = []
+    for u in us:
+        row = []
+        for c in cs:
+            x = c * 0.60
+            z = lerp(roof_z(x, True), roof_z(x, False), u)
+            row.append(V(x, roof_y(x), z))
+        P.append(row)
+    grid("body_paint", P, proj(P_ROOF, "x", "z"), out=(0, 1, 0))
+    return P
+
+
+def build_deck_strips():
+    cs = [-1 + 2 * i / 12 for i in range(13)]
+    P = []
+    for z in (-1.862, -1.80):
+        P.append([V(c * 0.783, BELT + 0.004 * (1 - c * c), z) for c in cs])
+    grid("body_paint", P, uv_sidep, out=(0, 1, 0))
+
+
+# ================================================================ EXPORT ==
+def compose_atlas():
+    det = np.zeros((ATLAS, ATLAS, 4), np.uint8)
+    paint = np.full((ATLAS, ATLAS, 4), 255, np.uint8)
+    for p in panels:
+        a = np.asarray(p.det).astype(np.float32)
+        al = a[..., 3:4] / 255.0
+        pre = (a[..., :3] * al).reshape(p.h, SS, p.w, SS, 3).mean((1, 3))
+        alm = al.reshape(p.h, SS, p.w, SS, 1).mean((1, 3))
+        rgb = np.where(alm > 1e-6, pre / np.maximum(alm, 1e-6), 0)
+        if p.mode == "cutout":
+            alpha = np.where(alm >= 0.5, 255, 0)
+        else:
+            alpha = alm * 255
+        det[p.y:p.y + p.h, p.x:p.x + p.w, :3] = np.clip(rgb, 0, 255)
+        det[p.y:p.y + p.h, p.x:p.x + p.w, 3:4] = alpha
+        sh = np.asarray(p.sh).astype(np.float32).reshape(p.h, SS, p.w, SS).mean((1, 3))
+        paint[p.y:p.y + p.h, p.x:p.x + p.w, :3] = sh[..., None]
+    return det, paint
+
+
+ANCHORS = {}
+
+
+def export_mesh():
+    out = {"scale": S, "parts": {}, "anchors": {}}
+    for name, quads in parts.items():
+        flat = []
+        for p, uv, n in quads:
+            for v, t in zip(p, uv):
+                flat += [round(float(c) * S, 4) for c in v] + [round(float(t[0]), 5), round(float(t[1]), 5)]
+            flat += [round(float(c), 3) for c in n]
+        out["parts"][name] = flat
+    sc = lambda v: [round(float(c) * S, 4) for c in v]
+    out["anchors"] = {
+        "wheels": [sc((WX, WY, WZF)), sc((-WX, WY, WZF)), sc((WX, WY, WZR)), sc((-WX, WY, WZR))],
+        "steering": sc(STEER_PIVOT), "steering_tilt": STEER_TILT,
+        "exhaust": sc(EXHAUST), "seats": [sc(s) for s in SEATS],
+        "wheel_radius": round(WR * S, 4),
+    }
+    for k, v in ANCHORS.items():
+        out["anchors"][k] = [sc(x) for x in v] if isinstance(v, list) else (sc(v) if isinstance(v, (tuple, np.ndarray)) else v)
+    os.makedirs(os.path.join(ASSETS, "models/entity"), exist_ok=True)
+    with open(os.path.join(ASSETS, "models/entity/golf_gti.json"), "w") as f:
+        json.dump(out, f, separators=(",", ":"))
+    return out
+
+
+# ================================================================ PREVIEW ==
+def rot_x(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]], float)
+
+
+def rot_y(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1]], float)
+
+
+def rot_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], float)
+
+
+def trans(v):
+    m = np.eye(4)
+    m[:3, 3] = v
+    return m
+
+
+def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0, handbrake=False, throttle=0.0, brake=False, wheel_spin=0.3):
+    """Returns {layer: quads} with animated parts placed the way GolfRenderer places them."""
+    I = np.eye(4)
+    inst = defaultdict(list)
+
+    def add(layer, part, M=I):
+        for p, uv, n in parts.get(part, []):
+            pp = [(M @ np.append(v, 1))[:3] for v in p]
+            nn = M[:3, :3] @ n
+            inst[layer].append((pp, uv, nn))
+
+    add("paint", "body_paint")
+    add("opaque_c", "body_paint")
+    add("opaque", "body")
+    for i, (sx, wz) in enumerate(((1, WZF), (-1, WZF), (1, WZR), (-1, WZR))):
+        M = trans((sx * WX, WY, wz))
+        if wz > 0:
+            M = M @ rot_y(math.radians(steer * 30))
+        if sx < 0:
+            M = M @ rot_y(math.pi)
+        add("opaque", "wheel", M @ rot_x(wheel_spin * (1 + 0.3 * i)))
+    for name, M in dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake):
+        add("opaque", name, M)
+    add("glass", "glass")
+    for l in lights:
+        add("add", l)
+    return inst
+
+
+def dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake):
+    """Matrices for animated cabin parts; mirrors GolfRenderer."""
+    out = []
+    if "steering" in parts:
+        out.append(("steering", trans(STEER_PIVOT) @ rot_x(math.radians(STEER_TILT)) @ rot_z(math.radians(steer * 120))))
+    for pv in ANCHORS.get("wipers", []):
+        out.append(("wiper", trans(pv) @ rot_x(math.radians(ANCHORS["wiper_tilt"])) @ rot_z(math.radians(wiper))))
+    for name, pv in (("needle_rpm", "dial_rpm"), ("needle_speed", "dial_speed"), ("needle_fuel", "dial_fuel")):
+        if name in parts and pv in ANCHORS:
+            ang = {"needle_rpm": -135 + 270 * clamp(rpm / 7000, 0, 1), "needle_speed": -135 + 270 * clamp(speed * 3.6 / 220, 0, 1),
+                   "needle_fuel": -60 + 120 * clamp(fuel, 0, 1)}[name]
+            out.append((name, trans(ANCHORS[pv]) @ rot_x(math.radians(ANCHORS["dial_tilt"])) @ rot_z(math.radians(ang))))
+    if "gear_lever" in parts and "gear_pivot" in ANCHORS:
+        gx, gz = GEAR_POS.get(gear, (0, 0))
+        L = ANCHORS["gear_len"]
+        M = trans(ANCHORS["gear_pivot"]) @ rot_z(math.atan2(-gx, L)) @ rot_x(math.atan2(gz, L))
+        out.append(("gear_lever", M))
+    if "handbrake" in parts and "handbrake_pivot" in ANCHORS:
+        out.append(("handbrake", trans(ANCHORS["handbrake_pivot"]) @ rot_x(math.radians(-(12 + (26 if handbrake else 0))))))
+    if "pedal_throttle" in parts and "pedal_throttle_pivot" in ANCHORS:
+        out.append(("pedal_throttle", trans(ANCHORS["pedal_throttle_pivot"]) @ rot_x(math.radians(-14 * throttle))))
+    if "pedal_brake" in parts and "pedal_brake_pivot" in ANCHORS:
+        out.append(("pedal_brake", trans(ANCHORS["pedal_brake_pivot"]) @ rot_x(math.radians(-10 * (1 if brake else 0)))))
+    return out
+
+
+def render(inst, det, paint, eye, target, fov=35, W=900, H=560, tint=(0.80, 0.07, 0.07), bg=(150, 185, 225), amb=1.0, cull=True):
+    eye, target = V(*eye), V(*target)
+    f = target - eye
+    f /= np.linalg.norm(f)
+    r = np.cross(f, V(0, 1, 0))
+    r /= np.linalg.norm(r)
+    u = np.cross(r, f)
+    fl = (H / 2) / math.tan(math.radians(fov) / 2)
+    img = np.zeros((H, W, 3), float)
+    img[:] = np.array(bg) * amb
+    gy = np.linspace(0, 1, H)[:, None]
+    img *= (1 - 0.25 * gy)[..., None]
+    zb = np.full((H, W), np.inf)
+    L = V(0.35, 0.85, 0.4)
+    L /= np.linalg.norm(L)
+    detf = det.astype(np.float32) / 255.0
+    paintf = paint.astype(np.float32) / 255.0
+
+    def project(v):
+        d = v - eye
+        z = d @ f
+        return np.array([W / 2 + (d @ r) / z * fl, H / 2 - (d @ u) / z * fl, z]) if z > 0.03 else None
+
+    def tri(layer, P, T, n):
+        if any(p is None for p in P):
+            return
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = P
+        area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(area) < 1e-9:
+            return
+        if cull and layer in ("paint", "opaque_c") and area > 0:
+            return
+        xa, xb = int(max(0, math.floor(min(x0, x1, x2)))), int(min(W - 1, math.ceil(max(x0, x1, x2))))
+        ya, yb = int(max(0, math.floor(min(y0, y1, y2)))), int(min(H - 1, math.ceil(max(y0, y1, y2))))
+        if xa > xb or ya > yb:
+            return
+        yy, xx = np.mgrid[ya:yb + 1, xa:xb + 1] + 0.5
+        w0 = ((x1 - xx) * (y2 - yy) - (x2 - xx) * (y1 - yy)) / area
+        w1 = ((x2 - xx) * (y0 - yy) - (x0 - xx) * (y2 - yy)) / area
+        w2 = 1 - w0 - w1
+        m = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        iz = w0 / z0 + w1 / z1 + w2 / z2
+        z = 1 / np.maximum(iz, 1e-9)
+        tu = (w0 * T[0][0] / z0 + w1 * T[1][0] / z1 + w2 * T[2][0] / z2) * z
+        tv = (w0 * T[0][1] / z0 + w1 * T[1][1] / z1 + w2 * T[2][1] / z2) * z
+        ix = np.clip((tu * ATLAS).astype(int), 0, ATLAS - 1)
+        iy = np.clip((tv * ATLAS).astype(int), 0, ATLAS - 1)
+        sub_z = zb[ya:yb + 1, xa:xb + 1]
+        sub = img[ya:yb + 1, xa:xb + 1]
+        shade = (0.55 + 0.45 * abs(float(n @ L))) * amb
+        if layer == "paint":
+            m &= z <= sub_z
+            col = paintf[iy, ix, :3] * np.array(tint) * 255 * shade
+            sub[m] = col[m]
+            sub_z[m] = z[m]
+        elif layer in ("opaque", "opaque_c"):
+            c = detf[iy, ix]
+            m &= (z <= sub_z + 1e-6) & (c[..., 3] > 0.5)
+            sub[m] = (c[..., :3] * 255 * shade)[m]
+            sub_z[m] = z[m]
+        elif layer == "glass":
+            c = detf[iy, ix]
+            m &= z <= sub_z
+            a = c[..., 3:4]
+            sub[m] = (sub * (1 - a) + c[..., :3] * 255 * shade * a)[m]
+        else:
+            c = detf[iy, ix]
+            m &= z <= sub_z + 1e-6
+            sub[m] = np.clip(sub + c[..., :3] * 255 * (0.35 if layer == "beam" else 1.0), 0, 255)[m]
+
+    for layer in ("paint", "opaque_c", "opaque", "glass", "add", "beam"):
+        for p, uv, n in inst.get(layer, []):
+            Pp = [project(v) for v in p]
+            tri(layer, [Pp[0], Pp[1], Pp[2]], [uv[0], uv[1], uv[2]], n)
+            tri(layer, [Pp[0], Pp[2], Pp[3]], [uv[0], uv[2], uv[3]], n)
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+
+def build_all():
+    P_GLASS.dd.rectangle([0, 0, P_GLASS.w * SS, P_GLASS.h * SS], fill=(150, 190, 215, 90))
+    build_tub()
+    build_face(True)
+    build_face(False)
+    build_bonnet()
+    build_cowl()
+    build_side_glasshouse()
+    build_windscreen(True)
+    build_windscreen(False)
+    build_roof()
+    build_deck_strips()
+
+
+def main():
+    build_all()
+    det, paint = compose_atlas()
+    mesh = export_mesh()
+    print("quads:", {k: len(v) // 23 for k, v in mesh["parts"].items()}, sum(len(v) // 23 for v in mesh["parts"].values()))
+    os.makedirs(OUT, exist_ok=True)
+    day = scene(steer=0.0)
+    views = {
+        "dev_front": ((5.0, 2.2, 5.6), (0, 0.6, 0), 35),
+        "dev_rear": ((-5.2, 2.4, -5.4), (0, 0.6, 0), 35),
+        "dev_side": ((7.5, 0.75, 0), (0, 0.7, 0), 30),
+    }
+    only = [a for a in sys.argv[1:] if not a.startswith("-")]
+    for name, (eye, tgt, fov) in views.items():
+        if only and name not in only:
+            continue
+        render(day, det, paint, eye, tgt, fov=fov, W=800, H=500).save(os.path.join(OUT, name + ".png"))
+
+
+if __name__ == "__main__":
+    main()
