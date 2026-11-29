@@ -5,6 +5,7 @@ import dev.golfgti.client.render.CarMesh;
 import dev.golfgti.client.render.GolfRenderer;
 import dev.golfgti.client.render.SmokeParticle;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -44,6 +45,7 @@ public class GolfGtiClient implements ClientModInitializer {
 			ClientPlayNetworking.send(new CarStatePayload(car.getGear(), car.getRpm(), car.getSpeed(), car.getSteer(), car.getThrottle(), flags));
 		};
 
+		GolfEntity.clientImpactSender = (forward, lateral, vertical) -> ClientPlayNetworking.send(new CarImpactPayload(forward, lateral, vertical));
 		DriverControls.register();
 		ClientTickEvents.START_CLIENT_TICK.register(DriverControls::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick);

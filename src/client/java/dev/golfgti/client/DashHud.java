@@ -61,7 +61,9 @@ public final class DashHud {
 		if (car.getFuel() < 7f) {
 			lamp(context, 5, 135, 19);
 		}
-		if (!car.isEngineRunning()) {
+		// The engine lamp flickers once the engine is hurt or losing coolant
+		boolean engineFault = car.getEngineHealth() < 0.6f || car.isBroken(GolfEntity.P_RADIATOR);
+		if (!car.isEngineRunning() || engineFault && car.age % 12 < 6) {
 			lamp(context, 6, 122, 19);
 		}
 		if (car.hasSwitch(GolfEntity.F_HAZARD) && blink) {
