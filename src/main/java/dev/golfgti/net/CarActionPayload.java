@@ -20,6 +20,11 @@ public record CarActionPayload(int action) implements CustomPayload {
 	public static final int WIPERS = 9;
 	public static final int HANDBRAKE = 10;
 	public static final int AUTO_SHIFT = 11;
+	public static final int STALL = 12;
+	public static final int BUMP_START = 13;
+	public static final int MANUAL_CLUTCH = 14;
+	/** The only action a passenger may send as well as the driver. */
+	public static final int SEATBELT = 15;
 
 	public static final CustomPayload.Id<CarActionPayload> ID = new CustomPayload.Id<>(GolfGti.id("car_action"));
 	public static final PacketCodec<RegistryByteBuf, CarActionPayload> CODEC = PacketCodec.tuple(

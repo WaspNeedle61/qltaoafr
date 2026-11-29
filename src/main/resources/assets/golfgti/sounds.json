@@ -10,5 +10,12 @@
   "shift": {"subtitle": "subtitles.golfgti.shift", "sounds": ["golfgti:shift"]},
   "door": {"subtitle": "subtitles.golfgti.door", "sounds": ["golfgti:door"]},
   "switch": {"subtitle": "subtitles.golfgti.switch", "sounds": ["golfgti:switch"]},
+  "stall": {"subtitle": "subtitles.golfgti.stall", "sounds": [{"name": "golfgti:stall", "attenuation_distance": 32}]},
+  "grind": {"subtitle": "subtitles.golfgti.grind", "sounds": [{"name": "golfgti:grind", "attenuation_distance": 24}]},
+  "belt": {"subtitle": "subtitles.golfgti.belt", "sounds": ["golfgti:belt"]},
+  "scrape": {"subtitle": "subtitles.golfgti.scrape", "sounds": [{"name": "golfgti:scrape", "attenuation_distance": 32}]},
+  "burst": {"subtitle": "subtitles.golfgti.burst", "sounds": [{"name": "golfgti:burst", "attenuation_distance": 48}]},
+  "wind": {"subtitle": "subtitles.golfgti.wind", "sounds": [{"name": "golfgti:wind", "attenuation_distance": 16}]},
+  "gravel": {"subtitle": "subtitles.golfgti.gravel", "sounds": [{"name": "golfgti:gravel", "attenuation_distance": 32}]},
   "radio": {"subtitle": "subtitles.golfgti.radio", "sounds": [{"name": "golfgti:switch", "stream": true}]}
 }
