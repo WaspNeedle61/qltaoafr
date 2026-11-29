@@ -4,16 +4,22 @@ import dev.golfgti.GolfGti;
 import dev.golfgti.net.CarActionPayload;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CrashFxPayload;
+import java.util.HashMap;
 import dev.golfgti.net.CarStatePayload;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.PaneBlock;
+import net.minecraft.block.PlantBlock;
+import net.minecraft.block.TransparentBlock;
 import net.minecraft.entity.Dismounting;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
@@ -32,15 +38,19 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.particle.BlockStateParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.BlockSoundGroup;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
@@ -57,6 +67,7 @@ import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import net.minecraft.world.event.GameEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * Volkswagen Golf Mk2 GTI 8V. The drivetrain uses the real car's figures (1.8 l, 112 PS, 020 five-speed);
@@ -88,6 +99,46 @@ public class GolfEntity extends Entity {
 	public static final int F_WIPERS = 32;
 	public static final int F_HANDBRAKE = 64;
 	public static final int F_AUTO_SHIFT = 128;
+	public static final int F_MANUAL_CLUTCH = 256;
+
+	// Parts that hang loose, or small ones that have dropped off (server-owned)
+	public static final int L_BONNET = 1;
+	public static final int L_DOOR_L = 1 << 1;
+	public static final int L_DOOR_R = 1 << 2;
+	public static final int L_HATCH = 1 << 3;
+	public static final int L_BUMPER_F = 1 << 4;
+	public static final int L_BUMPER_R = 1 << 5;
+	public static final int L_MIRROR_L = 1 << 6;
+	public static final int L_MIRROR_R = 1 << 7;
+	public static final int L_EXHAUST_HANGING = 1 << 8;
+	public static final int L_EXHAUST_LOST = 1 << 9;
+
+	/** What the tyres are running on. */
+	public enum Surface {
+		ROAD(1.0, 1.0, false),
+		DIRT(0.82, 1.35, true),
+		GRAVEL(0.68, 1.8, true),
+		SAND(0.55, 2.8, true),
+		SNOW(0.38, 2.2, true),
+		SLICK(0.45, 1.0, false),
+		ICE(0.15, 1.0, false);
+
+		public final double grip;
+		/** Rolling resistance relative to tarmac. */
+		public final double drag;
+		/** Loose surfaces throw dust and take no skid marks. */
+		public final boolean loose;
+
+		Surface(double grip, double drag, boolean loose) {
+			this.grip = grip;
+			this.drag = drag;
+			this.loose = loose;
+		}
+	}
+
+	/** Height of an occupant's eyes above the seat anchor, and of the point the car turns about when it rolls. */
+	private static final double HEAD_HEIGHT = 1.02;
+	public static final float ROLL_PIVOT = 0.85f;
 
 	// Drive flags (driver-owned)
 	public static final int D_BRAKE = 1;
@@ -197,6 +248,18 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> RADIO_VOLUME = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	public static final int RADIO_MAX_VOLUME = 10;
 	public static final int RADIO_NAME_LENGTH = 120;
+	private static final TrackedData<Integer> LOOSE = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Coolant temperature: 0 cold, 0.5 normal, 1 boiling. */
+	private static final TrackedData<Float> TEMP = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
+	private static final TrackedData<Float> TYRE_WEAR = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
+	private static final TrackedData<Float> DIRT = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
+	/** Scraped paint, eight bits each: roof, left side, right side. */
+	private static final TrackedData<Integer> SCRAPES = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Fastened seat belts, one bit per seat. */
+	private static final TrackedData<Integer> BELTS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	public static final int SCRAPE_ROOF = 0;
+	public static final int SCRAPE_LEFT = 1;
+	public static final int SCRAPE_RIGHT = 2;
 
 	/** Set by the client entrypoint; sends the locally simulated state to the server. */
 	public static Consumer<GolfEntity> clientStateSender = car -> {
@@ -211,6 +274,23 @@ public class GolfEntity extends Entity {
 		void send(float forward, float lateral, float vertical, float roof);
 	}
 
+	/** Set by the client entrypoint; asks the server for an engine action the simulation calls for (stall, bump start). */
+	public static IntConsumer clientActionSender = action -> {
+	};
+
+	/** Set by the client entrypoint; tells the server about a block the car has just ploughed through. */
+	public static Consumer<BlockPos> clientSmashSender = pos -> {
+	};
+
+	/** Set by the client entrypoint; lays down a piece of skid mark under one wheel. */
+	public static SkidSink clientSkid = (car, wheel, x, y, z) -> {
+	};
+
+	@FunctionalInterface
+	public interface SkidSink {
+		void mark(GolfEntity car, int wheel, double x, double y, double z);
+	}
+
 	/** Set by the client entrypoint; throws sparks from under a wreck that is sliding on its bodywork. */
 	public static Consumer<GolfEntity> clientScrape = car -> {
 	};
@@ -219,6 +299,8 @@ public class GolfEntity extends Entity {
 	public float inThrottle;
 	public float inBrake;
 	public float inSteer;
+	/** Clutch pedal, 1 = pressed. Only used with the manual clutch switched on. */
+	public float inClutch;
 
 	// Drivetrain state; authoritative on the simulating side, mirrored from the tracker elsewhere
 	private int gear;
@@ -234,6 +316,13 @@ public class GolfEntity extends Entity {
 	/** Yaw rate in degrees per tick left over from an off-centre impact. */
 	private float spin;
 	private int impactCooldown;
+	/** Clutch engagement: 0 = pedal down, 1 = fully released. */
+	public float clutch = 1f;
+	/** Brake temperature on the simulating side; above 0.6 the brakes fade. */
+	public float brakeHeat;
+	private int engineRequestCooldown;
+	public Surface surface = Surface.ROAD;
+	private final Map<BlockPos, Integer> smashed = new HashMap<>();
 
 	// Rollover state, simulated with the drivetrain. Roll is positive with the roof leaning to the right,
 	// tumble pitch is positive nose-up; both in degrees.
@@ -253,6 +342,10 @@ public class GolfEntity extends Entity {
 	private float recentSpeed;
 	private int impactGuard;
 	private int fireAge;
+	// Exact values behind the coarsely synced trackers
+	private float tempExact;
+	private float tyreWearExact;
+	private float dirtExact;
 	/** Ticks of fire after which the fuel tank goes up, or -1. */
 	private int fuse = -1;
 	private boolean exploding;
@@ -285,6 +378,23 @@ public class GolfEntity extends Entity {
 	public float terrainPitch;
 	public float prevTerrainPitch;
 	private int blinkStart;
+	// Suspension: how far each wheel sits above the plane of the four contact points, the body's dip on landing,
+	// and the sideways tilt of the ground
+	public final float[] wheelTravel = new float[4];
+	public final float[] prevWheelTravel = new float[4];
+	private final boolean[] wheelContact = {true, true, true, true};
+	private final double[] wheelGround = new double[4];
+	public float terrainRoll;
+	public float prevTerrainRoll;
+	public float heave;
+	public float prevHeave;
+	private float heaveVel;
+	private boolean wasOnGround = true;
+	private float lastVy;
+	/** Opening angle of the loose bonnet, left door, right door and tailgate, in degrees. */
+	public final float[] flap = new float[4];
+	public final float[] prevFlap = new float[4];
+	private final float[] flapVel = new float[4];
 	private boolean wasSignalling;
 	private float animSpeed;
 
@@ -317,6 +427,12 @@ public class GolfEntity extends Entity {
 		builder.add(RADIO_TRACK, "");
 		builder.add(RADIO_SEQ, 0);
 		builder.add(RADIO_VOLUME, 6);
+		builder.add(LOOSE, 0);
+		builder.add(TEMP, 0f);
+		builder.add(TYRE_WEAR, 0f);
+		builder.add(DIRT, 0f);
+		builder.add(SCRAPES, 0);
+		builder.add(BELTS, 0);
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -415,6 +531,67 @@ public class GolfEntity extends Entity {
 	/** Lying on its roof or side. */
 	public boolean isOverturned() {
 		return Math.abs(this.roll) > 100f;
+	}
+
+	public int getLoose() {
+		return this.dataTracker.get(LOOSE);
+	}
+
+	public boolean isLoose(int part) {
+		return (getLoose() & part) != 0;
+	}
+
+	public float getTemp() {
+		return this.dataTracker.get(TEMP);
+	}
+
+	public float getTyreWear() {
+		return this.dataTracker.get(TYRE_WEAR);
+	}
+
+	public float getDirt() {
+		return this.dataTracker.get(DIRT);
+	}
+
+	/** How badly the paint is scraped on the roof or a side, 0 to 1. */
+	public float getScrape(int where) {
+		return (this.dataTracker.get(SCRAPES) >> (where * 8) & 0xFF) / 255f;
+	}
+
+	private void addScrape(int where, int amount) {
+		int packed = this.dataTracker.get(SCRAPES);
+		int level = Math.min(255, (packed >> (where * 8) & 0xFF) + amount);
+		this.dataTracker.set(SCRAPES, packed & ~(0xFF << (where * 8)) | level << (where * 8));
+	}
+
+	public boolean isBelted(int seat) {
+		return (this.dataTracker.get(BELTS) >> seat & 1) != 0;
+	}
+
+	public boolean isBelted(Entity passenger) {
+		int seat = getPassengerList().indexOf(passenger);
+		return seat >= 0 && isBelted(seat);
+	}
+
+	/** Any occupant may fasten or undo their own belt. */
+	public void toggleBelt(Entity passenger) {
+		int seat = getPassengerList().indexOf(passenger);
+		if (seat >= 0) {
+			this.dataTracker.set(BELTS, this.dataTracker.get(BELTS) ^ 1 << seat);
+			playSound(GolfGti.BELT, 0.7f, isBelted(seat) ? 1.0f : 0.8f);
+		}
+	}
+
+	/** True when the driver works the clutch pedal himself. */
+	public boolean isManualClutch() {
+		return hasSwitch(F_MANUAL_CLUTCH) && !hasSwitch(F_AUTO_SHIFT);
+	}
+
+	/** Extra height of an overturned car, so that its lowest edge stays near the ground. */
+	public float rollRise(float roll, float tumble) {
+		float rise = 0.18f * Math.abs(MathHelper.sin(roll * MathHelper.RADIANS_PER_DEGREE)) + 1.5f * Math.abs(MathHelper.sin(tumble * MathHelper.RADIANS_PER_DEGREE));
+		// A flattened roof lets an overturned car sit lower
+		return rise - getZoneDamage(Z_ROOF) * 0.42f * (1f - MathHelper.cos(roll * MathHelper.RADIANS_PER_DEGREE)) / 2f;
 	}
 
 	/** File name of the track the head unit is playing; empty when stopped. */
@@ -616,21 +793,65 @@ public class GolfEntity extends Entity {
 		return g == 0 ? 0 : (g < 0 ? -REVERSE_RATIO : RATIOS[g]) * FINAL_DRIVE;
 	}
 
-	private double surfaceGrip() {
-		float slip = getWorld().getBlockState(getVelocityAffectingPos()).getBlock().getSlipperiness();
+	private Surface surfaceUnder() {
+		World world = getWorld();
+		BlockState feet = getBlockStateAtPos();
+		if (feet.isOf(Blocks.SNOW) || feet.isOf(Blocks.POWDER_SNOW)) {
+			return Surface.SNOW;
+		}
+		BlockState below = world.getBlockState(getVelocityAffectingPos());
+		float slip = below.getBlock().getSlipperiness();
 		if (slip > 0.9f) {
-			return 0.15;
+			return Surface.ICE;
 		}
 		if (slip > 0.7f) {
-			return 0.45;
+			return Surface.SLICK;
 		}
-		return getWorld().hasRain(getBlockPos().up(2)) ? 0.8 : 1.0;
+		if (below.isIn(BlockTags.SNOW)) {
+			return Surface.SNOW;
+		}
+		if (below.isIn(BlockTags.SAND) || below.isOf(Blocks.SOUL_SAND) || below.isOf(Blocks.SOUL_SOIL)) {
+			return Surface.SAND;
+		}
+		if (below.isOf(Blocks.GRAVEL) || below.isOf(Blocks.SUSPICIOUS_GRAVEL)) {
+			return Surface.GRAVEL;
+		}
+		if (below.isIn(BlockTags.DIRT) || below.isOf(Blocks.FARMLAND) || below.isOf(Blocks.DIRT_PATH)) {
+			return Surface.DIRT;
+		}
+		return Surface.ROAD;
+	}
+
+	/** Rain makes tarmac greasy and turns earth to mud. */
+	private double weatherGrip(Surface surface) {
+		if ((surface == Surface.ROAD || surface == Surface.DIRT) && getWorld().hasRain(getBlockPos().up(2))) {
+			return surface == Surface.ROAD ? 0.8 : 0.75;
+		}
+		return 1.0;
+	}
+
+	/** Share of the given wheels that are on the ground, never less than a quarter. */
+	private double contact(int from, int to) {
+		int count = 0;
+		for (int i = from; i < to; i++) {
+			if (this.wheelContact[i]) {
+				count++;
+			}
+		}
+		return Math.max(0.25, count / (double) (to - from));
 	}
 
 	/** Moves the gear lever one slot along R-N-1-2-3-4-5. Called on the simulating side. */
 	public boolean shift(int direction) {
 		int target = MathHelper.clamp(this.gear + direction, -1, 5);
 		if (target == this.gear) {
+			return false;
+		}
+		if (isManualClutch() && target != 0 && this.clutch > 0.35f) {
+			// No clutch, no gear: the box just grinds
+			if (getWorld().isClient) {
+				getWorld().playSound(getX(), getY(), getZ(), GolfGti.GRIND, SoundCategory.NEUTRAL, 0.7f, 0.9f + this.random.nextFloat() * 0.2f, false);
+			}
 			return false;
 		}
 		if (target < 0 && this.speed > 1.5f || target > 0 && this.speed < -1.5f) {
@@ -713,11 +934,20 @@ public class GolfEntity extends Entity {
 		double vL = (vel.x * fz - vel.z * fx) * 20;
 		boolean ground = isOnGround();
 		boolean water = isTouchingWater();
-		double grip = ground ? surfaceGrip() * damagedGrip() : 0;
+		Surface surface = ground ? surfaceUnder() : Surface.ROAD;
+		this.surface = surface;
+		double grip = ground ? surface.grip * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
+		double frontContact = contact(0, 2);
+		// Hot brakes fade
+		double fade = this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3);
+		boolean manual = isManualClutch() && getControllingPassenger() != null;
+		this.clutch = manual ? this.clutch + MathHelper.clamp(1f - this.inClutch - this.clutch, -0.5f, 0.07f) : 1f;
+		boolean stalled = false;
+		boolean bumpStart = false;
 		double thr = running ? this.throttle : 0;
 		double power = enginePower();
 		double pull = steeringPull();
-		double rolling = 0.013 * rollingDrag();
+		double rolling = 0.013 * rollingDrag() * surface.drag;
 		double r = this.rpm;
 		int flags = this.brake > 0.1f ? D_BRAKE : 0;
 
@@ -731,7 +961,38 @@ public class GolfEntity extends Entity {
 			if (this.shiftTimer > 0) {
 				this.shiftTimer -= dt;
 			}
-			if (this.gear != 0 && this.shiftTimer <= 0) {
+			if (manual && this.gear != 0 && this.clutch > 0.02f) {
+				double wheelRpm = vF / TIRE_RADIUS * RPM_PER_RAD * total;
+				if (this.clutch > 0.98f && Math.abs(wheelRpm - r) < 200) {
+					// Clutch home: engine and wheels turn together, and a running engine that is dragged too low dies
+					r = wheelRpm;
+					if (running) {
+						double torque = r >= LIMIT_RPM ? -engineBrakeTorque(r) : torqueAt(r) * thr * power - engineBrakeTorque(r) * (1 - thr);
+						drive = torque * total * DRIVELINE_EFFICIENCY / TIRE_RADIUS;
+						stalled |= r < 450;
+					} else {
+						hold = (70 + 0.02 * Math.abs(r)) * Math.abs(total) / TIRE_RADIUS;
+						bumpStart |= r > 600;
+					}
+				} else {
+					// Slipping: the clutch passes what its plates can carry, and the engine speeds up or bogs down
+					double clutchTorque = this.clutch * 260 * MathHelper.clamp((r - wheelRpm) / 150, -1, 1);
+					double engineTorque;
+					if (running) {
+						double idle = MathHelper.clamp((IDLE_RPM + 100 - r) / 400, 0, 0.6);
+						engineTorque = torqueAt(Math.max(r, 0)) * Math.max(thr, idle) * power - engineBrakeTorque(r) * (1 - thr);
+					} else {
+						engineTorque = -engineBrakeTorque(r) - 20;
+					}
+					r = Math.max(0, r + (engineTorque - clutchTorque) / 0.16 * dt * RPM_PER_RAD);
+					if (r > LIMIT_RPM) {
+						r = LIMIT_RPM - 350;
+					}
+					drive = clutchTorque * total * DRIVELINE_EFFICIENCY / TIRE_RADIUS;
+					stalled |= running && r < 400;
+					bumpStart |= !running && r > 600 && this.clutch > 0.9f;
+				}
+			} else if (!manual && this.gear != 0 && this.shiftTimer <= 0) {
 				double wheelRpm = vF / TIRE_RADIUS * RPM_PER_RAD * total;
 				if (!running) {
 					// Parked in gear: the wheels have to turn the dead engine over
@@ -760,7 +1021,7 @@ public class GolfEntity extends Entity {
 			}
 
 			// Front-wheel drive: the driven axle carries a little under 60% of the weight
-			double traction = grip * MASS * G * 0.58 * drivenWheels();
+			double traction = grip * MASS * G * 0.58 * drivenWheels() * frontContact;
 			if (Math.abs(drive) > traction) {
 				if (Math.abs(drive) > traction * 1.04 && absV < 14) {
 					flags |= D_WHEELSPIN;
@@ -769,7 +1030,7 @@ public class GolfEntity extends Entity {
 			}
 			double resist = DRAG * vF * vF;
 			if (ground) {
-				resist += rolling * MASS * G + this.brake * grip * MASS * G + (handbrake ? 0.42 * grip * MASS * G : 0) + Math.min(hold, traction);
+				resist += rolling * MASS * G + this.brake * fade * grip * MASS * G + (handbrake ? 0.42 * grip * MASS * G : 0) + Math.min(hold, traction);
 			}
 			if (water) {
 				resist += 2500 + 600 * absV;
@@ -801,6 +1062,19 @@ public class GolfEntity extends Entity {
 		if (this.autoShiftCooldown > 0) {
 			this.autoShiftCooldown -= 0.05;
 		}
+		this.brakeHeat = MathHelper.clamp(this.brakeHeat + (ground ? this.brake * (float) Math.abs(vF) * 0.0003f : 0f)
+				- 0.001f - (float) Math.abs(vF) * 0.00004f, 0f, 1.2f);
+		if (this.engineRequestCooldown > 0) {
+			this.engineRequestCooldown--;
+		} else if (stalled || bumpStart) {
+			this.engineRequestCooldown = 10;
+			int action = stalled ? CarActionPayload.STALL : CarActionPayload.BUMP_START;
+			if (getWorld().isClient) {
+				clientActionSender.accept(action);
+			} else {
+				handleEngineRequest(action);
+			}
+		}
 		if (ground && Math.abs(vL) > 1.2) {
 			flags |= D_SKID;
 		}
@@ -820,6 +1094,7 @@ public class GolfEntity extends Entity {
 		}
 		setYaw((float) Math.toDegrees(yaw));
 		Vec3d motion = new Vec3d((fx * vF + fz * vL) / 20, vy, (fz * vF - fx * vL) / 20);
+		motion = smashThrough(motion);
 		Vec3d limited = limitByOverhangs(motion, fx, fz);
 		setVelocity(limited);
 		double yBefore = getY();
@@ -948,7 +1223,7 @@ public class GolfEntity extends Entity {
 		double fz = Math.cos(yaw);
 		this.rpm += ((isEngineRunning() ? IDLE_RPM : 0f) - this.rpm) * 0.2f;
 		this.speed = (float) ((vx * fx + vz * fz) * 20);
-		Vec3d motion = new Vec3d(vx, vy, vz);
+		Vec3d motion = smashThrough(new Vec3d(vx, vy, vz));
 		Vec3d limited = limitByOverhangs(motion, fx, fz);
 		setVelocity(limited);
 		move(MovementType.SELF, getVelocity());
@@ -1020,6 +1295,125 @@ public class GolfEntity extends Entity {
 		report(forward, lateral, vertical, roof);
 	}
 
+	private record Smash(float minSpeed, double cost, float bump) {
+	}
+
+	private static final Smash SMASH_PLANT = new Smash(1f, 0.0, 0f);
+	private static final Smash SMASH_LEAVES = new Smash(3f, 0.03, 0f);
+	private static final Smash SMASH_PANE = new Smash(5f, 0.05, 0f);
+	private static final Smash SMASH_FENCE = new Smash(8f, 0.12, 3.2f);
+	private static final Smash SMASH_GLASS = new Smash(9f, 0.15, 4f);
+
+	/** What a car can drive straight through, the speed (m/s) that takes and what it costs. */
+	@Nullable
+	private static Smash smashable(BlockState state) {
+		if (state.isAir()) {
+			return null;
+		}
+		Block block = state.getBlock();
+		if (state.isIn(BlockTags.LEAVES)) {
+			return SMASH_LEAVES;
+		}
+		if (block instanceof PlantBlock || state.isIn(BlockTags.CROPS) || state.isIn(BlockTags.FLOWERS) || state.isIn(BlockTags.SAPLINGS)
+				|| state.isOf(Blocks.SUGAR_CANE) || state.isOf(Blocks.BAMBOO) || state.isOf(Blocks.COBWEB)) {
+			return SMASH_PLANT;
+		}
+		if (state.isIn(BlockTags.WOODEN_FENCES) || state.isIn(BlockTags.FENCE_GATES)) {
+			return SMASH_FENCE;
+		}
+		if (state.getSoundGroup() == BlockSoundGroup.GLASS) {
+			if (block instanceof PaneBlock) {
+				return SMASH_PANE;
+			}
+			if (block instanceof TransparentBlock) {
+				return SMASH_GLASS;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Breaks the light blocks in the car's path instead of stopping dead at them, and returns the motion that is
+	 * left. The driver's client clears them at once so that it does not collide, and the server does the breaking.
+	 */
+	private Vec3d smashThrough(Vec3d motion) {
+		double travel = Math.sqrt(motion.x * motion.x + motion.z * motion.z) * 20;
+		if (travel < 1) {
+			return motion;
+		}
+		this.smashed.values().removeIf(since -> this.age - since > 40);
+		World world = getWorld();
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double cx = getX() + motion.x;
+		double cz = getZ() + motion.z;
+		int bottom = MathHelper.floor(getY() + 0.1);
+		int top = MathHelper.floor(getY() + 1.4);
+		double keep = 1;
+		float bump = 0;
+		BlockPos.Mutable pos = new BlockPos.Mutable();
+		for (int bx = MathHelper.floor(cx - 3); bx <= MathHelper.floor(cx + 3); bx++) {
+			for (int bz = MathHelper.floor(cz - 3); bz <= MathHelper.floor(cz + 3); bz++) {
+				double dx = bx + 0.5 - cx;
+				double dz = bz + 0.5 - cz;
+				// Only what lies within the car's own outline
+				if (Math.abs(dx * fx + dz * fz) > 2.75 || Math.abs(dx * fz - dz * fx) > 1.4) {
+					continue;
+				}
+				for (int by = bottom; by <= top; by++) {
+					pos.set(bx, by, bz);
+					BlockState state = world.getBlockState(pos);
+					Smash smash = smashable(state);
+					if (smash == null || travel < smash.minSpeed || this.smashed.containsKey(pos)) {
+						continue;
+					}
+					BlockPos hit = pos.toImmutable();
+					this.smashed.put(hit, this.age);
+					// A whole row goes down for little more than the price of one
+					keep = Math.min(keep, 1 - smash.cost) * 0.99;
+					bump = Math.max(bump, smash.bump);
+					if (world.isClient) {
+						world.addBlockBreakParticles(hit, state);
+						world.setBlockState(hit, state.getFluidState().getBlockState(), Block.NOTIFY_ALL);
+						clientSmashSender.accept(hit);
+					} else if (world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)) {
+						world.breakBlock(hit, true, this);
+					}
+				}
+			}
+		}
+		if (bump > 0 && this.impactCooldown == 0) {
+			report((float) -Math.signum(this.speed) * Math.min(bump, 8f), 0, 0, 0);
+		}
+		return keep < 1 ? new Vec3d(motion.x * keep, motion.y, motion.z * keep) : motion;
+	}
+
+	/** A block the driver's client has ploughed through. Refused ones are sent back so the client puts them up again. */
+	public void smashFromDriver(BlockPos pos, ServerPlayerEntity player) {
+		World world = getWorld();
+		BlockState state = world.getBlockState(pos);
+		Smash smash = smashable(state);
+		boolean allowed = smash != null && pos.getSquaredDistance(getPos()) < 64 && this.recentSpeed >= smash.minSpeed * 0.6f
+				&& world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING) && player.canModifyBlocks() && world.canPlayerModifyAt(player, pos);
+		if (allowed) {
+			world.breakBlock(pos, true, this);
+		} else {
+			player.networkHandler.sendPacket(new BlockUpdateS2CPacket(world, pos));
+		}
+	}
+
+	/** Stalling and bump starting come from the driving physics, so the simulating side asks for them. */
+	public void handleEngineRequest(int action) {
+		if (action == CarActionPayload.STALL && isEngineRunning()) {
+			this.dataTracker.set(ENGINE, ENGINE_OFF);
+			playSound(GolfGti.STALL, 0.9f, 1.0f);
+		} else if (action == CarActionPayload.BUMP_START && getEngineState() == ENGINE_OFF && getFuel() > 0f && getEngineHealth() > 0.05f
+				&& Math.abs(this.speed) > 1.5f && getFluidHeight(FluidTags.WATER) < 0.9 && !isBroken(P_FIRE)) {
+			this.dataTracker.set(ENGINE, ENGINE_RUNNING);
+		}
+	}
+
 	private int flatTyres() {
 		return Integer.bitCount(getParts() & P_TYRES);
 	}
@@ -1034,12 +1428,13 @@ public class GolfEntity extends Entity {
 	}
 
 	private double damagedGrip() {
-		return Math.max(0.3, 1.0 - 0.2 * getBodyDamage() - 0.12 * flatTyres() - 0.2 * lostWheels());
+		return Math.max(0.3, 1.0 - 0.2 * getBodyDamage() - 0.12 * flatTyres() - 0.2 * lostWheels()) * (1.0 - 0.3 * getTyreWear());
 	}
 
 	/** Rolling resistance multiplier: flat tyres and bodywork rubbing on the wheels. */
 	private double rollingDrag() {
 		return 1.0 + 3.0 * flatTyres() + 9.0 * lostWheels()
+				+ (isLoose(L_BUMPER_F) ? 0.8 : 0) + (isLoose(L_BUMPER_R) ? 0.8 : 0) + (isLoose(L_EXHAUST_HANGING) ? 0.4 : 0)
 				+ 6.0 * Math.max(getZoneDamage(Z_FRONT_L), getZoneDamage(Z_FRONT_R))
 				+ 3.0 * Math.max(getZoneDamage(Z_REAR_L), getZoneDamage(Z_REAR_R));
 	}
@@ -1136,6 +1531,7 @@ public class GolfEntity extends Entity {
 		if (this.impactGuard > 0) {
 			this.impactGuard--;
 		}
+		tickWear(absSpeed);
 		tickDamage();
 
 		if (absSpeed > 3f) {
@@ -1214,6 +1610,7 @@ public class GolfEntity extends Entity {
 		float severity = MathHelper.sqrt(forward * forward + lateral * lateral);
 		float[] zones = zones();
 		int parts = getParts();
+		int loose = getLoose();
 		float health = getEngineHealth();
 		float hurt = 0;
 		float contactF = 0;
@@ -1255,6 +1652,22 @@ public class GolfEntity extends Entity {
 				}
 			}
 			if (solid) {
+				// Things work loose first: catches and hinges give before the panel itself goes
+				if (front > 0.5f && nose > 0.3f) {
+					loose |= (this.random.nextFloat() < 0.7f ? L_BONNET : 0) | (this.random.nextFloat() < 0.6f ? L_BUMPER_F : 0);
+				}
+				if (rear > 0.5f && tail > 0.3f) {
+					loose |= (this.random.nextFloat() < 0.6f ? L_HATCH : 0) | (this.random.nextFloat() < 0.6f ? L_BUMPER_R : 0);
+					loose |= (loose & L_EXHAUST_HANGING) != 0 ? L_EXHAUST_LOST : this.random.nextFloat() < 0.6f ? L_EXHAUST_HANGING : 0;
+				}
+				if (left > 0.4f && zones[Z_SIDE_L] > 0.2f) {
+					loose |= L_MIRROR_L | (zones[Z_SIDE_L] > 0.35f ? L_DOOR_L : 0);
+					addScrape(SCRAPE_LEFT, (int) (crush * 160f));
+				}
+				if (right > 0.4f && zones[Z_SIDE_R] > 0.2f) {
+					loose |= L_MIRROR_R | (zones[Z_SIDE_R] > 0.35f ? L_DOOR_R : 0);
+					addScrape(SCRAPE_RIGHT, (int) (crush * 160f));
+				}
 				// What is hit hard enough comes off
 				if (front > 0.5f && nose > 0.6f && this.random.nextFloat() < 0.75f) {
 					parts |= P_BUMPER_F;
@@ -1304,6 +1717,10 @@ public class GolfEntity extends Entity {
 				}
 			}
 			health -= 0.1f * slam;
+			if (slam > 0.3f) {
+				// The exhaust is the lowest thing under the car
+				loose |= (loose & L_EXHAUST_HANGING) != 0 && slam > 0.6f ? L_EXHAUST_LOST : L_EXHAUST_HANGING;
+			}
 			hurt = Math.max(hurt, (vertical - 1f) * 8f);
 			playSound(GolfGti.CRASH, 0.4f + 0.5f * slam, 0.7f);
 		}
@@ -1315,10 +1732,15 @@ public class GolfEntity extends Entity {
 				zones[i] = Math.min(1f, zones[i] + roof * 0.2f);
 			}
 			health -= roof * 0.1f;
+			addScrape(SCRAPE_ROOF, (int) (roof * 200f));
+			if (roof > 0.08f) {
+				int[] catches = {L_BONNET, L_DOOR_L, L_DOOR_R, L_HATCH, L_MIRROR_L, L_MIRROR_R};
+				loose |= catches[this.random.nextInt(catches.length)] | catches[this.random.nextInt(catches.length)];
+			}
 			hurt = Math.max(hurt, roof * 16f - 1f);
 			if (roof > 0.12f && this.random.nextFloat() < 0.4f) {
-				int[] loose = {P_BONNET, P_DOOR_L, P_DOOR_R, P_HATCH, P_BUMPER_F, P_BUMPER_R};
-				parts |= loose[this.random.nextInt(loose.length)];
+				int[] shaken = {P_BONNET, P_DOOR_L, P_DOOR_R, P_HATCH, P_BUMPER_F, P_BUMPER_R};
+				parts |= shaken[this.random.nextInt(shaken.length)];
 			}
 			if (this.random.nextFloat() < roof * 0.6f) {
 				parts |= P_FUEL_LEAK;
@@ -1339,7 +1761,7 @@ public class GolfEntity extends Entity {
 			playSound(SoundEvents.BLOCK_FIRE_EXTINGUISH, 0.7f, 1.3f);
 		}
 		if ((broke & (P_TYRES | P_WHEELS)) != 0) {
-			playSound(SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 0.25f, 1.9f);
+			playSound(GolfGti.BURST, 0.9f, 0.9f + this.random.nextFloat() * 0.2f);
 		}
 		if ((broke & P_GLASS) != 0) {
 			playSound(SoundEvents.BLOCK_GLASS_BREAK, 0.9f, 0.9f + this.random.nextFloat() * 0.2f);
@@ -1347,6 +1769,12 @@ public class GolfEntity extends Entity {
 		setZones(zones);
 		this.dataTracker.set(PARTS, parts);
 		this.dataTracker.set(ENGINE_HEALTH, MathHelper.clamp(health, 0f, 1f));
+		if ((loose & L_EXHAUST_LOST) != 0) {
+			loose &= ~L_EXHAUST_HANGING;
+		}
+		loose &= ~looseBitsOf(parts);
+		int shedNow = loose & ~getLoose() & (L_MIRROR_L | L_MIRROR_R | L_EXHAUST_LOST);
+		this.dataTracker.set(LOOSE, loose);
 
 		// The wreckage carries on in the direction the car was going
 		double yaw = Math.toRadians(getYaw());
@@ -1355,14 +1783,27 @@ public class GolfEntity extends Entity {
 		Vec3d thrown = new Vec3d(-(fx * forward + fz * lateral) / 20 * 0.5, 0, -(fz * forward - fx * lateral) / 20 * 0.5);
 		float force = MathHelper.clamp(Math.max(severity / 30f, roof * 3f), 0.3f, 1.6f);
 		spawnDebris(broke, thrown, force, getChar());
+		shed(shedNow, thrown, force);
 		if (solid && (severity >= MIN_IMPACT || roof > 0f)) {
 			Vec3d at = roof > 0f && severity < MIN_IMPACT ? getPos().add(0, 0.3, 0) : toWorld(contactL * 0.9, 0.8, contactF * 2.1);
 			int kinds = FX_METAL | FX_SPARKS | ((broke & P_GLASS) != 0 ? FX_GLASS : 0);
 			sendFx(at, thrown, Math.max(severity, roof * 40f), kinds);
 		}
 		if (hurt > 0.5f) {
-			for (Entity passenger : getPassengerList()) {
-				passenger.damage(getDamageSources().flyIntoWall(), hurt);
+			List<Entity> riders = List.copyOf(getPassengerList());
+			int belts = this.dataTracker.get(BELTS);
+			for (int seat = 0; seat < riders.size(); seat++) {
+				Entity passenger = riders.get(seat);
+				boolean belted = (belts >> seat & 1) != 0;
+				passenger.damage(getDamageSources().flyIntoWall(), belted ? hurt * 0.35f : hurt);
+				// Without a belt, a heavy crash or a roll throws the occupant out through the glass
+				if (!belted && solid && (severity > 21f || roof > 0.2f) && this.random.nextFloat() < 0.7f) {
+					passenger.stopRiding();
+					passenger.requestTeleport(getX(), getY() + 1.3, getZ());
+					passenger.setVelocity(thrown.x * 1.6, 0.35, thrown.z * 1.6);
+					passenger.velocityModified = true;
+					passenger.damage(getDamageSources().flyIntoWall(), 4f);
+				}
 			}
 		}
 		if (severity >= MIN_IMPACT && solid) {
@@ -1377,6 +1818,20 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	private void throwDebris(int kind, double lx, double ly, double lz, Vec3d thrown, float force, float charred) {
+		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, getWorld());
+		debris.setup(kind, getColor(), charred);
+		Vec3d at = toWorld(lx, ly + 0.2, lz);
+		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
+		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
+		double push = (0.1 + this.random.nextFloat() * 0.25) * force;
+		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw() + (this.random.nextFloat() - 0.5f) * 40f, 0f);
+		debris.setVelocity(thrown.x * (0.5 + this.random.nextFloat() * 0.7) + out.x * push,
+				(0.25 + this.random.nextFloat() * 0.35) * force,
+				thrown.z * (0.5 + this.random.nextFloat() * 0.7) + out.z * push);
+		getWorld().spawnEntity(debris);
+	}
+
 	/** Turns newly lost panels and wheels into wreckage that flies off on its own. */
 	private void spawnDebris(int lost, Vec3d thrown, float force, float charred) {
 		if ((lost & (P_PANELS | P_WHEELS)) == 0) {
@@ -1388,20 +1843,22 @@ public class GolfEntity extends Entity {
 		double[][] from = {{0, 1.15, 1.6}, {0, 0.6, 2.3}, {0, 0.6, -2.3}, {1.0, 0.9, 0.1}, {-1.0, 0.9, 0.1}, {0, 1.2, -2.1},
 				{TRACK_X, WHEEL_RADIUS, FRONT_AXLE_Z}, {-TRACK_X, WHEEL_RADIUS, FRONT_AXLE_Z}, {TRACK_X, WHEEL_RADIUS, REAR_AXLE_Z}, {-TRACK_X, WHEEL_RADIUS, REAR_AXLE_Z}};
 		for (int i = 0; i < bits.length; i++) {
-			if ((lost & bits[i]) == 0) {
-				continue;
+			if ((lost & bits[i]) != 0) {
+				throwDebris(kinds[i], from[i][0], from[i][1], from[i][2], thrown, force, charred);
 			}
-			DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, getWorld());
-			debris.setup(kinds[i], getColor(), charred);
-			Vec3d at = toWorld(from[i][0], from[i][1] + 0.2, from[i][2]);
-			Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
-			out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
-			double push = (0.1 + this.random.nextFloat() * 0.25) * force;
-			debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw() + (this.random.nextFloat() - 0.5f) * 40f, 0f);
-			debris.setVelocity(thrown.x * (0.5 + this.random.nextFloat() * 0.7) + out.x * push,
-					(0.25 + this.random.nextFloat() * 0.35) * force,
-					thrown.z * (0.5 + this.random.nextFloat() * 0.7) + out.z * push);
-			getWorld().spawnEntity(debris);
+		}
+	}
+
+	/** The small parts that drop off: mirrors and the exhaust. */
+	private void shed(int lostLoose, Vec3d thrown, float force) {
+		if ((lostLoose & L_MIRROR_L) != 0) {
+			throwDebris(DebrisEntity.MIRROR_L, 1.05, 1.15, 0.7, thrown, force, getChar());
+		}
+		if ((lostLoose & L_MIRROR_R) != 0) {
+			throwDebris(DebrisEntity.MIRROR_R, -1.05, 1.15, 0.7, thrown, force, getChar());
+		}
+		if ((lostLoose & L_EXHAUST_LOST) != 0) {
+			throwDebris(DebrisEntity.EXHAUST, EXHAUST[0], EXHAUST[1], EXHAUST[2] + 0.5, thrown, force * 0.5f, getChar());
 		}
 	}
 
@@ -1442,6 +1899,103 @@ public class GolfEntity extends Entity {
 		playSound(SoundEvents.BLOCK_FIRE_EXTINGUISH, 0.9f, 1.0f);
 	}
 
+	private void syncCoarse(TrackedData<Float> key, float value) {
+		float shown = this.dataTracker.get(key);
+		if (Math.abs(shown - value) >= 0.01f || shown != value && (value <= 0f || value >= 1f)) {
+			this.dataTracker.set(key, value);
+		}
+	}
+
+	/** Slow things: coolant temperature, tyre wear, dirt, scraped paint, and loose parts working their way off. */
+	private void tickWear(float absSpeed) {
+		World world = getWorld();
+		if (isEngineRunning()) {
+			float load = this.throttle * this.rpm / 7000f;
+			// Without coolant the temperature runs away; with it the thermostat holds it near the middle
+			this.tempExact += isBroken(P_RADIATOR) ? 0.0007f + load * 0.0016f : (0.5f + load * 0.14f - this.tempExact) * 0.004f;
+		} else {
+			this.tempExact -= this.tempExact * 0.0015f;
+		}
+		if (isTouchingWater()) {
+			this.tempExact -= 0.01f;
+		}
+		this.tempExact = MathHelper.clamp(this.tempExact, 0f, 1.3f);
+		syncCoarse(TEMP, Math.min(1f, this.tempExact));
+
+		boolean ground = isOnGround();
+		boolean sliding = ground && (hasDriveFlag(D_SKID) || hasDriveFlag(D_WHEELSPIN)) && !isOverturned();
+		this.tyreWearExact = Math.min(1f, this.tyreWearExact + absSpeed * 2.0e-7f + (sliding ? 0.0005f : 0f));
+		syncCoarse(TYRE_WEAR, this.tyreWearExact);
+		if (sliding && this.tyreWearExact >= 1f && this.random.nextFloat() < 0.01f) {
+			// Down to the canvas: one of them lets go
+			int tyre = P_TYRE << this.random.nextInt(4);
+			if (!isBroken(tyre)) {
+				this.dataTracker.set(PARTS, getParts() | tyre);
+				playSound(GolfGti.BURST, 0.9f, 0.9f + this.random.nextFloat() * 0.2f);
+			}
+		}
+
+		boolean rain = world.hasRain(getBlockPos().up(2));
+		Surface under = ground ? surfaceUnder() : Surface.ROAD;
+		if (under.loose && under != Surface.SNOW && absSpeed > 2f) {
+			this.dirtExact += absSpeed * (rain ? 2.4e-5f : 8.0e-6f);
+		}
+		if (rain) {
+			this.dirtExact -= 0.0008f;
+		}
+		if (isTouchingWater()) {
+			this.dirtExact -= 0.02f;
+		}
+		this.dirtExact = MathHelper.clamp(this.dirtExact, 0f, 1f);
+		syncCoarse(DIRT, this.dirtExact);
+
+		double slide = Math.hypot(getX() - this.prevX, getZ() - this.prevZ) * 20;
+		if (ground && slide > 1 && Math.abs(this.roll) > 50f) {
+			// Sliding along on its roof or a side takes the paint off, and the mirror with it
+			boolean onRoof = Math.abs(this.roll) > 135f;
+			boolean leftDown = this.roll < 0f;
+			addScrape(onRoof ? SCRAPE_ROOF : leftDown ? SCRAPE_LEFT : SCRAPE_RIGHT, 4);
+			int mirror = onRoof ? 0 : leftDown ? L_MIRROR_L : L_MIRROR_R;
+			if (mirror != 0 && !isLoose(mirror)) {
+				this.dataTracker.set(LOOSE, getLoose() | mirror);
+				shed(mirror, Vec3d.ZERO, 0.4f);
+			}
+		}
+
+		int loose = getLoose();
+		if (loose != 0 && absSpeed > 8f && ground) {
+			Vec3d behind = new Vec3d(getX() - this.prevX, 0, getZ() - this.prevZ).multiply(0.5);
+			if ((loose & L_BONNET) != 0 && absSpeed > 24f && this.random.nextFloat() < 0.02f) {
+				// The wind gets under a bonnet that has lost its catch
+				tearOff(P_BONNET, behind, 1.0f);
+			} else if ((loose & L_BUMPER_F) != 0 && this.random.nextFloat() < 0.004f) {
+				tearOff(P_BUMPER_F, behind, 0.4f);
+			} else if ((loose & L_BUMPER_R) != 0 && this.random.nextFloat() < 0.004f) {
+				tearOff(P_BUMPER_R, behind, 0.4f);
+			} else if ((loose & L_EXHAUST_HANGING) != 0 && this.random.nextFloat() < 0.004f) {
+				this.dataTracker.set(LOOSE, loose & ~L_EXHAUST_HANGING | L_EXHAUST_LOST);
+				shed(L_EXHAUST_LOST, behind, 0.4f);
+			}
+		}
+	}
+
+	/** A panel that was hanging loose finally comes away. */
+	private void tearOff(int panel, Vec3d thrown, float force) {
+		if (isBroken(panel)) {
+			return;
+		}
+		this.dataTracker.set(PARTS, getParts() | panel);
+		this.dataTracker.set(LOOSE, getLoose() & ~looseBitsOf(panel));
+		spawnDebris(panel, thrown, force, getChar());
+		playSound(GolfGti.CRASH, 0.5f, 1.3f);
+	}
+
+	/** The loose flags that stop meaning anything once the given panels are gone. */
+	private static int looseBitsOf(int parts) {
+		return ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
+				| ((parts & P_DOOR_L) != 0 ? L_DOOR_L : 0) | ((parts & P_DOOR_R) != 0 ? L_DOOR_R : 0) | ((parts & P_HATCH) != 0 ? L_HATCH : 0);
+	}
+
 	private void tickDamage() {
 		if (isOverturned() && isEngineRunning()) {
 			// Upside down the engine starves of oil and fuel
@@ -1453,9 +2007,9 @@ public class GolfEntity extends Entity {
 		}
 		float health = getEngineHealth();
 		boolean running = isEngineRunning();
-		if (running && (parts & P_RADIATOR) != 0 && health > 0f) {
-			// No coolant: the harder the engine works, the sooner it seizes
-			health = Math.max(0f, health - 0.0002f - this.rpm / 7000f * 0.0005f);
+		if (running && this.tempExact > 0.92f && health > 0f) {
+			// Boiling: the longer it is driven like this, the sooner the engine seizes
+			health = Math.max(0f, health - 0.0005f - (this.tempExact - 0.92f) * 0.004f);
 			this.dataTracker.set(ENGINE_HEALTH, health);
 			if (health <= 0f && this.random.nextFloat() < 0.3f) {
 				ignite(200 + this.random.nextInt(300));
@@ -1537,6 +2091,9 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(ENGINE, ENGINE_OFF);
 		this.dataTracker.set(LIGHTS, LIGHTS_OFF);
 		this.dataTracker.set(RADIO_TRACK, "");
+		int gone = L_MIRROR_L | L_MIRROR_R | L_EXHAUST_LOST;
+		shed(gone & ~getLoose(), Vec3d.ZERO, 1.6f);
+		this.dataTracker.set(LOOSE, gone);
 		this.dataTracker.set(CHAR, 1f);
 		this.fuse = -1;
 		// The shell keeps burning for a while
@@ -1568,6 +2125,14 @@ public class GolfEntity extends Entity {
 			}
 		}
 		setZones(zones);
+		// Catches, mirrors and the exhaust are refitted along with the corner they belong to
+		int loose = getLoose();
+		this.dataTracker.set(LOOSE, (nose > 0.4f ? loose & (L_BONNET | L_BUMPER_F) : 0)
+				| (tail > 0.4f ? loose & (L_HATCH | L_BUMPER_R | L_EXHAUST_HANGING | L_EXHAUST_LOST) : 0)
+				| (zones[Z_SIDE_L] > 0.4f ? loose & (L_DOOR_L | L_MIRROR_L) : 0) | (zones[Z_SIDE_R] > 0.4f ? loose & (L_DOOR_R | L_MIRROR_R) : 0));
+		int scrapes = this.dataTracker.get(SCRAPES);
+		this.dataTracker.set(SCRAPES, Math.max(0, (scrapes & 0xFF) - 64) | Math.max(0, (scrapes >> 8 & 0xFF) - 64) << 8 | Math.max(0, (scrapes >> 16 & 0xFF) - 64) << 16);
+		this.tyreWearExact = Math.max(0f, this.tyreWearExact - 0.5f);
 		this.dataTracker.set(PARTS, parts & keep);
 		this.dataTracker.set(ENGINE_HEALTH, Math.min(1f, getEngineHealth() + 0.25f));
 		this.dataTracker.set(CHAR, Math.max(0f, getChar() - 0.25f));
@@ -1699,6 +2264,11 @@ public class GolfEntity extends Entity {
 				setSwitch(F_AUTO_SHIFT, !hasSwitch(F_AUTO_SHIFT));
 				player.sendMessage(Text.translatable(hasSwitch(F_AUTO_SHIFT) ? "golfgti.msg.auto_on" : "golfgti.msg.auto_off"), true);
 			}
+			case CarActionPayload.STALL, CarActionPayload.BUMP_START -> handleEngineRequest(action);
+			case CarActionPayload.MANUAL_CLUTCH -> {
+				setSwitch(F_MANUAL_CLUTCH, !hasSwitch(F_MANUAL_CLUTCH));
+				player.sendMessage(Text.translatable(hasSwitch(F_MANUAL_CLUTCH) ? "golfgti.msg.clutch_on" : "golfgti.msg.clutch_off"), true);
+			}
 			default -> {
 			}
 		}
@@ -1741,14 +2311,23 @@ public class GolfEntity extends Entity {
 		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) - this.bodyPitch) * 0.3f;
 		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) - this.bodyRoll) * 0.3f;
 
-		// Follow the ground under both axles so slopes and steps tilt the car instead of teleporting it
+		// Each wheel follows the ground under it; the body rides on the plane through the four of them
 		double yaw = Math.toRadians(getYaw());
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
-		double front = groundHeight(getX() + fx * FRONT_AXLE_Z, getZ() + fz * FRONT_AXLE_Z);
-		double rear = groundHeight(getX() + fx * REAR_AXLE_Z, getZ() + fz * REAR_AXLE_Z);
+		boolean ground = isOnGround();
+		for (int i = 0; i < 4; i++) {
+			double lx = i % 2 == 0 ? TRACK_X : -TRACK_X;
+			double lz = i < 2 ? FRONT_AXLE_Z : REAR_AXLE_Z;
+			this.wheelGround[i] = groundHeight(getX() + fz * lx + fx * lz, getZ() - fx * lx + fz * lz);
+		}
+		double front = (this.wheelGround[0] + this.wheelGround[1]) / 2;
+		double rear = (this.wheelGround[2] + this.wheelGround[3]) / 2;
+		double left = (this.wheelGround[0] + this.wheelGround[2]) / 2;
+		double right = (this.wheelGround[1] + this.wheelGround[3]) / 2;
 		double targetY = (front + rear) / 2;
-		float targetPitch = isOnGround() ? (float) Math.toDegrees(Math.atan2(front - rear, WHEELBASE)) : 0f;
+		float targetPitch = ground ? (float) Math.toDegrees(Math.atan2(front - rear, WHEELBASE)) : 0f;
+		float targetRoll = ground ? (float) Math.toDegrees(Math.atan2(left - right, 2 * TRACK_X)) : 0f;
 		this.prevVisualY = this.visualY;
 		if (Double.isNaN(this.visualY) || Math.abs(this.visualY - getY()) > 1.6) {
 			this.visualY = getY();
@@ -1757,8 +2336,51 @@ public class GolfEntity extends Entity {
 			this.visualY += (MathHelper.clamp(targetY, getY() - 0.8, getY() + 0.3) - this.visualY) * 0.4;
 		}
 		this.terrainPitch += (MathHelper.clamp(targetPitch, -30f, 30f) - this.terrainPitch) * 0.35f;
+		this.prevTerrainRoll = this.terrainRoll;
+		this.terrainRoll += (MathHelper.clamp(targetRoll, -22f, 22f) - this.terrainRoll) * 0.35f;
+
+		// Springs: the body dips when the car lands, and each wheel takes up what the plane cannot
+		this.prevHeave = this.heave;
+		if (ground && !this.wasOnGround && this.lastVy < -0.15f) {
+			this.heaveVel += Math.max(-0.14f, this.lastVy * 0.3f);
+		}
+		this.wasOnGround = ground;
+		this.lastVy = (float) (getY() - this.prevY);
+		this.heaveVel = (this.heaveVel - this.heave * 0.3f) * 0.72f;
+		this.heave = MathHelper.clamp(this.heave + this.heaveVel, -0.15f, 0.07f);
+		for (int i = 0; i < 4; i++) {
+			this.prevWheelTravel[i] = this.wheelTravel[i];
+			double plane = targetY + (i < 2 ? 0.5 : -0.5) * (front - rear) + (i % 2 == 0 ? 0.5 : -0.5) * (left - right);
+			float target = ground ? (float) MathHelper.clamp(this.wheelGround[i] - plane, -0.16, 0.16) : -0.12f;
+			this.wheelTravel[i] += (target - this.wheelTravel[i]) * 0.5f;
+			this.wheelContact[i] = ground && this.wheelGround[i] > getY() - 0.6;
+		}
+
+		// Loose panels flap: the wind lifts the bonnet, cornering and braking swing the doors, bumps lift the tailgate
+		float airflow = Math.max(0f, this.speed);
+		flap(0, isLoose(L_BONNET) && !isBroken(P_BONNET), Math.min(72f, 3f + airflow * 2.6f));
+		flap(1, isLoose(L_DOOR_L) && !isBroken(P_DOOR_L), MathHelper.clamp(9f - lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
+		flap(2, isLoose(L_DOOR_R) && !isBroken(P_DOOR_R), MathHelper.clamp(9f + lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
+		flap(3, isLoose(L_HATCH) && !isBroken(P_HATCH), MathHelper.clamp(6f + Math.abs(accel) * 3f + airflow * 0.3f, 3f, 45f));
 
 		spawnEffects(fx, fz);
+	}
+
+	private void flap(int panel, boolean loose, float target) {
+		this.prevFlap[panel] = this.flap[panel];
+		if (!loose) {
+			this.flap[panel] = 0f;
+			this.flapVel[panel] = 0f;
+			return;
+		}
+		float shake = (float) this.random.nextGaussian() * Math.min(3f, Math.abs(this.speed) * 0.12f);
+		this.flapVel[panel] = (this.flapVel[panel] + (target - this.flap[panel]) * 0.25f + shake) * 0.8f;
+		float angle = this.flap[panel] + this.flapVel[panel];
+		if (angle < 0f || angle > 75f) {
+			// It bangs against its frame or its stop
+			this.flapVel[panel] *= -0.3f;
+		}
+		this.flap[panel] = MathHelper.clamp(angle, 0f, 75f);
 	}
 
 	private double groundHeight(double x, double z) {
@@ -1822,13 +2444,59 @@ public class GolfEntity extends Entity {
 			world.addParticle(ParticleTypes.FALLING_HONEY, p.x, p.y, p.z, 0, 0, 0);
 		}
 		boolean spin = hasDriveFlag(D_WHEELSPIN);
-		if ((spin || hasDriveFlag(D_SKID)) && isOnGround()) {
-			double axle = spin ? FRONT_AXLE_Z : REAR_AXLE_Z;
-			for (int side = -1; side <= 1; side += 2) {
-				Vec3d p = toWorld(side * TRACK_X, 0.08, axle - 0.2);
-				world.addParticle(GolfGti.TIRE_SMOKE, p.x, p.y, p.z,
-						this.random.nextGaussian() * 0.03, 0.03 + this.random.nextFloat() * 0.03, this.random.nextGaussian() * 0.03);
+		boolean sliding = spin || hasDriveFlag(D_SKID);
+		float absSpeed = Math.abs(this.speed);
+		if (isOnGround() && !isUpset()) {
+			Surface surface = surfaceUnder();
+			this.surface = surface;
+			BlockState below = world.getBlockState(getVelocityAffectingPos());
+			// Wheelspin is at the driven front wheels, a slide shows at the rear
+			int first = spin ? 0 : 2;
+			if (sliding && !surface.loose) {
+				for (int wheel = first; wheel < first + 2; wheel++) {
+					if (isWheelLost(wheel)) {
+						continue;
+					}
+					Vec3d p = toWorld(wheel % 2 == 0 ? TRACK_X : -TRACK_X, 0.08, (wheel < 2 ? FRONT_AXLE_Z : REAR_AXLE_Z) - 0.2);
+					world.addParticle(GolfGti.TIRE_SMOKE, p.x, p.y, p.z,
+							this.random.nextGaussian() * 0.03, 0.03 + this.random.nextFloat() * 0.03, this.random.nextGaussian() * 0.03);
+					if (surface == Surface.ROAD) {
+						clientSkid.mark(this, wheel, p.x, this.wheelGround[wheel] + 0.02, p.z);
+					}
+				}
 			}
+			if (surface.loose && (sliding || absSpeed > 4f) && !below.isAir()) {
+				// Loose ground is thrown up behind the wheels, and the tyres roar on it
+				int count = sliding ? 4 : 1 + (int) (absSpeed / 12f);
+				for (int i = 0; i < count; i++) {
+					Vec3d p = toWorld(this.random.nextBoolean() ? TRACK_X : -TRACK_X, 0.1, (first == 0 ? FRONT_AXLE_Z : REAR_AXLE_Z) - 0.35);
+					world.addParticle(new BlockStateParticleEffect(ParticleTypes.BLOCK, below), p.x, p.y, p.z,
+							-fx * this.speed * 0.02 + this.random.nextGaussian() * 0.05, 0.1 + this.random.nextFloat() * 0.15, -fz * this.speed * 0.02 + this.random.nextGaussian() * 0.05);
+					if (surface == Surface.SNOW) {
+						world.addParticle(ParticleTypes.SNOWFLAKE, p.x, p.y + 0.1, p.z, this.random.nextGaussian() * 0.04, 0.05 + this.random.nextFloat() * 0.05, this.random.nextGaussian() * 0.04);
+					} else if (this.random.nextInt(3) == 0) {
+						world.addParticle(ParticleTypes.DUST_PLUME, p.x, p.y + 0.1, p.z, this.random.nextGaussian() * 0.02, 0.04, this.random.nextGaussian() * 0.02);
+					}
+				}
+			}
+			if (absSpeed > 7f && world.hasRain(getBlockPos().up(2))) {
+				// Spray off a wet road
+				for (int side = -1; side <= 1; side += 2) {
+					Vec3d p = toWorld(side * TRACK_X, 0.12, REAR_AXLE_Z - 0.4);
+					world.addParticle(ParticleTypes.SPLASH, p.x, p.y, p.z, 0, 0, 0);
+					if (this.random.nextInt(3) == 0) {
+						world.addParticle(GolfGti.TIRE_SMOKE, p.x, p.y + 0.1, p.z, -fx * 0.05, 0.03, -fz * 0.05);
+					}
+				}
+			}
+			if ((isLoose(L_BUMPER_F) && !isBroken(P_BUMPER_F) || isLoose(L_BUMPER_R) && !isBroken(P_BUMPER_R) || isLoose(L_EXHAUST_HANGING)) && absSpeed > 2f) {
+				// Something is dragging on the road
+				clientScrape.accept(this);
+			}
+		}
+		if (isOnGround() && this.age % 9 == 0 && (isUpset() && hasDriveFlag(D_SKID)
+				|| !isUpset() && absSpeed > 2f && (isLoose(L_BUMPER_F) && !isBroken(P_BUMPER_F) || isLoose(L_BUMPER_R) && !isBroken(P_BUMPER_R) || isLoose(L_EXHAUST_HANGING)))) {
+			world.playSound(getX(), getY(), getZ(), GolfGti.SCRAPE, SoundCategory.NEUTRAL, 0.7f, 0.85f + this.random.nextFloat() * 0.3f, false);
 		}
 	}
 
@@ -1876,6 +2544,8 @@ public class GolfEntity extends Entity {
 			}
 			if (!world.isClient) {
 				this.dataTracker.set(COLOR, color);
+				// A respray covers the scrapes
+				this.dataTracker.set(SCRAPES, 0);
 				if (!player.getAbilities().creativeMode) {
 					stack.decrement(1);
 				}
@@ -2000,13 +2670,21 @@ public class GolfEntity extends Entity {
 		passenger.setYaw(getYaw());
 		passenger.setHeadYaw(getYaw());
 		if (!getWorld().isClient) {
+			// Whoever gets in starts unbelted
+			this.dataTracker.set(BELTS, this.dataTracker.get(BELTS) & ~(1 << getPassengerList().indexOf(passenger)));
 			playSound(GolfGti.DOOR, 0.8f, 1.0f);
 		}
 	}
 
 	@Override
 	protected void removePassenger(Entity passenger) {
+		int seat = getPassengerList().indexOf(passenger);
 		super.removePassenger(passenger);
+		if (!getWorld().isClient && seat >= 0) {
+			// The others move up a seat, and their belts with them
+			int belts = this.dataTracker.get(BELTS);
+			this.dataTracker.set(BELTS, belts & (1 << seat) - 1 | belts >> seat + 1 << seat);
+		}
 		if (!getWorld().isClient && !isRemoved()) {
 			playSound(GolfGti.DOOR, 0.8f, 0.92f);
 		}
@@ -2016,7 +2694,14 @@ public class GolfEntity extends Entity {
 	protected Vec3d getPassengerAttachmentPos(Entity passenger, EntityDimensions dimensions, float scaleFactor) {
 		double[] seat = SEATS[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, SEATS.length - 1)];
 		double lift = Double.isNaN(this.visualY) ? 0 : this.visualY - getY();
-		return new Vec3d(seat[0], seat[1] + lift - 0.45 * inverted(), seat[2]).rotateY((float) -Math.toRadians(getYaw()));
+		Vec3d at = new Vec3d(seat[0], seat[1] + lift, seat[2]);
+		if (this.roll != 0f || this.tumblePitch != 0f) {
+			// The head stays where it belongs inside the turned-over car; the renderer turns the body about it
+			Vector3f head = new Vector3f((float) at.x, (float) (at.y + HEAD_HEIGHT - ROLL_PIVOT), (float) at.z)
+					.rotateZ(this.roll * MathHelper.RADIANS_PER_DEGREE).rotateX(-this.tumblePitch * MathHelper.RADIANS_PER_DEGREE);
+			at = new Vec3d(head.x, head.y + ROLL_PIVOT + rollRise(this.roll, this.tumblePitch) - HEAD_HEIGHT, head.z);
+		}
+		return at.rotateY((float) -Math.toRadians(getYaw()));
 	}
 
 	@Override
@@ -2125,6 +2810,11 @@ public class GolfEntity extends Entity {
 		nbt.putInt("Fuse", this.fuse);
 		nbt.putFloat("Char", getChar());
 		nbt.putFloat("Roll", this.roll);
+		nbt.putInt("Loose", getLoose());
+		nbt.putFloat("Temp", this.tempExact);
+		nbt.putFloat("TyreWear", this.tyreWearExact);
+		nbt.putFloat("Dirt", this.dirtExact);
+		nbt.putInt("Scrapes", this.dataTracker.get(SCRAPES));
 		nbt.putString("RadioTrack", getRadioTrack());
 		nbt.putInt("RadioVolume", getRadioVolume());
 		nbt.put("Trunk", this.trunk.toNbtList(getRegistryManager()));
@@ -2157,6 +2847,14 @@ public class GolfEntity extends Entity {
 		// A car saved in mid-roll is put down on whichever side was nearer
 		this.roll = Math.abs(MathHelper.wrapDegrees(nbt.getFloat("Roll"))) > 90f ? 180f : 0f;
 		this.dataTracker.set(ROLL, this.roll);
+		this.dataTracker.set(LOOSE, nbt.getInt("Loose"));
+		this.tempExact = MathHelper.clamp(nbt.getFloat("Temp"), 0f, 1.3f);
+		this.tyreWearExact = MathHelper.clamp(nbt.getFloat("TyreWear"), 0f, 1f);
+		this.dirtExact = MathHelper.clamp(nbt.getFloat("Dirt"), 0f, 1f);
+		this.dataTracker.set(TEMP, Math.min(1f, this.tempExact));
+		this.dataTracker.set(TYRE_WEAR, this.tyreWearExact);
+		this.dataTracker.set(DIRT, this.dirtExact);
+		this.dataTracker.set(SCRAPES, nbt.getInt("Scrapes") & 0xFFFFFF);
 		if (nbt.contains("RadioVolume", NbtElement.INT_TYPE)) {
 			setRadio(nbt.getString("RadioTrack"), nbt.getInt("RadioVolume"), false);
 		}

@@ -48,5 +48,18 @@
   "golfgti.radio.hint": "Положите файлы .ogg или .wav в папку с треками и нажмите «Обновить».",
   "golfgti.radio.open_folder": "Открыть папку с треками",
   "golfgti.radio.rescan": "Обновить",
-  "subtitles.golfgti.radio": "Играет магнитола"
+  "subtitles.golfgti.radio": "Играет магнитола",
+  "golfgti.msg.clutch_on": "Ручное сцепление включено: выжимайте педаль, чтобы тронуться и переключить передачу",
+  "golfgti.msg.clutch_off": "Ручное сцепление выключено: сцепление работает само",
+  "key.golfgti.clutch": "Педаль сцепления",
+  "key.golfgti.manual_clutch": "Ручное сцепление вкл./выкл.",
+  "key.golfgti.seat_belt": "Ремень безопасности",
+  "golfgti.hud.temp": "ТЕМП",
+  "subtitles.golfgti.stall": "Двигатель глохнет",
+  "subtitles.golfgti.grind": "Хрустит коробка передач",
+  "subtitles.golfgti.belt": "Щёлкает ремень безопасности",
+  "subtitles.golfgti.scrape": "Металл скребёт по дороге",
+  "subtitles.golfgti.burst": "Лопается шина",
+  "subtitles.golfgti.wind": "Шумит встречный ветер",
+  "subtitles.golfgti.gravel": "Шины шуршат по грунту"
 }
