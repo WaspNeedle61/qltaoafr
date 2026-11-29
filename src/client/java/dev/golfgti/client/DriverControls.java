@@ -18,8 +18,6 @@ public final class DriverControls {
 	private static final String CATEGORY = "key.categories.golfgti";
 
 	private static KeyBinding ignition;
-	private static KeyBinding shiftUp;
-	private static KeyBinding shiftDown;
 	private static KeyBinding autoShift;
 	private static KeyBinding lights;
 	private static KeyBinding highBeam;
@@ -28,7 +26,7 @@ public final class DriverControls {
 	private static KeyBinding hazard;
 	private static KeyBinding horn;
 	private static KeyBinding wipers;
-	private static KeyBinding clutch;
+	static KeyBinding clutch;
 	private static KeyBinding manualClutch;
 	private static KeyBinding seatBelt;
 
@@ -46,8 +44,6 @@ public final class DriverControls {
 
 	public static void register() {
 		ignition = key("ignition", GLFW.GLFW_KEY_I);
-		shiftUp = key("shift_up", GLFW.GLFW_KEY_R);
-		shiftDown = key("shift_down", GLFW.GLFW_KEY_V);
 		autoShift = key("auto_shift", GLFW.GLFW_KEY_M);
 		lights = key("lights", GLFW.GLFW_KEY_H);
 		highBeam = key("high_beam", GLFW.GLFW_KEY_J);
@@ -76,7 +72,7 @@ public final class DriverControls {
 		GolfEntity car = seated && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;
 		if (car == null) {
 			// Drop presses made on foot so they do not fire on the next drive
-			for (KeyBinding binding : new KeyBinding[] {ignition, shiftUp, shiftDown, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch}) {
+			for (KeyBinding binding : new KeyBinding[] {ignition, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch}) {
 				while (binding.wasPressed()) {
 				}
 			}
@@ -97,7 +93,7 @@ public final class DriverControls {
 			while (options.jumpKey.wasPressed()) {
 			}
 			client.inGameHud.setOverlayMessage(Text.translatable("golfgti.msg.hint",
-					ignition.getBoundKeyLocalizedText(), shiftUp.getBoundKeyLocalizedText(), shiftDown.getBoundKeyLocalizedText(),
+					ignition.getBoundKeyLocalizedText(), options.attackKey.getBoundKeyLocalizedText(),
 					lights.getBoundKeyLocalizedText(), options.jumpKey.getBoundKeyLocalizedText()), false);
 		}
 
@@ -130,12 +126,6 @@ public final class DriverControls {
 			send(CarActionPayload.SIGNAL_RIGHT);
 			signalArmed = false;
 		}
-		while (shiftUp.wasPressed()) {
-			shift(client, car, 1);
-		}
-		while (shiftDown.wasPressed()) {
-			shift(client, car, -1);
-		}
 
 		// The handbrake lever shares the jump key (nothing else uses its press count while seated)
 		while (options.jumpKey.wasPressed()) {
@@ -150,12 +140,6 @@ public final class DriverControls {
 
 		selfCancelIndicator(car);
 		relayTick(client, car);
-	}
-
-	private static void shift(MinecraftClient client, GolfEntity car, int direction) {
-		if (car.shift(direction)) {
-			client.world.playSound(car.getX(), car.getY(), car.getZ(), GolfGti.SHIFT, SoundCategory.NEUTRAL, 0.5f, 1.0f, false);
-		}
 	}
 
 	/** Like the real stalk: once the wheel has been turned into the corner, straightening it cancels the indicator. */

@@ -513,7 +513,7 @@ M_GREY = swp((74, 74, 78, 255))
 M_LGREY = swp((120, 120, 124, 255))
 M_HEADL = swp((78, 78, 82, 255))
 P_GLASS = Panel(16, 16, base=(0, 0, 0, 0), mode="translucent")
-P_MIRRORG = swp((110, 135, 160, 255))
+P_MIRRORG = Panel.metric(0.16, 0.10, 400, 0, 1, 0, 1, base=(110, 135, 160, 255))
 P_BEAM = Panel(64, 128, base=(0, 0, 0, 255), mode="emissive")
 P_GLOW_R = Panel(64, 64, base=(0, 0, 0, 255), mode="emissive")      # radial white
 P_GLOW_A = Panel(32, 32, base=(0, 0, 0, 255), mode="emissive")      # amber
@@ -1077,6 +1077,7 @@ def build_front_extras():
     P = [[V(x, y, face_z(True, x, y) + 0.006) for x in (-0.26, 0, 0.26)] for y in (0.285, 0.395)]
     P_PLATE_F.map(-0.26, 0.26, 0.285, 0.395)
     grid("body", P, proj(P_PLATE_F, "x", "y"), out=(0, 0, 1))
+    grid("body", [[p + V(0, 0, -0.003) for p in row] for row in P], M_BLACK, out=(0, 0, -1))
     # side repeaters on the front wings
     for sgn in (1, -1):
         for part in ("body",):
@@ -1119,6 +1120,7 @@ def build_tail_lamps():
     P = [[V(x, y, face_z(False, 0.0, 0.65) - 0.004) for x in (-0.26, 0, 0.26)] for y in (0.610, 0.690)]
     P_PLATE_R.map(-0.26, 0.26, 0.610, 0.690)
     grid("body", P, lambda p: P_PLATE_R.uv(-p[0], p[1]), out=(0, 0, -1))
+    grid("body", [[p + V(0, 0, 0.003) for p in row] for row in P], M_BLACK, out=(0, 0, 1))
     # hatch handle and wiper
     zt = face_z(False, 0.0, 0.91)
     box("body", (-0.075, 0.885, zt - 0.022), (0.075, 0.925, zt + 0.004), M_BLACK)
@@ -1136,29 +1138,52 @@ def build_tail_lamps():
     box("body", (0.40, 0.215, -1.99), (0.46, 0.245, -1.97), M_BLACK)
 
 
+DRIVER_EYE = V(SEATS[0][0], SEATS[0][1] + 0.85, SEATS[0][2])
+
+
+def mirror_glass(part, centre, target, hw, hh, recess=None):
+    """A mirror turned so that the driver sees `target` (a direction) in its middle. Returns the centre and its axes."""
+    to_eye = DRIVER_EYE - centre
+    n = to_eye / np.linalg.norm(to_eye) + target / np.linalg.norm(target)
+    n = n / np.linalg.norm(n)
+    u = np.cross(V(0, 1, 0), n)
+    u = u / np.linalg.norm(u)
+    v = np.cross(n, u)
+    if recess is not None:
+        # sunk into a housing that opens towards -z: its nearest corner stays behind the rim
+        centre = centre + V(0, 0, recess + hw * abs(u[2]) + hh * abs(v[2]))
+    pts = [centre - u * hw - v * hh, centre + u * hw - v * hh, centre + u * hw + v * hh, centre - u * hw + v * hh]
+    quad(part, pts, [P_MIRRORG.uv(0, 0), P_MIRRORG.uv(1, 0), P_MIRRORG.uv(1, 1), P_MIRRORG.uv(0, 1)], n)
+    return centre, u, v, n
+
+
 def build_mirrors():
     for sgn in (1, -1):
-        y0, z0 = 1.015, 0.60
-        xs_ = [0.795, 0.835, 0.885, 0.915]
-        dims = [(0.038, 0.050), (0.055, 0.082), (0.056, 0.086), (0.040, 0.070)]
+        side = "l" if sgn > 0 else "r"
+        xc, yc = 0.885, 1.022
+        z_rim = 0.565
+        # housing: a rounded shell open to the rear, tapering to a blunt nose
         rings = []
-        for x, (hy, hz) in zip(xs_, dims):
+        for z, hx, hy, r in ((z_rim, 0.086, 0.054, 0.016), (z_rim + 0.012, 0.089, 0.056, 0.018), (0.655, 0.086, 0.054, 0.022), (0.688, 0.070, 0.043, 0.026), (0.704, 0.046, 0.027, 0.020)):
             pts = []
-            for a in range(8):
-                ang = 2 * math.pi * (a + 0.5) / 8
-                cy_, cz_ = math.cos(ang), math.sin(ang)
-                e = 1 / max(abs(cy_), abs(cz_))     # square-ish cross-section
-                pts.append(V(sgn * x, y0 + hy * cy_ * e * 0.92, z0 + hz * cz_ * e * 0.92))
-            rings.append(pts)
+            for k in range(12):
+                corner = k // 3
+                cx_, cy_ = ((1, -1), (1, 1), (-1, 1), (-1, -1))[corner]
+                ang = math.radians(-90 + 90 * corner + 45 * (k % 3))
+                pts.append(V(sgn * (xc + cx_ * (hx - r) + r * math.cos(ang)), yc + cy_ * (hy - r) + r * math.sin(ang), z))
+            rings.append(pts if sgn > 0 else pts[::-1])
         for i in range(len(rings) - 1):
-            bridge("body", rings[i], rings[i + 1], M_BLACK, lambda c, sgn=sgn: V(sgn * 0.3, c[1] - 1.015, c[2] - 0.6))
-        fan("body", V(sgn * xs_[-1] + sgn * 0.003, y0, z0), rings[-1], M_BLACK, (sgn, 0, 0))
-        # mirror glass on the rear face
-        zg = z0 - 0.086 * 0.92 - 0.0015
-        quad("body", [V(sgn * 0.82, y0 - 0.044, zg), V(sgn * 0.90, y0 - 0.044, zg), V(sgn * 0.90, y0 + 0.046, zg), V(sgn * 0.82, y0 + 0.046, zg)],
-             [P_MIRRORG.c()] * 4, (0, 0, -1))
-        # stalk
-        box("body", (sgn * 0.78 - (0.0 if sgn > 0 else 0.03), 0.965, 0.55), (sgn * 0.78 + (0.03 if sgn > 0 else 0.0), 0.99, 0.66), M_BLACK)
+            bridge("body", rings[i], rings[i + 1], M_BLACK, lambda c, sgn=sgn: V(c[0] - sgn * xc, c[1] - yc, 0.02))
+        fan("body", V(sgn * xc, yc, 0.708), rings[-1], M_BLACK, (0, 0, 1))
+        # the glass, turned in towards the driver, on a black backing that fills the shell
+        centre, u, v, n = mirror_glass("mirror_%s_glass" % side, V(sgn * xc, yc, z_rim), V(sgn * 0.05, -0.03, -1.0), 0.074, 0.043, recess=0.008)
+        back = centre - n * 0.004
+        hw, hh = 0.083, 0.052
+        quad("body", [back - u * hw - v * hh, back + u * hw - v * hh, back + u * hw + v * hh, back - u * hw + v * hh], [M_BLACK.c()] * 4, n)
+        # foot on the door skin
+        x0, x1 = 0.765, xc - 0.07
+        box("body", (min(sgn * x0, sgn * x1), 0.992, 0.590), (max(sgn * x0, sgn * x1), 1.040, 0.668), M_BLACK)
+        box("body", (min(sgn * 0.765, sgn * 0.785), 0.972, 0.565), (max(sgn * 0.765, sgn * 0.785), 1.052, 0.690), M_BLACK)
 
 
 def build_door_furniture():
@@ -1495,15 +1520,22 @@ def build_headliner_and_roof_items():
         box("body", (x0, 1.338, 0.06), (x0 + 0.40, 1.358, 0.27), M_VISOR)
         box("body", (x0 + (0.33 if sgn > 0 else 0.0), 1.335, 0.275), (x0 + (0.40 if sgn > 0 else 0.07), 1.355, 0.285), M_PLAS)
         obox("body", V(sgn * 0.58, 1.33, -0.55), V(sgn * 0.58, 1.33, -0.40), 0.014, 0.012, V(0, 1, 0), M_PLAS)
-    # rear-view mirror on the windscreen
+    # rear-view mirror on the windscreen, turned to show the driver the rear window
     top = screen_pt(True, 0.0, 1.33)
     stem0 = top + V(0, 0, -0.012)
-    obox("body", stem0, stem0 + V(0, -0.04, -0.045), 0.012, 0.012, V(1, 0, 0), M_PLAS)
-    mc = stem0 + V(0, -0.055, -0.060)
-    box("body", (mc[0] - 0.095, mc[1] - 0.027, mc[2] - 0.014), (mc[0] + 0.095, mc[1] + 0.027, mc[2] + 0.014), M_PLAS)
-    quad("body", [V(mc[0] + 0.088, mc[1] - 0.021, mc[2] - 0.0145), V(mc[0] - 0.088, mc[1] - 0.021, mc[2] - 0.0145),
-                  V(mc[0] - 0.088, mc[1] + 0.021, mc[2] - 0.0145), V(mc[0] + 0.088, mc[1] + 0.021, mc[2] - 0.0145)],
-         [P_MIRRORG.c()] * 4, (0, 0, -1))
+    mc = stem0 + V(0, -0.050, -0.062)
+    centre, u, v, n = mirror_glass("mirror_in_glass", mc, V(0.0, mc[1] - 0.03, -1.80) - mc, 0.094, 0.024)
+    obox("body", stem0, centre - n * 0.012, 0.012, 0.012, V(1, 0, 0), M_PLAS)
+    uf = uvc(M_PLAS)
+    hw, hh = 0.100, 0.030
+    front = [centre - n * 0.0015 + u * a_ * hw + v * b_ * hh for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    rear = [p - n * 0.020 + (centre - n * 0.02 - p) * 0.12 for p in front]
+    quad("body", front, [uf(p) for p in front], n)
+    quad("body", rear[::-1], [uf(p) for p in rear], -n)
+    for i in range(4):
+        j = (i + 1) % 4
+        pts = [front[i], rear[i], rear[j], front[j]]
+        quad("body", pts, [uf(p) for p in pts], sum(pts) / 4 - centre)
 
 
 # --------------------------------------------------------------------- seats -
@@ -1926,6 +1958,16 @@ def paint_lamps_misc():
     p.text(0, 0.004, "V", 0.030, (240, 240, 236, 255))
     p.text(0, -0.011, "W", 0.030, (240, 240, 236, 255))
     p.line([(-0.012, 0.011), (0.012, 0.011)], (18, 50, 112, 255), 0.002)
+    # mirror glass away from the driver's eye: sky over a hazy horizon over the road
+    p = P_MIRRORG
+    stops = ((0.0, (38, 42, 46)), (0.34, (70, 76, 80)), (0.44, (150, 164, 172)), (0.50, (196, 210, 222)), (0.62, (150, 182, 216)), (1.0, (96, 138, 196)))
+    for k in range(40):
+        t = (k + 0.5) / 40
+        for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+            if t0 <= t <= t1:
+                f = (t - t0) / (t1 - t0)
+                p.rect(-0.1, k / 40, 1.1, (k + 1) / 40 + 0.004, tuple(int(round(lerp(a, b, f))) for a, b in zip(c0, c1)) + (255,))
+    p.poly([(0.0, 1.0), (0.42, 1.0), (0.12, 0.0), (0.0, 0.0)], (255, 255, 255, 26))
     # plates
     for p, txt in ((P_PLATE_F, "GTI 1987"), (P_PLATE_R, "GTI 1987")):
         p.rect(p.a0, p.b0, p.a1, p.b1, (236, 236, 228, 255) if p is P_PLATE_F else (232, 190, 36, 255))
@@ -2293,6 +2335,7 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
         add("glass", pn + "_glass")
         if pn.startswith("door_"):
             add("opaque", "mirror_" + pn[-1])
+            add("opaque", "mirror_" + pn[-1] + "_glass")
     for i, (sx, wz) in enumerate(((1, WZF), (-1, WZF), (1, WZR), (-1, WZR))):
         M = trans((sx * WX, WY, wz))
         if wz > 0:
@@ -3136,7 +3179,8 @@ def feature_previews(det, paint):
         R("belt_%d_door" % i, sc, (s * 2.6, sy + 0.75, sz + 0.9), (sx, sy + 0.5, sz), 30, W=800, H=520)
     del parts["stand"]
     solo = lambda *names: {"opaque": [q for n in names for q in parts[n]]}
-    R("mirror", solo("mirror_l"), (1.6, 1.25, -0.2), (0.86, 1.01, 0.6), 22)
+    R("mirror", solo("mirror_l", "mirror_l_glass"), (1.5, 1.2, -0.3), (0.88, 1.02, 0.6), 22)
+    R("mirror_r", solo("mirror_r", "mirror_r_glass"), (-0.3, 1.2, -0.6), (-0.88, 1.02, 0.6), 22)
     R("exhaust", solo("exhaust"), (-1.4, 0.0, -3.0), (-0.4, 0.28, -1.8), 30)
     R("tyre_split", {"opaque": [(p, uv, n) for p, uv, n in parts["tyre"]] + [(p, uv, n) for p, uv, n in parts["wheel_bare"]]}, (1.4, 0.25, 0.45), (0.0, 0.0, 0.0), 30, W=600, H=420)
 

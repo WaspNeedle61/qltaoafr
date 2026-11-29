@@ -1,6 +1,8 @@
 package dev.golfgti.client.mixin;
 
+import dev.golfgti.client.render.MirrorRenderer;
 import dev.golfgti.client.render.RollTransform;
+import net.minecraft.util.math.Vec3d;
 import dev.golfgti.entity.GolfEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
@@ -37,6 +39,18 @@ public abstract class CameraMixin {
 	@Final
 	private Vector3f diagonalPlane;
 
+	@Shadow
+	private boolean thirdPerson;
+
+	@Shadow
+	private float yaw;
+
+	@Shadow
+	private float pitch;
+
+	@Shadow
+	protected abstract void setPos(Vec3d pos);
+
 	@ModifyArg(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;clipToSpace(F)F"))
 	private float golfgti$pullBack(float distance) {
 		return this.focusedEntity != null && this.focusedEntity.getVehicle() instanceof GolfEntity ? distance * 1.9f : distance;
@@ -44,6 +58,19 @@ public abstract class CameraMixin {
 
 	@Inject(method = "update", at = @At("TAIL"))
 	private void golfgti$rollOver(BlockView area, Entity focused, boolean thirdPerson, boolean inverseView, float tickDelta, CallbackInfo ci) {
+		if (MirrorRenderer.isRendering()) {
+			// The eye behind the mirror glass; whoever is looking into it is part of the picture
+			Quaternionf turned = MirrorRenderer.rotation();
+			setPos(MirrorRenderer.eye());
+			this.rotation.set(turned);
+			this.horizontalPlane.set(0f, 0f, -1f).rotate(turned);
+			this.verticalPlane.set(0f, 1f, 0f).rotate(turned);
+			this.diagonalPlane.set(-1f, 0f, 0f).rotate(turned);
+			this.yaw = MirrorRenderer.yaw();
+			this.pitch = MirrorRenderer.pitch();
+			this.thirdPerson = true;
+			return;
+		}
 		if (thirdPerson || focused == null || !(focused.getVehicle() instanceof GolfEntity car)) {
 			return;
 		}

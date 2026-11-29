@@ -22,7 +22,7 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 | Steer | Left / right |
 | Handbrake lever (toggle); rock an overturned car back onto its wheels | Jump |
 | Ignition | I |
-| Shift up / down | R / V |
+| Change gear | Look at the gear lever, hold **Attack** (left mouse) and move the mouse |
 | Shift assist on/off | M |
 | Light switch (off → side → dipped) | H |
 | Main beam | J |
@@ -36,7 +36,11 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 
 All car keys can be rebound under *Options → Controls → Golf GTI Mk2*.
 
-To set off: get in, press **I**, release the handbrake with **Jump**, press **R** for first gear and accelerate. From neutral, **V** selects reverse. With shift assist on, holding *back* at a standstill selects reverse by itself.
+To set off: get in, press **I**, release the handbrake with **Jump**, put the lever into first and accelerate. With shift assist on (**M**) the gearbox changes by itself, and holding *back* at a standstill selects reverse.
+
+**Changing gear** is done by hand, from the driver's seat in first person: look down at the gear lever (the knob lights up), hold the left mouse button and move the mouse. While you hold the lever the mouse moves it through the H-gate instead of turning your head: sideways along the neutral row, forwards or backwards into a gear. First and second are on the driver's side, third and fourth in the middle, fifth away from the driver and forwards; reverse is beyond first, against a spring, and forwards. Let go and the lever stays in its gear, or springs back to the middle of neutral. The box refuses a gear that would over-rev the engine or reverse while rolling forwards, and with the manual clutch on it grinds until the pedal is down.
+
+**Mirrors**: seen from inside the car in first person, both door mirrors and the rear-view mirror show what is behind, as true reflections for wherever your head is. One mirror is redrawn per frame, and only those in view, so they cost about one extra pass over the world; they fall back to a painted reflection in third person, from outside, and with *Fabulous!* graphics.
 
 ## Items
 
@@ -66,6 +70,8 @@ A crash is measured by the speed the collision takes out of the car and by where
 - **Loose parts**: a bonnet with a broken catch lifts in the wind, loose doors swing open in corners, and both can tear off.
 - **Dirt**: mud builds up on the lower body on loose ground and washes off in the rain.
 
+![gear lever](docs/gear_lever.png)
+![mirrors](docs/mirrors.png)
 ![warning lamps](docs/warning_lamps.png)
 ![kerb](docs/kerb.png)
 

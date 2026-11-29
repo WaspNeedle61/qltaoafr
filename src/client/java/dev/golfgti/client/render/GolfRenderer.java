@@ -1,6 +1,8 @@
 package dev.golfgti.client.render;
 
 import dev.golfgti.GolfGti;
+import dev.golfgti.client.GearLever;
+import net.minecraft.client.render.LightmapTextureManager;
 import dev.golfgti.entity.GolfEntity;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -101,9 +103,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		return entry;
 	}
 
-	@Override
-	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
-		matrices.push();
+	/**
+	 * Moves from the car's interpolated position into the frame of its body shell: turned, rolled over, pitched and
+	 * leaning on its springs. Returns how far the body has risen on them.
+	 */
+	public static float applyBodyFrame(GolfEntity car, float tickDelta, MatrixStack matrices) {
 		double lift = Double.isNaN(car.visualY) ? 0 : MathHelper.lerp(tickDelta, car.prevVisualY, car.visualY) - MathHelper.lerp(tickDelta, car.prevY, car.getY());
 		matrices.translate(0, lift, 0);
 		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-MathHelper.lerpAngleDegrees(tickDelta, car.prevYaw, car.getYaw())));
@@ -117,7 +121,6 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			matrices.translate(0, -GolfEntity.ROLL_PIVOT, 0);
 		}
 		// A corner sags onto its flat tyre, or right down onto the brake disc if the wheel is gone
-		boolean burnt = car.getChar() > 0.5f;
 		float sagRoll = 0f;
 		float sagPitch = 0f;
 		for (int i = 0; i < 4; i++) {
@@ -131,6 +134,14 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
 		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(lean));
 		matrices.translate(0, heave, 0);
+		return heave;
+	}
+
+	@Override
+	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
+		matrices.push();
+		float heave = applyBodyFrame(car, tickDelta, matrices);
+		boolean burnt = car.getChar() > 0.5f;
 		MatrixStack.Entry body = matrices.peek();
 
 		// Everything fixed to the shell is bent by crash damage; wheels and controls keep their shape
@@ -265,9 +276,50 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (!burnt) {
 			drawLamps(car, body, vertexConsumers.getBuffer(RenderLayer.getEyes(TEXTURE)), light);
 		}
+		// The mirrors come last: each live one has a texture, and so a buffer, of its own
+		if (attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L)) {
+			drawMirror(car, 0, body, at[3], vertexConsumers, light, dull);
+		}
+		if (attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R)) {
+			drawMirror(car, 1, body, at[4], vertexConsumers, light, dull);
+		}
+		drawMirror(car, 2, body, body, vertexConsumers, light, dull);
 		CarMesh.setDeform(null);
 		matrices.pop();
 		super.render(car, yaw, tickDelta, matrices, vertexConsumers, light);
+	}
+
+	private final float[] mirrorCorners = new float[12];
+	private final float[] mirrorUvs = new float[8];
+
+	/** A mirror shows the world behind to whoever sits in the car; from elsewhere it is a glint of sky and road. */
+	private void drawMirror(GolfEntity car, int mirror, MatrixStack.Entry body, MatrixStack.Entry at, VertexConsumerProvider vertexConsumers, int light, float dull) {
+		float[] corners = this.mirrorCorners;
+		float[] uvs = this.mirrorUvs;
+		if (!CarMesh.corners(MirrorRenderer.PARTS[mirror], corners, uvs)) {
+			return;
+		}
+		boolean silvered = car.getChar() < 0.5f;
+		if (silvered) {
+			MirrorRenderer.noteDrawn(car, mirror, body.getPositionMatrix(), at.getPositionMatrix(), corners);
+		}
+		VertexConsumer consumer;
+		int shade;
+		if (silvered && MirrorRenderer.isLive(car, mirror)) {
+			consumer = vertexConsumers.getBuffer(RenderLayer.getText(MirrorRenderer.texture(mirror)));
+			uvs = MirrorRenderer.uvs(mirror);
+			light = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+			// Not quite all the light comes back off the glass
+			shade = 0xFFE6EBEE;
+		} else {
+			consumer = vertexConsumers.getBuffer(RenderLayer.getText(TEXTURE));
+			int level = (int) (255 * dull * (0.35f + 0.65f * LightmapTextureManager.getSkyLightCoordinates(light) / 15f));
+			shade = 0xFF000000 | level << 16 | level << 8 | level;
+			light = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+		}
+		for (int v = 0; v < 4; v++) {
+			consumer.vertex(at.getPositionMatrix(), corners[v * 3], corners[v * 3 + 1], corners[v * 3 + 2]).color(shade).texture(uvs[v * 2], uvs[v * 2 + 1]).light(light);
+		}
 	}
 
 	private static void drawGlass(MatrixStack.Entry body, MatrixStack.Entry[] at, VertexConsumer consumer, int light, boolean[] attached, int panes, boolean cracks) {
@@ -330,7 +382,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.pop();
 
 		drawNeedles(cabin, matrices, consumer, light);
-		drawGearLever(cabin, matrices, consumer, light);
+		drawGearLever(car, cabin, matrices, consumer, light);
 		hinge("handbrake", "handbrake_pivot", -(HANDBRAKE_REST + HANDBRAKE_TRAVEL * cabin.handbrake), matrices, consumer, light);
 		hinge("pedal_throttle", "pedal_throttle_pivot", THROTTLE_PEDAL_TRAVEL * cabin.throttle, matrices, consumer, light);
 		hinge("pedal_brake", "pedal_brake_pivot", -BRAKE_PEDAL_TRAVEL * cabin.brake, matrices, consumer, light);
@@ -384,8 +436,13 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		cabin.brake = approach(cabin.brake, brake, 0.55f, dt);
 		cabin.throttle = approach(cabin.throttle, throttle, 0.45f, dt);
 
-		// Gear lever travels through the neutral gate when it changes column
 		float[] pattern = CarMesh.anchor("gear_pattern");
+		if (GearLever.isHeld(car)) {
+			cabin.leverX = GearLever.x() * pattern[0];
+			cabin.leverZ = GearLever.z() * pattern[1];
+			return dt;
+		}
+		// Gear lever travels through the neutral gate when it changes column
 		int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
 		float targetX = cell[0] * pattern[0];
 		float targetZ = cell[1] * pattern[1];
@@ -423,14 +480,16 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.pop();
 	}
 
-	private void drawGearLever(Cabin cabin, MatrixStack matrices, VertexConsumer consumer, int light) {
+	private void drawGearLever(GolfEntity car, Cabin cabin, MatrixStack matrices, VertexConsumer consumer, int light) {
 		float[] pivot = CarMesh.anchor("gear_pivot");
 		float length = CarMesh.anchor("gear_len")[0];
 		matrices.push();
 		matrices.translate(pivot[0], pivot[1], pivot[2]);
+		boolean lit = GearLever.look(car, matrices.peek(), cabin.leverX, length, cabin.leverZ);
 		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((float) Math.toDegrees(Math.atan2(-cabin.leverX, length))));
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees((float) Math.toDegrees(Math.atan2(cabin.leverZ, length))));
-		CarMesh.draw("gear_lever", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
+		// Under the driver's eye the lever stands out from the dark of the cabin
+		CarMesh.draw("gear_lever", matrices.peek(), consumer, lit ? LightmapTextureManager.MAX_LIGHT_COORDINATE : light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 		matrices.pop();
 	}
 

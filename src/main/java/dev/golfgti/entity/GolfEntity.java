@@ -841,23 +841,31 @@ public class GolfEntity extends Entity {
 		return Math.max(0.25, count / (double) (to - from));
 	}
 
-	/** Moves the gear lever one slot along R-N-1-2-3-4-5. Called on the simulating side. */
-	public boolean shift(int direction) {
-		int target = MathHelper.clamp(this.gear + direction, -1, 5);
-		if (target == this.gear) {
-			return false;
+	public static final int GATE_OPEN = 0;
+	public static final int GATE_NEEDS_CLUTCH = 1;
+	public static final int GATE_BAULKED = 2;
+
+	/** Whether the lever will go into the given gear right now. */
+	public int gearGate(int target) {
+		if (target == 0 || target == this.gear) {
+			return GATE_OPEN;
 		}
-		if (isManualClutch() && target != 0 && this.clutch > 0.35f) {
-			// No clutch, no gear: the box just grinds
-			if (getWorld().isClient) {
-				getWorld().playSound(getX(), getY(), getZ(), GolfGti.GRIND, SoundCategory.NEUTRAL, 0.7f, 0.9f + this.random.nextFloat() * 0.2f, false);
-			}
-			return false;
+		if (isManualClutch() && this.clutch > 0.35f) {
+			return GATE_NEEDS_CLUTCH;
 		}
 		if (target < 0 && this.speed > 1.5f || target > 0 && this.speed < -1.5f) {
-			return false;
+			return GATE_BAULKED;
 		}
 		if (target > 0 && Math.abs(this.speed) / TIRE_RADIUS * RPM_PER_RAD * totalRatio(target) > 7200) {
+			return GATE_BAULKED;
+		}
+		return GATE_OPEN;
+	}
+
+	/** Puts the gear lever into a gear, if the box will take it. Called on the simulating side. */
+	public boolean selectGear(int gear) {
+		int target = MathHelper.clamp(gear, -1, 5);
+		if (target == this.gear || gearGate(target) != GATE_OPEN) {
 			return false;
 		}
 		this.gear = target;
@@ -889,11 +897,11 @@ public class GolfEntity extends Entity {
 			return;
 		}
 		if (this.gear < 5 && this.rpm > 2600 + 3900 * this.throttle) {
-			shift(1);
+			selectGear(this.gear + 1);
 		} else if (this.gear > 1) {
 			double lowerRpm = this.rpm * RATIOS[this.gear - 1] / RATIOS[this.gear];
 			if (this.rpm < 1500 || this.throttle > 0.9f && this.rpm < 3200 && lowerRpm < 5600) {
-				shift(-1);
+				selectGear(this.gear - 1);
 			}
 		}
 	}
@@ -2694,6 +2702,14 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/** How far a flattened roof presses the occupants down. */
+	public static final float ROOF_CRUSH = 0.45f;
+
+	/** Where a seat is in the car: across, up and along. */
+	public static double[] seat(int index) {
+		return SEATS[MathHelper.clamp(index, 0, SEATS.length - 1)];
+	}
+
 	@Override
 	protected Vec3d getPassengerAttachmentPos(Entity passenger, EntityDimensions dimensions, float scaleFactor) {
 		double[] seat = SEATS[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, SEATS.length - 1)];
@@ -2701,7 +2717,7 @@ public class GolfEntity extends Entity {
 		// Under a flattened roof the occupants are pressed down into their seats
 		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
 		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;
-		Vec3d at = new Vec3d(seat[0], seat[1] + sit + lift - 0.45 * getZoneDamage(Z_ROOF), seat[2]);
+		Vec3d at = new Vec3d(seat[0], seat[1] + sit + lift - ROOF_CRUSH * getZoneDamage(Z_ROOF), seat[2]);
 		if (this.roll != 0f || this.tumblePitch != 0f) {
 			// The head stays where it belongs inside the turned-over car; the renderer turns the body about it
 			Vector3f head = new Vector3f((float) at.x, (float) (at.y + HEAD_HEIGHT - ROLL_PIVOT), (float) at.z)

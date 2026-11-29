@@ -149,6 +149,32 @@ public final class CarMesh {
 		return value != null ? value : new float[] {0, 0, 0};
 	}
 
+	/** The four corners of a part that is a single quad, bent by the current deformation, and its texture corners. */
+	public static boolean corners(String part, float[] positions, float[] uvs) {
+		float[] data = parts.get(part);
+		if (data == null || data.length < QUAD_FLOATS) {
+			return false;
+		}
+		CrashDeform crash = deform;
+		for (int v = 0; v < 4; v++) {
+			float x = data[v * 5];
+			float y = data[v * 5 + 1];
+			float z = data[v * 5 + 2];
+			if (crash != null) {
+				crash.apply(x, y, z);
+				x = crash.x;
+				y = crash.y;
+				z = crash.z;
+			}
+			positions[v * 3] = x;
+			positions[v * 3 + 1] = y;
+			positions[v * 3 + 2] = z;
+			uvs[v * 2] = data[v * 5 + 3];
+			uvs[v * 2 + 1] = data[v * 5 + 4];
+		}
+		return true;
+	}
+
 	/** Body-fixed parts drawn while a deformation is set are bent by it; pass null for animated parts. */
 	public static void setDeform(CrashDeform crash) {
 		deform = crash;

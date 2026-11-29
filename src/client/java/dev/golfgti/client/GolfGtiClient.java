@@ -17,6 +17,7 @@ import dev.golfgti.client.render.DebrisRenderer;
 import dev.golfgti.client.render.ShardParticle;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -64,6 +65,8 @@ public class GolfGtiClient implements ClientModInitializer {
 		GolfEntity.clientImpactSender = (forward, lateral, vertical, roof) -> ClientPlayNetworking.send(new CarImpactPayload(forward, lateral, vertical, roof));
 		DriverControls.register();
 		RadioPlayer.register();
+		ClientTickEvents.START_CLIENT_TICK.register(GearLever::tick);
+		ClientPreAttackCallback.EVENT.register((client, player, clickCount) -> GearLever.claimsAttack());
 		ClientTickEvents.START_CLIENT_TICK.register(DriverControls::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick);
 		HudRenderCallback.EVENT.register(DashHud::render);

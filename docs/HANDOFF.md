@@ -25,8 +25,8 @@ with `README.md` (player-facing description of every feature).
 "Tested" means seen working in a running client and server in this session.
 
 Fix what breaks the illusion
-- Occupants turn with a rolling car and the first-person camera rolls. `EntityRenderDispatcherMixin` turns the
-  passenger about their eye point, `CameraMixin` rolls the view, `GolfEntity.getPassengerAttachmentPos` keeps the
+- Occupants turn with a rolling car and the first-person camera rolls. `EntityRenderDispatcherMixin` seats the
+  passenger in the body frame (see version 1.2.0 below), `CameraMixin` rolls the view, `GolfEntity.getPassengerAttachmentPos` keeps the
   head where it belongs. First-person roll was filmed and looks right. The third-person view of an occupant in
   an overturned car was NOT seen yet (the test villager was thrown out because it had no belt). `Belts` was
   added to the entity NBT so that `summon ... {Belts:1,Passengers:[{id:"minecraft:villager",NoAI:1b}]}` with
@@ -61,7 +61,26 @@ Destruction
   villager was thrown out as expected. A survival-mode player, the belt visuals (`belt_worn_0..3`) and the belt
   lamp were NOT tested.
 
-Fixes made at the very end and never run in game (they compile):
+Version 1.2.0 (all run in game, see the pull request for what was observed)
+- Gear lever by hand: `GearLever` (client). `GolfRenderer.drawGearLever` reports where the knob is relative to the
+  eye; aimed at and with the attack key held, `EntityLookMixin` hands mouse movement to `GearLever.drag`, which
+  moves the lever through the gate and calls `GolfEntity.selectGear` / `gearGate`. The shift up / down keys are
+  gone. `ClientPreAttackCallback` keeps the click from hitting anything, the car itself included.
+- Mirrors: `MirrorRenderer`. The glass quads are the parts `mirror_l_glass`, `mirror_r_glass`, `mirror_in_glass`
+  (turned towards the driver's eye by `mirror_glass` in the generator). Before each frame one visible mirror is
+  redrawn: the camera goes to the eye's reflection behind the glass (`CameraMixin`), looking square through it
+  with an off-centre frustum whose near plane is the glass (`GameRendererMixin.getBasicProjectionMatrix`), into a
+  small framebuffer, in the game's own panorama mode. Chunk culling loops for ever on an off-centre frustum, so
+  the second projection the game asks for per pass is a centred one of the same reach. Not live in third
+  person, from outside, or with Fabulous graphics.
+- Occupants are drawn in the frame of the body shell (`GolfRenderer.applyBodyFrame`, shared by the car, its
+  occupants and the mirrors), sitting on the cushion heights in `EntityRenderDispatcherMixin`, scaled to clear the
+  headlining and squashed under a crushed roof. Before, they were only turned with a rolled car and sat low
+  enough for their feet to go through the floor. The first-person camera still rides the entity position, not
+  the body frame: on a slope the view does not pitch with the car.
+- Number plates have a black backing: their back faces showed through the culled bumper skin from below.
+
+Fixes made earlier at the very end of a session (they compile):
 - seat belt key changed from L to O (L is vanilla's advancements key and opened that screen);
 - `GameRendererMixin` hides the floating first-person hand while seated in the car;
 - occupants sit lower under a crushed roof (a head was poking through a flattened roof);
@@ -98,7 +117,8 @@ Client (`src/client/java/dev/golfgti/client`)
   (per-vertex crush), `render/DebrisRenderer.java`, `render/CrashFx.java`, `render/ShardParticle.java`,
   `render/SkidMarks.java`, `render/RollTransform.java`, `render/SmokeParticle.java`.
 - `radio/`: `HeadUnitScreen`, `RadioPlayer`, `RadioSound`, `TrackLibrary`.
-- `DriverControls.java` (keys), `DashHud.java`, `CarSounds.java`, `mixin/`.
+- `DriverControls.java` (keys), `GearLever.java` (the lever in the hand), `DashHud.java`, `CarSounds.java`, `mixin/`;
+  `render/MirrorRenderer.java` (live mirrors).
 
 Generated assets (never edit the outputs by hand)
 - `tools/gen_assets.py`: mesh `models/entity/golf_gti.json` (named parts and anchors), both 2048 atlases, HUD sheet,
