@@ -91,10 +91,10 @@ injection error, then go through the NOT tested points above.
 
 ## Known rough edges
 
-- Debris wheels and panels are cleared after 90 seconds and have no collision with entities.
-- `door_l_center` / `door_r_center` anchors include the mirror in their bounding box.
+- Debris lies for twenty minutes, is solid once at rest (`isCollidable`), is knocked on by cars and salvaged by using it. Compiled, not yet seen in game.
+- `door_l_center` / `door_r_center` anchors are the centres of the doors alone (they used to include the mirror).
 - The head unit shares only file names between players. MP3 is decoded by the bundled JLayer library (LGPL).
-- Server-simulated (driverless) cars assume all four wheels touch the ground.
+- Server-simulated (driverless) cars now sample the ground under each wheel (`feelForGround`) for traction; the lean itself is client-side animation as for any car. Compiled, not yet seen in game.
 - A client that predicts a smashed block is corrected by the server if `mobGriefing` is off, which shows as a hiccup.
 
 ## Code map

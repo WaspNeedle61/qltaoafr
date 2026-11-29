@@ -226,6 +226,8 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Float> FUEL = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	private static final TrackedData<Float> ODOMETER = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	private static final TrackedData<Integer> GEAR = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Whether the world lets this car and its driver knock blocks down, which the driver's client cannot know itself. */
+	private static final TrackedData<Boolean> MAY_SMASH = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 	private static final TrackedData<Integer> DRIVE_FLAGS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Float> RPM = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	private static final TrackedData<Float> SPEED = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
@@ -413,6 +415,7 @@ public class GolfEntity extends Entity {
 		builder.add(ODOMETER, 0f);
 		builder.add(GEAR, 0);
 		builder.add(DRIVE_FLAGS, 0);
+		builder.add(MAY_SMASH, true);
 		builder.add(RPM, 0f);
 		builder.add(SPEED, 0f);
 		builder.add(STEER, 0f);
@@ -906,7 +909,27 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/**
+	 * Which wheels have ground under them. The client works this out with the rest of the suspension; a car that
+	 * the server moves itself, with nobody at the wheel, has to look for itself.
+	 */
+	private void feelForGround() {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		boolean ground = isOnGround();
+		for (int i = 0; i < 4; i++) {
+			double lx = i % 2 == 0 ? TRACK_X : -TRACK_X;
+			double lz = i < 2 ? FRONT_AXLE_Z : REAR_AXLE_Z;
+			this.wheelGround[i] = groundHeight(getX() + fz * lx + fx * lz, getZ() - fx * lx + fz * lz);
+			this.wheelContact[i] = ground && this.wheelGround[i] > getY() - 0.6;
+		}
+	}
+
 	private void simulate() {
+		if (!getWorld().isClient) {
+			feelForGround();
+		}
 		boolean running = isEngineRunning();
 		boolean handbrake = hasSwitch(F_HANDBRAKE);
 		boolean auto = hasSwitch(F_AUTO_SHIFT) && getControllingPassenger() != null;
@@ -1376,6 +1399,10 @@ public class GolfEntity extends Entity {
 					if (smash == null || travel < smash.minSpeed || this.smashed.containsKey(pos)) {
 						continue;
 					}
+					if (world.isClient && !this.dataTracker.get(MAY_SMASH)) {
+						// The server would only put it back up: it is as solid as a wall
+						continue;
+					}
 					BlockPos hit = pos.toImmutable();
 					this.smashed.put(hit, this.age);
 					// A whole row goes down for little more than the price of one
@@ -1509,6 +1536,11 @@ public class GolfEntity extends Entity {
 	// ------------------------------------------------------------------ server
 
 	private void serverTick() {
+		if (this.age % 20 == 1) {
+			boolean may = getWorld().getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)
+					&& !(getControllingPassenger() instanceof PlayerEntity driver && !driver.canModifyBlocks());
+			this.dataTracker.set(MAY_SMASH, may);
+		}
 		// Empty seats have no belt done up, so whoever gets in next starts unbelted. Checked here rather than on getting
 		// in, as occupants saved with the car climb back in after its belts have been read
 		int worn = this.dataTracker.get(BELTS) & (1 << getPassengerList().size()) - 1;
@@ -2642,6 +2674,12 @@ public class GolfEntity extends Entity {
 	@Override
 	public boolean canHit() {
 		return !isRemoved();
+	}
+
+	/** Wreckage in the road is run over and knocked aside, not crashed into. */
+	@Override
+	public boolean collidesWith(Entity other) {
+		return !(other instanceof DebrisEntity) && super.collidesWith(other);
 	}
 
 	@Override

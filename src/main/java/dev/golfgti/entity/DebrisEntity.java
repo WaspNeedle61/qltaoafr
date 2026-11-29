@@ -1,6 +1,14 @@
 package dev.golfgti.entity;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.ActionResult;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.item.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.MovementType;
 import net.minecraft.entity.data.DataTracker;
@@ -12,8 +20,9 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * A panel or wheel torn off a car. It flies, bounces, slides (or rolls, if it is a wheel) to a stop and is
- * cleared away after a minute and a half.
+ * A panel or wheel torn off a car. It flies, bounces, slides (or rolls, if it is a wheel) to a stop and then lies
+ * in the road as a solid obstacle: it can be stood on, walked into and shoved along, a car knocks it out of the
+ * way, and using it picks it up for scrap. Left alone it is cleared away after twenty minutes.
  */
 public class DebrisEntity extends Entity {
 	public static final int WHEEL = 0;
@@ -28,7 +37,11 @@ public class DebrisEntity extends Entity {
 	public static final int EXHAUST = 9;
 	/** Mesh part names, by kind. */
 	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust"};
-	private static final int LIFETIME = 1800;
+	private static final int LIFETIME = 24000;
+	/** Width and height of each kind lying on the ground. */
+	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}};
+	/** Iron nuggets of scrap in each kind. */
+	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2};
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> COLOR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -60,6 +73,49 @@ public class DebrisEntity extends Entity {
 		builder.add(KIND, WHEEL);
 		builder.add(COLOR, GolfEntity.DEFAULT_COLOR);
 		builder.add(CHARRED, 0f);
+	}
+
+	@Override
+	public void onTrackedDataSet(TrackedData<?> data) {
+		super.onTrackedDataSet(data);
+		if (KIND.equals(data)) {
+			calculateDimensions();
+		}
+	}
+
+	@Override
+	public EntityDimensions getDimensions(EntityPose pose) {
+		float[] size = SIZES[getKind()];
+		return EntityDimensions.fixed(size[0], size[1]);
+	}
+
+	/** At rest it is an obstacle; in flight it passes through things rather than trapping them. */
+	@Override
+	public boolean isCollidable() {
+		return this.age > 10 && getVelocity().horizontalLengthSquared() < 0.01;
+	}
+
+	@Override
+	public boolean isPushable() {
+		return true;
+	}
+
+	@Override
+	public boolean canHit() {
+		return !isRemoved();
+	}
+
+	@Override
+	public ActionResult interact(PlayerEntity player, Hand hand) {
+		if (getWorld().isClient) {
+			return ActionResult.SUCCESS;
+		}
+		// Burnt wreckage is worth less
+		int scrap = Math.max(1, Math.round(SCRAP[getKind()] * (1f - 0.5f * getCharred())));
+		player.getInventory().offerOrDrop(new ItemStack(Items.IRON_NUGGET, scrap));
+		playSound(SoundEvents.ENTITY_ITEM_PICKUP, 0.6f, 0.7f);
+		discard();
+		return ActionResult.CONSUME;
 	}
 
 	public int getKind() {
@@ -103,6 +159,14 @@ public class DebrisEntity extends Entity {
 			return;
 		}
 
+		// A car does not stop for wreckage: it knocks it on down the road
+		for (GolfEntity car : getWorld().getEntitiesByClass(GolfEntity.class, getBoundingBox().expand(0.15), Entity::isAlive)) {
+			double carX = car.getX() - car.prevX;
+			double carZ = car.getZ() - car.prevZ;
+			if (carX * carX + carZ * carZ > 0.01) {
+				setVelocity(carX * 1.15 + (this.random.nextDouble() - 0.5) * 0.1, 0.22, carZ * 1.15 + (this.random.nextDouble() - 0.5) * 0.1);
+			}
+		}
 		Vec3d velocity = getVelocity();
 		Vec3d wanted = new Vec3d(velocity.x, velocity.y - 0.06, velocity.z);
 		if (isTouchingWater()) {
