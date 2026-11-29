@@ -1,6 +1,9 @@
 package dev.golfgti;
 
+import dev.golfgti.block.FuelPumpBlock;
 import dev.golfgti.block.HeadlightGlowBlock;
+import net.minecraft.item.BlockItem;
+import net.minecraft.sound.BlockSoundGroup;
 import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.item.GolfItem;
@@ -70,6 +73,16 @@ public class GolfGti implements ModInitializer {
 
 	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(new Item.Settings().maxCount(1)));
 	public static final Item FUEL_CANISTER = Registry.register(Registries.ITEM, id("fuel_canister"), new Item(new Item.Settings().maxCount(16)));
+	/** Cut to a car by using it on one; after that it locks and unlocks that car. */
+	public static final Item CAR_KEY = Registry.register(Registries.ITEM, id("car_key"), new Item(new Item.Settings().maxCount(1)));
+	public static final Item JACK = Registry.register(Registries.ITEM, id("jack"), new Item(new Item.Settings().maxCount(1)));
+	public static final Item SPARE_WHEEL = Registry.register(Registries.ITEM, id("spare_wheel"), new Item(new Item.Settings().maxCount(4)));
+	public static final Item TYRE_SET = Registry.register(Registries.ITEM, id("tyre_set"), new Item(new Item.Settings().maxCount(4)));
+	public static final Item BRAKE_PADS = Registry.register(Registries.ITEM, id("brake_pads"), new Item(new Item.Settings().maxCount(16)));
+	public static final Item COOLANT = Registry.register(Registries.ITEM, id("coolant"), new Item(new Item.Settings().maxCount(16)));
+	public static final Block FUEL_PUMP = Registry.register(Registries.BLOCK, id("fuel_pump"),
+			new FuelPumpBlock(AbstractBlock.Settings.create().strength(3.5f).requiresTool().sounds(BlockSoundGroup.METAL)));
+	public static final Item FUEL_PUMP_ITEM = Registry.register(Registries.ITEM, id("fuel_pump"), new BlockItem(FUEL_PUMP, new Item.Settings()));
 
 	public static final SoundEvent ENGINE_LOW = sound("engine_low");
 	public static final SoundEvent ENGINE_HIGH = sound("engine_high");
@@ -109,6 +122,13 @@ public class GolfGti implements ModInitializer {
 			.entries((context, entries) -> {
 				entries.add(GOLF_ITEM);
 				entries.add(FUEL_CANISTER);
+				entries.add(FUEL_PUMP_ITEM);
+				entries.add(CAR_KEY);
+				entries.add(JACK);
+				entries.add(SPARE_WHEEL);
+				entries.add(TYRE_SET);
+				entries.add(BRAKE_PADS);
+				entries.add(COOLANT);
 			})
 			.build());
 

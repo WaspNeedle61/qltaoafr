@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "golfgti:block/fuel_pump_top",
+    "front": "golfgti:block/fuel_pump_front",
+    "side": "golfgti:block/fuel_pump_side"
+  }
+}

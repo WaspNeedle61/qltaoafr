@@ -22,6 +22,8 @@ import net.minecraft.block.PaneBlock;
 import net.minecraft.block.PlantBlock;
 import net.minecraft.block.TransparentBlock;
 import net.minecraft.entity.Dismounting;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.EntityPose;
@@ -103,6 +105,7 @@ public class GolfEntity extends Entity {
 	public static final int F_MANUAL_CLUTCH = 256;
 	public static final int F_WINDOW_L = 512;
 	public static final int F_WINDOW_R = 1024;
+	public static final int F_LOCKED = 2048;
 
 	// Parts that hang loose, or small ones that have dropped off (server-owned)
 	public static final int L_BONNET = 1;
@@ -258,6 +261,7 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> LOOSE = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** Coolant temperature: 0 cold, 0.5 normal, 1 boiling. */
 	private static final TrackedData<Float> TEMP = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
+	private static final TrackedData<Float> PAD_WEAR = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	private static final TrackedData<Float> TYRE_WEAR = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	private static final TrackedData<Float> DIRT = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.FLOAT);
 	/** Scraped paint, eight bits each: roof, left side, right side. */
@@ -352,6 +356,9 @@ public class GolfEntity extends Entity {
 	// Exact values behind the coarsely synced trackers
 	private float tempExact;
 	private float tyreWearExact;
+	private float padWearExact;
+	/** The player the car was first locked by; nobody else can have a key cut for it. */
+	private UUID owner;
 	private float dirtExact;
 	/** Ticks of fire after which the fuel tank goes up, or -1. */
 	private int fuse = -1;
@@ -439,6 +446,7 @@ public class GolfEntity extends Entity {
 		builder.add(LOOSE, 0);
 		builder.add(TEMP, 0f);
 		builder.add(TYRE_WEAR, 0f);
+		builder.add(PAD_WEAR, 0f);
 		builder.add(DIRT, 0f);
 		builder.add(SCRAPES, 0);
 		builder.add(BELTS, 0);
@@ -552,6 +560,133 @@ public class GolfEntity extends Entity {
 
 	public float getTemp() {
 		return this.dataTracker.get(TEMP);
+	}
+
+	public float getPadWear() {
+		return this.dataTracker.get(PAD_WEAR);
+	}
+
+	/** Puts fuel in the tank. Returns false if it is full already. */
+	public boolean addFuel(float litres) {
+		if (getFuel() > TANK_LITRES - 0.5f) {
+			return false;
+		}
+		this.dataTracker.set(FUEL, Math.min(TANK_LITRES, getFuel() + litres));
+		return true;
+	}
+
+	public boolean isLocked() {
+		return hasSwitch(F_LOCKED);
+	}
+
+	/** The car a key has been cut for, or null for a blank. */
+	private static UUID keyCar(ItemStack key) {
+		NbtCompound data = key.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
+		return data.containsUuid("Car") ? data.getUuid("Car") : null;
+	}
+
+	/** A blank key is cut for this car by whoever owns it, or first lays claim to it; a cut key works the locks. */
+	private void useKey(PlayerEntity player, ItemStack key) {
+		UUID cut = keyCar(key);
+		if (cut == null) {
+			if (this.owner != null && !this.owner.equals(player.getUuid())) {
+				player.sendMessage(Text.translatable("golfgti.msg.key_not_yours"), true);
+				return;
+			}
+			this.owner = player.getUuid();
+			NbtComponent.set(DataComponentTypes.CUSTOM_DATA, key, data -> data.putUuid("Car", getUuid()));
+			key.set(DataComponentTypes.CUSTOM_NAME, Text.translatable("golfgti.msg.key_name", getUuid().toString().substring(0, 4).toUpperCase(java.util.Locale.ROOT))
+					.styled(style -> style.withItalic(false)));
+			playSound(SoundEvents.BLOCK_ANVIL_USE, 0.4f, 1.8f);
+			player.sendMessage(Text.translatable("golfgti.msg.key_cut"), true);
+		} else if (!cut.equals(getUuid())) {
+			player.sendMessage(Text.translatable("golfgti.msg.key_wrong"), true);
+		} else {
+			setSwitch(F_LOCKED, !isLocked());
+			playSound(GolfGti.DOOR, 0.6f, isLocked() ? 1.4f : 1.2f);
+			playSound(isLocked() ? GolfGti.BLINKER_ON : GolfGti.BLINKER_OFF, 1.0f, 1.0f);
+			player.sendMessage(Text.translatable(isLocked() ? "golfgti.msg.locked" : "golfgti.msg.unlocked"), true);
+		}
+	}
+
+	/** Wheel and tyre work is done with the car standing still and a jack to hand. */
+	private boolean canJackUp(PlayerEntity player) {
+		if (Math.abs(this.speed) > 0.5f || hasPassengers()) {
+			player.sendMessage(Text.translatable("golfgti.msg.jack_moving"), true);
+			return false;
+		}
+		if (!player.getAbilities().creativeMode && !player.getInventory().contains(new ItemStack(GolfGti.JACK))) {
+			player.sendMessage(Text.translatable("golfgti.msg.jack_needed"), true);
+			return false;
+		}
+		return true;
+	}
+
+	/** Workshop items: a spare wheel, a set of tyres, brake pads, coolant. Returns null if the stack is none of them. */
+	private ActionResult service(PlayerEntity player, ItemStack stack) {
+		boolean done;
+		if (stack.isOf(GolfGti.SPARE_WHEEL)) {
+			// A missing wheel first, then a flat one
+			int wheel = -1;
+			for (int i = 3; i >= 0; i--) {
+				if (isWheelLost(i) || wheel < 0 && isTyreFlat(i) || wheel >= 0 && !isWheelLost(wheel) && isWheelLost(i)) {
+					wheel = i;
+				}
+			}
+			if (wheel < 0) {
+				return ActionResult.PASS;
+			}
+			done = getWorld().isClient || canJackUp(player);
+			if (done && !getWorld().isClient) {
+				this.dataTracker.set(PARTS, getParts() & ~(P_WHEEL << wheel) & ~(P_TYRE << wheel));
+				playSound(SoundEvents.BLOCK_ANVIL_PLACE, 0.5f, 1.5f);
+				player.sendMessage(Text.translatable("golfgti.msg.wheel_fitted"), true);
+			}
+		} else if (stack.isOf(GolfGti.TYRE_SET)) {
+			int flats = P_TYRE | P_TYRE << 1 | P_TYRE << 2 | P_TYRE << 3;
+			if (getTyreWear() < 0.05f && (getParts() & flats) == 0) {
+				return ActionResult.PASS;
+			}
+			done = getWorld().isClient || canJackUp(player);
+			if (done && !getWorld().isClient) {
+				this.tyreWearExact = 0f;
+				this.dataTracker.set(TYRE_WEAR, 0f);
+				this.dataTracker.set(PARTS, getParts() & ~flats);
+				playSound(SoundEvents.BLOCK_ANVIL_PLACE, 0.5f, 1.5f);
+				player.sendMessage(Text.translatable("golfgti.msg.tyres_fitted"), true);
+			}
+		} else if (stack.isOf(GolfGti.BRAKE_PADS)) {
+			if (getPadWear() < 0.05f) {
+				return ActionResult.PASS;
+			}
+			done = true;
+			if (!getWorld().isClient) {
+				this.padWearExact = 0f;
+				this.dataTracker.set(PAD_WEAR, 0f);
+				this.brakeHeat = 0f;
+				playSound(SoundEvents.BLOCK_ANVIL_PLACE, 0.4f, 1.8f);
+				player.sendMessage(Text.translatable("golfgti.msg.pads_fitted"), true);
+			}
+		} else if (stack.isOf(GolfGti.COOLANT)) {
+			if (!isBroken(P_RADIATOR) && getTemp() < 0.75f) {
+				return ActionResult.PASS;
+			}
+			done = true;
+			if (!getWorld().isClient) {
+				// Sealant in the bottle stops the leak; the fresh coolant brings the needle down
+				this.dataTracker.set(PARTS, getParts() & ~P_RADIATOR);
+				this.tempExact = Math.min(this.tempExact, 0.4f);
+				this.dataTracker.set(TEMP, this.tempExact);
+				playSound(SoundEvents.ITEM_BOTTLE_EMPTY, 0.8f, 1.0f);
+				player.sendMessage(Text.translatable("golfgti.msg.coolant_filled"), true);
+			}
+		} else {
+			return null;
+		}
+		if (done && !getWorld().isClient && !player.getAbilities().creativeMode) {
+			stack.decrement(1);
+		}
+		return ActionResult.success(getWorld().isClient);
 	}
 
 	public float getTyreWear() {
@@ -1004,7 +1139,8 @@ public class GolfEntity extends Entity {
 		double grip = ground ? surface.grip * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
 		double frontContact = contact(0, 2);
 		// Hot brakes fade
-		double fade = this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3);
+		// Hot brakes fade; worn pads never bite as they did
+		double fade = (this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3)) * (1.0 - 0.5 * getPadWear());
 		boolean manual = isManualClutch() && getControllingPassenger() != null;
 		this.clutch = manual ? this.clutch + MathHelper.clamp(1f - this.inClutch - this.clutch, -0.5f, 0.07f) : 1f;
 		boolean stalled = false;
@@ -2006,6 +2142,10 @@ public class GolfEntity extends Entity {
 		boolean sliding = ground && (hasDriveFlag(D_SKID) || hasDriveFlag(D_WHEELSPIN)) && !isOverturned();
 		this.tyreWearExact = Math.min(1f, this.tyreWearExact + absSpeed * 2.0e-7f + (sliding ? 0.0005f : 0f));
 		syncCoarse(TYRE_WEAR, this.tyreWearExact);
+		if (hasDriveFlag(D_BRAKE)) {
+			this.padWearExact = Math.min(1f, this.padWearExact + absSpeed * 2.5e-6f);
+			syncCoarse(PAD_WEAR, this.padWearExact);
+		}
 		if (sliding && this.tyreWearExact >= 1f && this.random.nextFloat() < 0.01f) {
 			// Down to the canvas: one of them lets go
 			int tyre = P_TYRE << this.random.nextInt(4);
@@ -2592,6 +2732,16 @@ public class GolfEntity extends Entity {
 	public ActionResult interact(PlayerEntity player, Hand hand) {
 		ItemStack stack = player.getStackInHand(hand);
 		World world = getWorld();
+		if (stack.isOf(GolfGti.CAR_KEY)) {
+			if (!world.isClient) {
+				useKey(player, stack);
+			}
+			return ActionResult.success(world.isClient);
+		}
+		ActionResult serviced = service(player, stack);
+		if (serviced != null && serviced != ActionResult.PASS) {
+			return serviced;
+		}
 		if (stack.isOf(GolfGti.FUEL_CANISTER)) {
 			if (getFuel() > TANK_LITRES - 0.5f) {
 				return ActionResult.PASS;
@@ -2644,6 +2794,14 @@ public class GolfEntity extends Entity {
 			if (!world.isClient) {
 				this.dataTracker.set(RIGHT_SEQ, this.dataTracker.get(RIGHT_SEQ) + 1);
 				playSound(GolfGti.DOOR, 0.9f, 0.6f);
+			}
+			return ActionResult.success(world.isClient);
+		}
+		if (isLocked()) {
+			// Neither the doors nor the tailgate open without the key
+			if (!world.isClient) {
+				playSound(GolfGti.SWITCH, 0.8f, 0.6f);
+				player.sendMessage(Text.translatable("golfgti.msg.is_locked"), true);
 			}
 			return ActionResult.success(world.isClient);
 		}
@@ -2915,6 +3073,10 @@ public class GolfEntity extends Entity {
 		nbt.putInt("Belts", this.dataTracker.get(BELTS));
 		nbt.putFloat("Temp", this.tempExact);
 		nbt.putFloat("TyreWear", this.tyreWearExact);
+		nbt.putFloat("PadWear", this.padWearExact);
+		if (this.owner != null) {
+			nbt.putUuid("Owner", this.owner);
+		}
 		nbt.putFloat("Dirt", this.dirtExact);
 		nbt.putInt("Scrapes", this.dataTracker.get(SCRAPES));
 		nbt.putString("RadioTrack", getRadioTrack());
@@ -2954,6 +3116,9 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(BELTS, nbt.getInt("Belts") & 15);
 		this.tempExact = MathHelper.clamp(nbt.getFloat("Temp"), 0f, 1.3f);
 		this.tyreWearExact = MathHelper.clamp(nbt.getFloat("TyreWear"), 0f, 1f);
+		this.padWearExact = MathHelper.clamp(nbt.getFloat("PadWear"), 0f, 1f);
+		this.dataTracker.set(PAD_WEAR, this.padWearExact);
+		this.owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
 		this.dirtExact = MathHelper.clamp(nbt.getFloat("Dirt"), 0f, 1f);
 		this.dataTracker.set(TEMP, Math.min(1f, this.tempExact));
 		this.dataTracker.set(TYRE_WEAR, this.tyreWearExact);
