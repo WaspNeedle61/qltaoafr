@@ -27,6 +27,7 @@ public final class DriverControls {
 	private static KeyBinding horn;
 	private static KeyBinding wipers;
 	static KeyBinding clutch;
+	private static KeyBinding window;
 	private static KeyBinding manualClutch;
 	private static KeyBinding seatBelt;
 
@@ -53,6 +54,7 @@ public final class DriverControls {
 		horn = key("horn", GLFW.GLFW_KEY_B);
 		wipers = key("wipers", GLFW.GLFW_KEY_Y);
 		clutch = key("clutch", GLFW.GLFW_KEY_G);
+		window = key("window", GLFW.GLFW_KEY_B);
 		manualClutch = key("manual_clutch", GLFW.GLFW_KEY_K);
 		seatBelt = key("seat_belt", GLFW.GLFW_KEY_O);
 	}
@@ -67,6 +69,11 @@ public final class DriverControls {
 		while (seatBelt.wasPressed()) {
 			if (seated) {
 				send(CarActionPayload.SEATBELT);
+			}
+		}
+		while (window.wasPressed()) {
+			if (seated) {
+				send(CarActionPayload.WINDOW);
 			}
 		}
 		GolfEntity car = seated && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;

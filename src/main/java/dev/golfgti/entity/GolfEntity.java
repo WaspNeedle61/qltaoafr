@@ -100,6 +100,8 @@ public class GolfEntity extends Entity {
 	public static final int F_HANDBRAKE = 64;
 	public static final int F_AUTO_SHIFT = 128;
 	public static final int F_MANUAL_CLUTCH = 256;
+	public static final int F_WINDOW_L = 512;
+	public static final int F_WINDOW_R = 1024;
 
 	// Parts that hang loose, or small ones that have dropped off (server-owned)
 	public static final int L_BONNET = 1;
@@ -2311,6 +2313,12 @@ public class GolfEntity extends Entity {
 				player.sendMessage(Text.translatable(hasSwitch(F_AUTO_SHIFT) ? "golfgti.msg.auto_on" : "golfgti.msg.auto_off"), true);
 			}
 			case CarActionPayload.STALL, CarActionPayload.BUMP_START -> handleEngineRequest(action);
+			case CarActionPayload.WINDOW -> {
+				// Everybody winds the window on their own side of the car
+				int window = getPassengerList().indexOf(player) % 2 == 0 ? F_WINDOW_L : F_WINDOW_R;
+				setSwitch(window, !hasSwitch(window));
+				playSound(GolfGti.SWITCH, 0.7f, hasSwitch(window) ? 0.7f : 0.9f);
+			}
 			case CarActionPayload.MANUAL_CLUTCH -> {
 				setSwitch(F_MANUAL_CLUTCH, !hasSwitch(F_MANUAL_CLUTCH));
 				player.sendMessage(Text.translatable(hasSwitch(F_MANUAL_CLUTCH) ? "golfgti.msg.clutch_on" : "golfgti.msg.clutch_off"), true);

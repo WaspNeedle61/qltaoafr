@@ -69,6 +69,7 @@ public class GolfGtiClient implements ClientModInitializer {
 		ClientPreAttackCallback.EVENT.register((client, player, clickCount) -> GearLever.claimsAttack());
 		ClientTickEvents.START_CLIENT_TICK.register(DriverControls::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(CabinAcoustics::listen);
 		HudRenderCallback.EVENT.register(DashHud::render);
 	}
 }

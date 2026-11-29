@@ -38,6 +38,10 @@ public final class CarSounds {
 		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / GolfEntity.LIMIT_RPM) * exhaust;
 	}
 
+	private static float blownExhaust(GolfEntity car) {
+		return !car.isEngineRunning() ? 0f : car.isLoose(GolfEntity.L_EXHAUST_LOST) ? 1.5f : car.isLoose(GolfEntity.L_EXHAUST_HANGING) ? 0.8f : 0f;
+	}
+
 	private static float highMix(GolfEntity car) {
 		float x = MathHelper.clamp((car.getRpm() - 2000f) / 1200f, 0f, 1f);
 		return x * x * (3 - 2 * x);
@@ -76,6 +80,9 @@ public final class CarSounds {
 					// Inside, the same two layers as they come through the bulkhead
 					new Loop(car, Kind.CABIN, GolfGti.ENGINE_LOW_IN, c -> engineLoad(c) * (1 - highMix(c)) * (1f - outsideShare(c)), c -> c.getRpm() / 1500f, 1.5),
 					new Loop(car, Kind.CABIN, GolfGti.ENGINE_HIGH_IN, c -> engineLoad(c) * highMix(c) * (1f - outsideShare(c)), c -> c.getRpm() / 4000f, 1.5),
+					// With the silencer hanging off or gone the engine barks straight out of the downpipe, unevenly
+					new Loop(car, Kind.ENGINE, GolfGti.ENGINE_LOW, c -> blownExhaust(c) * engineLoad(c) * outsideShare(c),
+							c -> c.getRpm() / 3000f * (1f + 0.07f * MathHelper.sin(c.age * 2.3f) + 0.05f * MathHelper.sin(c.age * 0.71f))),
 					new Loop(car, Kind.HORN, GolfGti.HORN, c -> c.hasSwitch(GolfEntity.F_HORN) ? 1f : 0f, c -> 1f),
 					// Tyres only squeal on a hard surface
 					new Loop(car, Kind.SKID, GolfGti.SKID, c -> !c.surface.loose && c.isOnGround() && (c.hasDriveFlag(GolfEntity.D_SKID) || c.hasDriveFlag(GolfEntity.D_WHEELSPIN)) ? 0.7f : 0f,

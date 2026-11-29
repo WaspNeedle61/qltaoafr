@@ -11,6 +11,11 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.openal.AL10;
+import net.minecraft.world.RaycastContext;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.Vec3d;
+import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.EXTEfx;
 
@@ -60,6 +65,9 @@ public final class CabinAcoustics {
 		for (int door : new int[] {GolfEntity.L_DOOR_L, GolfEntity.L_DOOR_R, GolfEntity.L_HATCH}) {
 			open += car.isLoose(door) ? 0.12f : 0f;
 		}
+		// A window wound down lets about as much in as one that is broken
+		open += car.hasSwitch(GolfEntity.F_WINDOW_L) ? 0.25f : 0f;
+		open += car.hasSwitch(GolfEntity.F_WINDOW_R) ? 0.25f : 0f;
 		return Math.min(1f, open);
 	}
 
@@ -102,6 +110,99 @@ public final class CabinAcoustics {
 		return Math.round(MathHelper.clamp(treble(sound), 0f, 1f) * STEPS);
 	}
 
+	// ------------------------------------------------------------------ rooms
+
+	/** Added to a sound's filter step when it is to echo. */
+	public static final int ECHO = 64;
+	private static final int RAYS = 12;
+	private static float room;
+	private static float roomSize;
+	private static volatile int roomSent = -1;
+	// Sound thread
+	private static int reverbEffect;
+	private static int reverbSlot;
+
+	/** Whether a sound is one of the car's, which are the ones that echo under a roof. */
+	public static boolean echoes(SoundInstance sound) {
+		return room > 0.05f && (sound instanceof CarSounds.Loop || sound instanceof RadioSound || GolfGti.MOD_ID.equals(sound.getId().getNamespace()));
+	}
+
+	/**
+	 * Client thread, a few times a second: feels out the space around the listener. Under a ceiling and with walls
+	 * most of the way round, as in a tunnel or a garage, the car's sounds come back off them.
+	 */
+	public static void listen(MinecraftClient client) {
+		Entity listener = client.getCameraEntity();
+		if (client.world == null || listener == null || client.world.getTime() % 5 != 0) {
+			return;
+		}
+		Vec3d ear = listener.getEyePos();
+		float walls = 0f;
+		float reach = 0f;
+		for (int i = 0; i < RAYS; i++) {
+			double angle = Math.PI * 2 * i / RAYS;
+			double distance = hit(client, listener, ear, new Vec3d(Math.cos(angle) * 16, 1.5, Math.sin(angle) * 16));
+			if (distance < 16) {
+				walls += 1f / RAYS;
+				reach += (float) distance / RAYS;
+			}
+		}
+		double ceiling = hit(client, listener, ear, new Vec3d(0, 14, 0));
+		float target = ceiling < 14 ? MathHelper.clamp((walls - 0.3f) / 0.4f, 0f, 1f) : 0f;
+		// Sitting in a closed car, less of the echo gets in
+		GolfEntity cabin = listenerCar();
+		if (cabin != null) {
+			target *= MathHelper.lerp(openness(cabin), 0.45f, 1f);
+		}
+		room += (target - room) * 0.35f;
+		roomSize += (MathHelper.clamp((reach + (float) Math.min(ceiling, 14)) / 14f, 0.2f, 1.5f) - roomSize) * 0.35f;
+	}
+
+	private static double hit(MinecraftClient client, Entity listener, Vec3d from, Vec3d ray) {
+		BlockHitResult result = client.world.raycast(new RaycastContext(from, from.add(ray), RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, listener));
+		return result.getType() == HitResult.Type.MISS ? Double.MAX_VALUE : result.getPos().distanceTo(from);
+	}
+
+	/** The room as a number that changes when the echo should; -1 while nothing needs telling to the sound thread. */
+	public static int roomChange() {
+		int now = Math.round(room * 20) << 8 | Math.round(roomSize * 10);
+		if (now == roomSent) {
+			return -1;
+		}
+		roomSent = now;
+		return now;
+	}
+
+	/** Sound thread: sets up the echo for the room measured on the client thread. */
+	public static void tuneRoom(int change) {
+		if (!supported()) {
+			return;
+		}
+		float level = (change >> 8) / 20f;
+		float size = (change & 255) / 10f;
+		if (filtersEpoch != epoch || reverbSlot == 0) {
+			reverbEffect = EXTEfx.alGenEffects();
+			EXTEfx.alEffecti(reverbEffect, EXTEfx.AL_EFFECT_TYPE, EXTEfx.AL_EFFECT_REVERB);
+			reverbSlot = EXTEfx.alGenAuxiliaryEffectSlots();
+		}
+		EXTEfx.alEffectf(reverbEffect, EXTEfx.AL_REVERB_DECAY_TIME, 0.6f + 2.2f * size);
+		EXTEfx.alEffectf(reverbEffect, EXTEfx.AL_REVERB_GAIN, 0.32f);
+		EXTEfx.alEffectf(reverbEffect, EXTEfx.AL_REVERB_GAINHF, 0.6f);
+		EXTEfx.alEffectf(reverbEffect, EXTEfx.AL_REVERB_REFLECTIONS_DELAY, Math.min(0.3f, 0.02f * size * 4f));
+		EXTEfx.alEffectf(reverbEffect, EXTEfx.AL_REVERB_LATE_REVERB_GAIN, 1.6f);
+		EXTEfx.alAuxiliaryEffectSloti(reverbSlot, EXTEfx.AL_EFFECTSLOT_EFFECT, reverbEffect);
+		EXTEfx.alAuxiliaryEffectSlotf(reverbSlot, EXTEfx.AL_EFFECTSLOT_GAIN, MathHelper.clamp(level, 0f, 1f));
+		AL10.alGetError();
+	}
+
+	private static boolean supported() {
+		if (supported == null) {
+			long device = ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
+			supported = device != 0L && ALC10.alcIsExtensionPresent(device, "ALC_EXT_EFX");
+		}
+		return supported;
+	}
+
 	/** The sound engine has been shut down, and its filters with it. */
 	public static void reset() {
 		epoch++;
@@ -109,17 +210,16 @@ public final class CabinAcoustics {
 
 	/** Sound thread only: puts the filter for a step on an OpenAL source, or takes it off again. */
 	public static void apply(int source, int step) {
-		if (supported == null) {
-			long device = ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
-			supported = device != 0L && ALC10.alcIsExtensionPresent(device, "ALC_EXT_EFX");
-		}
-		if (!supported) {
+		if (!supported()) {
 			return;
 		}
 		if (filtersEpoch != epoch) {
 			filtersEpoch = epoch;
 			java.util.Arrays.fill(FILTERS, 0);
+			reverbSlot = 0;
 		}
+		boolean echo = (step & ECHO) != 0;
+		step &= ECHO - 1;
 		int filter = EXTEfx.AL_FILTER_NULL;
 		if (step < STEPS) {
 			if (FILTERS[step] == 0) {
@@ -133,6 +233,7 @@ public final class CabinAcoustics {
 			filter = FILTERS[step];
 		}
 		AL10.alSourcei(source, EXTEfx.AL_DIRECT_FILTER, filter);
+		AL11.alSource3i(source, EXTEfx.AL_AUXILIARY_SEND_FILTER, echo && reverbSlot != 0 ? reverbSlot : EXTEfx.AL_EFFECTSLOT_NULL, 0, EXTEfx.AL_FILTER_NULL);
 		AL10.alGetError();
 	}
 }

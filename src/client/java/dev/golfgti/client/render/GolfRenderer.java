@@ -41,6 +41,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private static final float HANDBRAKE_REST = 12f;
 	private static final float HANDBRAKE_TRAVEL = 26f;
 	private static final float THROTTLE_PEDAL_TRAVEL = 14f;
+	private static final float WINDOW_DROP = 0.56f;
 	private static final float BRAKE_PEDAL_TRAVEL = 10f;
 
 	/**
@@ -69,6 +70,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float handbrake;
 		float throttle;
 		float brake;
+		float windowL;
+		float windowR;
 	}
 
 	private final Map<GolfEntity, Cabin> cabins = new WeakHashMap<>();
@@ -266,11 +269,24 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_R) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_RIGHT);
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
+		// Wound down, a door glass sinks into its door
+		Cabin cabin = this.cabins.computeIfAbsent(car, key -> new Cabin());
+		MatrixStack.Entry[] glassAt = at.clone();
+		boolean[] glazed = attached.clone();
+		for (int side = 0; side < 2; side++) {
+			float down = side == 0 ? cabin.windowL : cabin.windowR;
+			if (down > 0.97f) {
+				glazed[3 + side] = false;
+			} else if (down > 0.01f) {
+				glassAt[3 + side] = at[3 + side].copy();
+				glassAt[3 + side].getPositionMatrix().translate(0f, -WINDOW_DROP * down, 0f);
+			}
+		}
 		if (present != 0) {
-			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(TEXTURE)), light, attached, present, false);
+			drawGlass(body, glassAt, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(TEXTURE)), light, glazed, present, false);
 		}
 		if (cracked != 0) {
-			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(CRACKS)), light, attached, cracked, true);
+			drawGlass(body, glassAt, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(CRACKS)), light, glazed, cracked, true);
 		}
 
 		if (!burnt) {
@@ -424,6 +440,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			cabin.handbrake = hand;
 			cabin.brake = brake;
 			cabin.throttle = throttle;
+			cabin.windowL = car.hasSwitch(GolfEntity.F_WINDOW_L) ? 1f : 0f;
+			cabin.windowR = car.hasSwitch(GolfEntity.F_WINDOW_R) ? 1f : 0f;
 			int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
 			cabin.leverX = cell[0] * CarMesh.anchor("gear_pattern")[0];
 			cabin.leverZ = cell[1] * CarMesh.anchor("gear_pattern")[1];
@@ -435,6 +453,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		cabin.handbrake = approach(cabin.handbrake, hand, 0.30f, dt);
 		cabin.brake = approach(cabin.brake, brake, 0.55f, dt);
 		cabin.throttle = approach(cabin.throttle, throttle, 0.45f, dt);
+		// About two seconds on the winder
+		cabin.windowL = MathHelper.clamp(cabin.windowL + (car.hasSwitch(GolfEntity.F_WINDOW_L) ? dt : -dt) / 40f, 0f, 1f);
+		cabin.windowR = MathHelper.clamp(cabin.windowR + (car.hasSwitch(GolfEntity.F_WINDOW_R) ? dt : -dt) / 40f, 0f, 1f);
 
 		float[] pattern = CarMesh.anchor("gear_pattern");
 		if (GearLever.isHeld(car)) {

@@ -52,6 +52,7 @@
   "golfgti.msg.clutch_on": "Manual clutch on: hold the clutch pedal to pull away and change gear",
   "golfgti.msg.clutch_off": "Manual clutch off: the clutch works by itself",
   "key.golfgti.clutch": "Clutch Pedal",
+  "key.golfgti.window": "Wind Window Up / Down",
   "key.golfgti.manual_clutch": "Toggle Manual Clutch",
   "key.golfgti.seat_belt": "Seat Belt",
   "subtitles.golfgti.stall": "Engine stalls",

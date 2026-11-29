@@ -52,6 +52,7 @@
   "golfgti.msg.clutch_on": "Ручное сцепление включено: выжимайте педаль, чтобы тронуться и переключить передачу",
   "golfgti.msg.clutch_off": "Ручное сцепление выключено: сцепление работает само",
   "key.golfgti.clutch": "Педаль сцепления",
+  "key.golfgti.window": "Поднять / опустить стекло",
   "key.golfgti.manual_clutch": "Ручное сцепление вкл./выкл.",
   "key.golfgti.seat_belt": "Ремень безопасности",
   "subtitles.golfgti.stall": "Двигатель глохнет",
