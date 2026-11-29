@@ -28,6 +28,9 @@ public final class DriverControls {
 	private static KeyBinding hazard;
 	private static KeyBinding horn;
 	private static KeyBinding wipers;
+	private static KeyBinding clutch;
+	private static KeyBinding manualClutch;
+	private static KeyBinding seatBelt;
 
 	private static boolean hornHeld;
 	private static boolean wasDriving;
@@ -53,6 +56,9 @@ public final class DriverControls {
 		hazard = key("hazard", GLFW.GLFW_KEY_N);
 		horn = key("horn", GLFW.GLFW_KEY_B);
 		wipers = key("wipers", GLFW.GLFW_KEY_Y);
+		clutch = key("clutch", GLFW.GLFW_KEY_G);
+		manualClutch = key("manual_clutch", GLFW.GLFW_KEY_K);
+		seatBelt = key("seat_belt", GLFW.GLFW_KEY_O);
 	}
 
 	private static void send(int action) {
@@ -60,10 +66,17 @@ public final class DriverControls {
 	}
 
 	public static void tick(MinecraftClient client) {
-		GolfEntity car = client.player != null && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;
+		// The belt is each occupant's own business
+		boolean seated = client.player != null && client.player.getVehicle() instanceof GolfEntity;
+		while (seatBelt.wasPressed()) {
+			if (seated) {
+				send(CarActionPayload.SEATBELT);
+			}
+		}
+		GolfEntity car = seated && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;
 		if (car == null) {
 			// Drop presses made on foot so they do not fire on the next drive
-			for (KeyBinding binding : new KeyBinding[] {ignition, shiftUp, shiftDown, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers}) {
+			for (KeyBinding binding : new KeyBinding[] {ignition, shiftUp, shiftDown, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch}) {
 				while (binding.wasPressed()) {
 				}
 			}
@@ -77,6 +90,7 @@ public final class DriverControls {
 		car.inThrottle = free && options.forwardKey.isPressed() ? 1f : 0f;
 		car.inBrake = free && options.backKey.isPressed() ? 1f : 0f;
 		car.inSteer = free ? (options.leftKey.isPressed() ? 1f : 0f) - (options.rightKey.isPressed() ? 1f : 0f) : 0f;
+		car.inClutch = free && clutch.isPressed() ? 1f : 0f;
 
 		if (!wasDriving) {
 			wasDriving = true;
@@ -104,6 +118,9 @@ public final class DriverControls {
 		}
 		while (autoShift.wasPressed()) {
 			send(CarActionPayload.AUTO_SHIFT);
+		}
+		while (manualClutch.wasPressed()) {
+			send(CarActionPayload.MANUAL_CLUTCH);
 		}
 		while (signalLeft.wasPressed()) {
 			send(CarActionPayload.SIGNAL_LEFT);

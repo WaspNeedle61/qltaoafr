@@ -23,8 +23,11 @@ public class DebrisEntity extends Entity {
 	public static final int DOOR_L = 4;
 	public static final int DOOR_R = 5;
 	public static final int HATCH = 6;
+	public static final int MIRROR_L = 7;
+	public static final int MIRROR_R = 8;
+	public static final int EXHAUST = 9;
 	/** Mesh part names, by kind. */
-	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"};
+	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust"};
 	private static final int LIFETIME = 1800;
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);

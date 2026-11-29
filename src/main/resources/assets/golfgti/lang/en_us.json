@@ -48,5 +48,18 @@
   "golfgti.radio.hint": "Put .ogg or .wav files into the tracks folder, then press Rescan.",
   "golfgti.radio.open_folder": "Open tracks folder",
   "golfgti.radio.rescan": "Rescan",
-  "subtitles.golfgti.radio": "Car stereo plays"
+  "subtitles.golfgti.radio": "Car stereo plays",
+  "golfgti.msg.clutch_on": "Manual clutch on: hold the clutch pedal to pull away and change gear",
+  "golfgti.msg.clutch_off": "Manual clutch off: the clutch works by itself",
+  "key.golfgti.clutch": "Clutch Pedal",
+  "key.golfgti.manual_clutch": "Toggle Manual Clutch",
+  "key.golfgti.seat_belt": "Seat Belt",
+  "subtitles.golfgti.stall": "Engine stalls",
+  "subtitles.golfgti.grind": "Gears grind",
+  "subtitles.golfgti.belt": "Seat belt clicks",
+  "subtitles.golfgti.scrape": "Metal scrapes on the road",
+  "subtitles.golfgti.burst": "Tyre bursts",
+  "subtitles.golfgti.wind": "Wind rushes past",
+  "subtitles.golfgti.gravel": "Tyres crunch on loose ground",
+  "golfgti.hud.manual": "CLUTCH"
 }

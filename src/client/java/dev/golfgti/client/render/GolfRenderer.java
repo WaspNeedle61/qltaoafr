@@ -16,12 +16,15 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import org.joml.Quaternionf;
 
 public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private static final Identifier TEXTURE = GolfGti.id("textures/entity/golf_gti.png");
 	/** Greyscale shading for the bodywork; multiplied by the paint colour. */
 	private static final Identifier PAINT = GolfGti.id("textures/entity/golf_gti_paint.png");
 	private static final Identifier CRACKS = GolfGti.id("textures/entity/cracks.png");
+	private static final Identifier DIRT = GolfGti.id("textures/entity/dirt.png");
+	private static final Identifier SCRATCHES = GolfGti.id("textures/entity/scratches.png");
 	private static final int FULL_BRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
 	private static final int NO_OVERLAY = OverlayTexture.DEFAULT_UV;
 
@@ -40,10 +43,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 
 	/**
 	 * Gear lever positions in the 020 five-speed H pattern: column (+1 = driver's side, the 1-2 column) and row
-	 * (+1 = forward row 1-3-5, -1 = back row 2-4-R). Neutral rests in the middle of the gate between 3 and 4.
+	 * (+1 = forward row 1-3-5, -1 = back row 2-4). Reverse lies beyond first, towards the driver and forward.
+	 * Neutral rests in the middle of the gate between 3 and 4.
 	 */
 	private static final int[][] GEAR_CELLS = {
-			{-1, -1},   // reverse, behind fifth
+			{2, 1},     // reverse, beyond first: left and forward
 			{0, 0},     // neutral
 			{1, 1},     // first
 			{1, -1},    // second
@@ -70,8 +74,6 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private final CrashDeform deform = new CrashDeform();
 	private boolean frontBumperLost;
 
-	/** Height the car turns about when it rolls over: roughly the middle of the body. */
-	private static final float PIVOT = 0.85f;
 	/** Panels that a crash can tear off, and the entity flags that say so. */
 	static final String[] PANELS = {"bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"};
 	private static final int[] PANEL_BITS = {GolfEntity.P_BONNET, GolfEntity.P_BUMPER_F, GolfEntity.P_BUMPER_R, GolfEntity.P_DOOR_L, GolfEntity.P_DOOR_R, GolfEntity.P_HATCH};
@@ -88,6 +90,17 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		return TEXTURE;
 	}
 
+	/** The matrix for a part that has swung about a point on the body. */
+	private static MatrixStack.Entry hinged(MatrixStack matrices, float[] pivot, float dx, float dy, float dz, Quaternionf rotation) {
+		matrices.push();
+		matrices.translate(pivot[0] + dx, pivot[1] + dy, pivot[2] + dz);
+		matrices.multiply(rotation);
+		matrices.translate(-pivot[0] - dx, -pivot[1] - dy, -pivot[2] - dz);
+		MatrixStack.Entry entry = matrices.peek().copy();
+		matrices.pop();
+		return entry;
+	}
+
 	@Override
 	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
 		matrices.push();
@@ -97,37 +110,64 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float roll = MathHelper.lerpAngleDegrees(tickDelta, car.prevRoll, car.getRoll());
 		float tumble = MathHelper.lerpAngleDegrees(tickDelta, car.prevTumblePitch, car.getTumblePitch());
 		if (roll != 0f || tumble != 0f) {
-			// Rolled over, the car turns about its middle; lift it so the lowest edge stays near the ground
-			float rise = 0.18f * Math.abs(MathHelper.sin(roll * MathHelper.RADIANS_PER_DEGREE)) + 1.5f * Math.abs(MathHelper.sin(tumble * MathHelper.RADIANS_PER_DEGREE));
-			// A flattened roof lets an overturned car sit lower
-			rise -= car.getZoneDamage(GolfEntity.Z_ROOF) * 0.42f * (1f - MathHelper.cos(roll * MathHelper.RADIANS_PER_DEGREE)) / 2f;
-			matrices.translate(0, PIVOT + rise, 0);
+			// Rolled over, the car turns about its middle
+			matrices.translate(0, GolfEntity.ROLL_PIVOT + car.rollRise(roll, tumble), 0);
 			matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-tumble));
 			matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(roll));
-			matrices.translate(0, -PIVOT, 0);
+			matrices.translate(0, -GolfEntity.ROLL_PIVOT, 0);
 		}
-		// A corner that has lost its wheel sags onto the brake disc
+		// A corner sags onto its flat tyre, or right down onto the brake disc if the wheel is gone
+		boolean burnt = car.getChar() > 0.5f;
 		float sagRoll = 0f;
 		float sagPitch = 0f;
 		for (int i = 0; i < 4; i++) {
-			if (car.isWheelLost(i)) {
-				sagRoll += i % 2 == 0 ? -2.5f : 2.5f;
-				sagPitch += i < 2 ? -1.5f : 1.5f;
-			}
+			float sag = car.isWheelLost(i) ? 1f : car.isTyreFlat(i) ? 0.4f : 0f;
+			sagRoll += (i % 2 == 0 ? -2.5f : 2.5f) * sag;
+			sagPitch += (i < 2 ? -1.5f : 1.5f) * sag;
 		}
 		float pitch = MathHelper.lerp(tickDelta, car.prevTerrainPitch, car.terrainPitch) + MathHelper.lerp(tickDelta, car.prevBodyPitch, car.bodyPitch) + sagPitch;
+		float lean = MathHelper.lerp(tickDelta, car.prevTerrainRoll, car.terrainRoll) + MathHelper.lerp(tickDelta, car.prevBodyRoll, car.bodyRoll) + sagRoll;
+		float heave = MathHelper.lerp(tickDelta, car.prevHeave, car.heave);
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
-		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(MathHelper.lerp(tickDelta, car.prevBodyRoll, car.bodyRoll) + sagRoll));
+		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(lean));
+		matrices.translate(0, heave, 0);
 		MatrixStack.Entry body = matrices.peek();
 
 		// Everything fixed to the shell is bent by crash damage; wheels and controls keep their shape
 		CrashDeform crash = this.deform.set(car) ? this.deform : null;
 		CarMesh.setDeform(crash);
 
+		// Panels are fixed, hanging loose on their hinges, or gone
 		boolean[] attached = new boolean[PANELS.length];
+		MatrixStack.Entry[] at = new MatrixStack.Entry[PANELS.length];
 		for (int i = 0; i < PANELS.length; i++) {
 			attached[i] = !car.isBroken(PANEL_BITS[i]);
+			at[i] = body;
 		}
+		float[] flap = new float[4];
+		for (int i = 0; i < 4; i++) {
+			flap[i] = MathHelper.lerp(tickDelta, car.prevFlap[i], car.flap[i]);
+		}
+		if (flap[0] > 0f) {
+			at[0] = hinged(matrices, CarMesh.anchor("bonnet_hinge"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-flap[0]));
+		}
+		if (flap[1] > 0f) {
+			at[3] = hinged(matrices, CarMesh.anchor("door_l_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(-flap[1]));
+		}
+		if (flap[2] > 0f) {
+			at[4] = hinged(matrices, CarMesh.anchor("door_r_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(flap[2]));
+		}
+		if (flap[3] > 0f) {
+			at[5] = hinged(matrices, CarMesh.anchor("hatch_hinge"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(flap[3]));
+		}
+		// A bumper that has lost one mounting hangs from the other and drags its far end along the road
+		if (car.isLoose(GolfEntity.L_BUMPER_F)) {
+			at[1] = hinged(matrices, CarMesh.anchor("bumper_front_center"), 0.85f, 0.05f, -0.1f, new Quaternionf().rotateZ(0.2f).rotateY(0.1f));
+		}
+		if (car.isLoose(GolfEntity.L_BUMPER_R)) {
+			at[2] = hinged(matrices, CarMesh.anchor("bumper_rear_center"), -0.85f, 0.05f, 0.1f, new Quaternionf().rotateZ(-0.2f).rotateY(0.1f));
+		}
+
 		// Fire blackens the paint and dulls everything else
 		float charred = car.getChar();
 		float dull = 1f - 0.82f * charred;
@@ -141,14 +181,38 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.draw("body_paint", body, paint, light, NO_OVERLAY, red, green, blue, 1f);
 		for (int i = 0; i < PANELS.length; i++) {
 			if (attached[i]) {
-				CarMesh.draw(PANELS[i] + "_paint", body, paint, light, NO_OVERLAY, red, green, blue, 1f);
+				CarMesh.draw(PANELS[i] + "_paint", at[i], paint, light, NO_OVERLAY, red, green, blue, 1f);
 			}
 		}
 		VertexConsumer trim = vertexConsumers.getBuffer(RenderLayer.getEntityCutout(TEXTURE));
 		CarMesh.draw("body_paint", body, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
 		for (int i = 0; i < PANELS.length; i++) {
 			if (attached[i]) {
-				CarMesh.draw(PANELS[i] + "_paint", body, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.draw(PANELS[i] + "_paint", at[i], trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+			}
+		}
+
+		// Scraped paint and road dirt lie on top of the same faces again
+		float scrapedRoof = car.getScrape(GolfEntity.SCRAPE_ROOF);
+		float scrapedLeft = car.getScrape(GolfEntity.SCRAPE_LEFT);
+		float scrapedRight = car.getScrape(GolfEntity.SCRAPE_RIGHT);
+		if (Math.max(scrapedRoof, Math.max(scrapedLeft, scrapedRight)) > 0.02f) {
+			VertexConsumer scratches = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucentCull(SCRATCHES));
+			CarMesh.drawGrime("body_paint", body, scratches, light, NO_OVERLAY, CarMesh.GRIME_SCRAPES, scrapedRoof, scrapedLeft, scrapedRight);
+			for (int i = 0; i < PANELS.length; i++) {
+				if (attached[i]) {
+					CarMesh.drawGrime(PANELS[i] + "_paint", at[i], scratches, light, NO_OVERLAY, CarMesh.GRIME_SCRAPES, scrapedRoof, scrapedLeft, scrapedRight);
+				}
+			}
+		}
+		float dirt = car.getDirt() * (1f - charred);
+		if (dirt > 0.02f) {
+			VertexConsumer mud = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucentCull(DIRT));
+			CarMesh.drawGrime("body_paint", body, mud, light, NO_OVERLAY, CarMesh.GRIME_DIRT, dirt, 0f, 0f);
+			for (int i = 0; i < PANELS.length; i++) {
+				if (attached[i]) {
+					CarMesh.drawGrime(PANELS[i] + "_paint", at[i], mud, light, NO_OVERLAY, CarMesh.GRIME_DIRT, dirt, 0f, 0f);
+				}
 			}
 		}
 
@@ -156,11 +220,29 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.draw("body", body, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		for (int i = 0; i < PANELS.length; i++) {
 			if (attached[i]) {
-				CarMesh.draw(PANELS[i], body, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.draw(PANELS[i], at[i], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			}
+		}
+		// The mirrors go with their doors, unless they have been knocked off already
+		if (attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L)) {
+			CarMesh.draw("mirror_l", at[3], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
+		if (attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R)) {
+			CarMesh.draw("mirror_r", at[4], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
+		if (!car.isLoose(GolfEntity.L_EXHAUST_LOST)) {
+			// Hanging, the silencer pivots down from its front mounting until the tailpipe is on the road
+			MatrixStack.Entry pipe = car.isLoose(GolfEntity.L_EXHAUST_HANGING)
+					? hinged(matrices, CarMesh.anchor("exhaust_mount"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-13f)) : body;
+			CarMesh.draw("exhaust", pipe, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
+		for (int seat = 0; seat < car.getPassengerList().size() && seat < 4; seat++) {
+			if (car.isBelted(seat)) {
+				CarMesh.draw("belt_worn_" + seat, body, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
 		}
 		CarMesh.setDeform(null);
-		drawWheels(car, tickDelta, matrices, solid, light, dull);
+		drawWheels(car, tickDelta, matrices, solid, light, dull, heave);
 		drawCabinParts(car, tickDelta, matrices, solid, light);
 		CarMesh.setDeform(crash);
 
@@ -168,17 +250,16 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float nose = Math.max(car.getZoneDamage(GolfEntity.Z_FRONT_L), car.getZoneDamage(GolfEntity.Z_FRONT_R));
 		float tail = Math.max(car.getZoneDamage(GolfEntity.Z_REAR_L), car.getZoneDamage(GolfEntity.Z_REAR_R));
 		float top = car.getZoneDamage(GolfEntity.Z_ROOF);
-		boolean burnt = charred > 0.5f;
 		int present = (burnt || nose > 0.9f || top > 0.5f ? 0 : CarMesh.PANE_FRONT) | (burnt || tail > 0.9f || top > 0.5f ? 0 : CarMesh.PANE_REAR)
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_L) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_LEFT)
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_R) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_RIGHT);
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		if (present != 0) {
-			drawGlass(body, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TEXTURE)), light, attached, present, false);
+			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TEXTURE)), light, attached, present, false);
 		}
 		if (cracked != 0) {
-			drawGlass(body, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(CRACKS)), light, attached, cracked, true);
+			drawGlass(body, at, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(CRACKS)), light, attached, cracked, true);
 		}
 
 		if (!burnt) {
@@ -189,25 +270,29 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		super.render(car, yaw, tickDelta, matrices, vertexConsumers, light);
 	}
 
-	private static void drawGlass(MatrixStack.Entry body, VertexConsumer consumer, int light, boolean[] attached, int panes, boolean cracks) {
+	private static void drawGlass(MatrixStack.Entry body, MatrixStack.Entry[] at, VertexConsumer consumer, int light, boolean[] attached, int panes, boolean cracks) {
 		CarMesh.drawGlass("glass", body, consumer, light, NO_OVERLAY, 1f, panes, cracks);
 		for (int i = 0; i < PANELS.length; i++) {
 			if (attached[i]) {
-				CarMesh.drawGlass(PANELS[i] + "_glass", body, consumer, light, NO_OVERLAY, 1f, panes, cracks);
+				CarMesh.drawGlass(PANELS[i] + "_glass", at[i], consumer, light, NO_OVERLAY, 1f, panes, cracks);
 			}
 		}
 	}
 
-	private void drawWheels(GolfEntity car, float tickDelta, MatrixStack matrices, VertexConsumer consumer, int light, float dull) {
+	private void drawWheels(GolfEntity car, float tickDelta, MatrixStack matrices, VertexConsumer consumer, int light, float dull, float heave) {
 		float spin = (float) Math.toDegrees(MathHelper.lerp(tickDelta, car.prevWheelRot, car.wheelRot));
 		float steer = car.getWheelAngle(tickDelta);
 		// The tyres burn away in a fire
-		String wheel = car.getChar() > 0.6f && CarMesh.has("wheel_bare") ? "wheel_bare" : "wheel";
+		boolean bare = car.getChar() > 0.6f && CarMesh.has("wheel_bare");
 		for (int i = 0; i < 4; i++) {
 			float[] at = CarMesh.anchor("wheels." + i);
 			boolean left = at[0] > 0;
+			boolean flat = !bare && car.isTyreFlat(i) && !car.isWheelLost(i) && CarMesh.has("tyre");
+			float sag = flat ? 0.075f : 0f;
+			// Each wheel rides the ground under it while the body moves on its springs
+			float travel = MathHelper.lerp(tickDelta, car.prevWheelTravel[i], car.wheelTravel[i]) - heave;
 			matrices.push();
-			matrices.translate(at[0], at[1], at[2]);
+			matrices.translate(at[0], at[1] + travel - sag, at[2]);
 			if (i < 2) {
 				matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(steer));
 			}
@@ -215,12 +300,18 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				// The mesh has its outer face on +X; turn it round for the right-hand side
 				matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180f));
 			}
+			float turn = left ? spin : -spin;
 			if (car.isWheelLost(i)) {
 				// Only the brake disc is left on the hub
 				CarMesh.draw("brake", matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
+			} else if (flat) {
+				// The rim turns inside a tyre that stays squashed against the road
+				CarMesh.drawFlatTyre(matrices.peek(), consumer, light, NO_OVERLAY, turn * MathHelper.RADIANS_PER_DEGREE, sag, dull);
+				matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(turn));
+				CarMesh.draw("wheel_bare", matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
 			} else {
-				matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(left ? spin : -spin));
-				CarMesh.draw(wheel, matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
+				matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(turn));
+				CarMesh.draw(bare ? "wheel_bare" : "wheel", matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
 			matrices.pop();
 		}
@@ -243,6 +334,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		hinge("handbrake", "handbrake_pivot", -(HANDBRAKE_REST + HANDBRAKE_TRAVEL * cabin.handbrake), matrices, consumer, light);
 		hinge("pedal_throttle", "pedal_throttle_pivot", THROTTLE_PEDAL_TRAVEL * cabin.throttle, matrices, consumer, light);
 		hinge("pedal_brake", "pedal_brake_pivot", -BRAKE_PEDAL_TRAVEL * cabin.brake, matrices, consumer, light);
+		hinge("pedal_clutch", "pedal_clutch_pivot", -BRAKE_PEDAL_TRAVEL * 1.4f * (1f - car.clutch), matrices, consumer, light);
+		needle("needle_temp", "dial_temp", CarMesh.anchor("dial_tilt")[0], -50f + 100f * car.getTemp(), matrices, consumer, light);
 
 		// Parked flat along the scuttle; one sweep goes up and back
 		float phase = MathHelper.lerp(tickDelta, car.prevWiperPhase, car.wiperPhase);
@@ -355,7 +448,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private void drawLamps(GolfEntity car, MatrixStack.Entry body, VertexConsumer glow, int light) {
 		int lights = car.getLights();
 		boolean blink = car.isBlinkLit();
-		this.frontBumperLost = car.isBroken(GolfEntity.P_BUMPER_F);
+		this.frontBumperLost = car.isBroken(GolfEntity.P_BUMPER_F) || car.isLoose(GolfEntity.L_BUMPER_F);
 		// A smashed lamp cluster stays dark
 		int intact = (car.isBroken(GolfEntity.P_HEAD_L) ? 0 : CarMesh.FRONT_LEFT) | (car.isBroken(GolfEntity.P_HEAD_R) ? 0 : CarMesh.FRONT_RIGHT)
 				| (car.isBroken(GolfEntity.P_TAIL_L) ? 0 : CarMesh.REAR_LEFT) | (car.isBroken(GolfEntity.P_TAIL_R) ? 0 : CarMesh.REAR_RIGHT);

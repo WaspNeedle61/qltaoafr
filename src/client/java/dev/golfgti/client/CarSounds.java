@@ -25,7 +25,12 @@ public final class CarSounds {
 	}
 
 	private static float engineLoad(GolfEntity car) {
-		return car.isEngineRunning() ? 0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / GolfEntity.LIMIT_RPM : 0f;
+		if (!car.isEngineRunning()) {
+			return 0f;
+		}
+		// With the silencer hanging off or gone the engine is a good deal louder
+		float exhaust = car.isLoose(GolfEntity.L_EXHAUST_LOST) ? 1.7f : car.isLoose(GolfEntity.L_EXHAUST_HANGING) ? 1.3f : 1f;
+		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / GolfEntity.LIMIT_RPM) * exhaust;
 	}
 
 	private static float highMix(GolfEntity car) {
@@ -49,8 +54,13 @@ public final class CarSounds {
 					new Loop(car, GolfGti.ENGINE_LOW, c -> engineLoad(c) * (1 - highMix(c)), c -> c.getRpm() / 1500f),
 					new Loop(car, GolfGti.ENGINE_HIGH, c -> engineLoad(c) * highMix(c), c -> c.getRpm() / 4000f),
 					new Loop(car, GolfGti.HORN, c -> c.hasSwitch(GolfEntity.F_HORN) ? 1f : 0f, c -> 1f),
-					new Loop(car, GolfGti.SKID, c -> c.hasDriveFlag(GolfEntity.D_SKID) || c.hasDriveFlag(GolfEntity.D_WHEELSPIN) ? 0.7f : 0f,
+					// Tyres only squeal on a hard surface
+					new Loop(car, GolfGti.SKID, c -> !c.surface.loose && c.isOnGround() && (c.hasDriveFlag(GolfEntity.D_SKID) || c.hasDriveFlag(GolfEntity.D_WHEELSPIN)) ? 0.7f : 0f,
 							c -> 0.9f + Math.min(0.3f, Math.abs(c.getSpeed()) / 100f)),
+					new Loop(car, GolfGti.WIND, c -> MathHelper.clamp((Math.abs(c.getSpeed()) - 12f) / 45f, 0f, 0.6f),
+							c -> 0.8f + Math.min(0.5f, Math.abs(c.getSpeed()) / 90f)),
+					new Loop(car, GolfGti.GRAVEL, c -> c.surface.loose && c.isOnGround() ? MathHelper.clamp(Math.abs(c.getSpeed()) / 25f, 0f, 0.7f) : 0f,
+							c -> 0.8f + Math.min(0.5f, Math.abs(c.getSpeed()) / 60f)),
 			};
 			ACTIVE.put(car, loops);
 			for (Loop loop : loops) {
@@ -83,9 +93,18 @@ public final class CarSounds {
 				setDone();
 				return;
 			}
-			this.x = this.car.getX();
-			this.y = this.car.getY() + 0.8;
-			this.z = this.car.getZ();
+			Entity listener = MinecraftClient.getInstance().getCameraEntity();
+			if (listener != null && listener.getVehicle() == this.car) {
+				// For somebody inside, the car is all around: keep its sounds ahead of the listener rather than in one ear
+				double yaw = Math.toRadians(this.car.getYaw());
+				this.x = listener.getX() - Math.sin(yaw) * 1.5;
+				this.y = listener.getEyeY() - 0.3;
+				this.z = listener.getZ() + Math.cos(yaw) * 1.5;
+			} else {
+				this.x = this.car.getX();
+				this.y = this.car.getY() + 0.8;
+				this.z = this.car.getZ();
+			}
 			float target = this.level.of(this.car);
 			this.volume += (target - this.volume) * 0.5f;
 			this.pitch = MathHelper.clamp(this.tone.of(this.car), 0.5f, 2.0f);

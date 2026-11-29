@@ -2,7 +2,9 @@
   "required": true,
   "package": "dev.golfgti.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["CameraMixin"],
+  "client": ["CameraMixin",
+    "EntityRenderDispatcherMixin",
+    "GameRendererMixin"],
   "injectors": {
     "defaultRequire": 1
   }
