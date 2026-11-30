@@ -1,10 +1,13 @@
 {
   "itemGroup.golfgti.main": "Golf GTI Mk2",
   "entity.golfgti.golf_gti": "Golf GTI Mk2",
+  "entity.golfgti.golf_country": "Golf Country",
   "entity.golfgti.debris": "Обломки автомобиля",
   "item.golfgti.golf_gti": "Golf GTI Mk2",
   "item.golfgti.golf_gti.tooltip.1": "1,8 л · 112 л. с. · 5-ступенчатая механика",
   "item.golfgti.golf_gti.tooltip.2": "Используйте на земле, чтобы поставить машину",
+  "item.golfgti.golf_country": "Golf Country",
+  "item.golfgti.golf_country.tooltip.1": "1,8 л · 98 л. с. · полный привод · увеличенный клиренс",
   "item.golfgti.fuel_canister": "Канистра с топливом",
   "block.golfgti.headlight_glow": "Свет фар",
   "container.golfgti.trunk": "Багажник",

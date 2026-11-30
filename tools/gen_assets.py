@@ -2315,12 +2315,16 @@ def trans(v):
 
 
 def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0, handbrake=False, throttle=0.0, brake=False, wheel_spin=0.3,
-          panels=PANELS, body=True, wheel_part="wheel", dynamic=True, belts=(), temp=0.0):
+          panels=PANELS, body=True, wheel_part="wheel", dynamic=True, belts=(), temp=0.0, country=False):
     """Returns {layer: quads} with animated parts placed the way GolfRenderer places them."""
     I = np.eye(4)
     inst = defaultdict(list)
+    # the Country's body rides higher over the same wheels
+    L = trans((0, COUNTRY_LIFT, 0)) if country else I
 
-    def add(layer, part, M=I):
+    def add(layer, part, M=I, lifted=True):
+        if lifted:
+            M = L @ M
         for p, uv, n in parts.get(part, []):
             pp = [(M @ np.append(v, 1))[:3] for v in p]
             nn = M[:3, :3] @ n
@@ -2347,7 +2351,11 @@ def scene(steer=0.0, wiper=85.0, lights=(), speed=0.0, rpm=0.0, fuel=0.6, gear=0
         if sx < 0:
             M = M @ rot_y(math.pi)
         if body:
-            add("opaque", wheel_part, M @ rot_x(wheel_spin * (1 + 0.3 * i)))
+            add("opaque", wheel_part, M @ rot_x(wheel_spin * (1 + 0.3 * i)), lifted=False)
+    if country and body:
+        for part in ("country_bar", "country_guard", "country_carrier"):
+            add("opaque", part)
+        add("opaque", wheel_part, trans(COUNTRY_SPARE) @ rot_y(math.pi / 2))
     for name, M in (dynamic_matrices(steer, wiper, speed, rpm, fuel, gear, handbrake, throttle, brake, temp) if body and dynamic else []):
         add("opaque", name, M)
     for i in belts:
@@ -2582,9 +2590,18 @@ def gen_cluster():
 
 
 def gen_item_icons(det, paint):
+    car_icon(det, paint, "golf_gti", scene(steer=0.5), (0.80, 0.07, 0.07))
+    car_icon(det, paint, "golf_country", scene(steer=0.5, country=True), COUNTRY_TINT)
+    gen_small_icons()
+
+
+COUNTRY_TINT = (0.19, 0.37, 0.27)
+
+
+def car_icon(det, paint, name, sc, tint):
     os.makedirs(os.path.join(ASSETS, "textures/item"), exist_ok=True)
     # two backgrounds: pixels that follow the background are outside the car
-    shots = [np.asarray(render(scene(steer=0.5), det, paint, (5.2, 2.4, 5.6), (0, 0.55, 0), fov=24, W=512, H=512, bg=bg)).astype(int)
+    shots = [np.asarray(render(sc, det, paint, (5.2, 2.4, 5.6), (0, 0.55, 0), fov=24, W=512, H=512, bg=bg, tint=tint)).astype(int)
              for bg in ((150, 185, 225), (255, 0, 255))]
     a = shots[0]
     grad = (1 - 0.25 * np.linspace(0, 1, 512))[:, None]
@@ -2606,8 +2623,12 @@ def gen_item_icons(det, paint):
     alm = al.reshape(64, k, 64, k, 1).mean((1, 3))
     rgb = np.where(alm > 0, pre / np.maximum(alm, 1e-6), 0)
     out = np.dstack([rgb, np.where(alm >= 0.5, 255, 0)]).astype(np.uint8)
-    Image.fromarray(out, "RGBA").save(os.path.join(ASSETS, "textures/item/golf_gti.png"))
-    Image.fromarray(out, "RGBA").resize((128, 128), Image.NEAREST).save(os.path.join(ASSETS, "icon.png"))
+    Image.fromarray(out, "RGBA").save(os.path.join(ASSETS, "textures/item/%s.png" % name))
+    if name == "golf_gti":
+        Image.fromarray(out, "RGBA").resize((128, 128), Image.NEAREST).save(os.path.join(ASSETS, "icon.png"))
+
+
+def gen_small_icons():
     # jerry can, drawn at 16x16 then kept crisp
     px = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     d = ImageDraw.Draw(px)
@@ -3107,8 +3128,73 @@ def build_all():
                build_windscreen_rear_split, build_roof, build_deck_strips_split, build_underbody, build_flares, build_wheel, build_headlamps,
                build_grille_badge, build_front_extras_split, build_tail_lamps_split, build_mirrors_split, build_door_furniture_split, build_dash,
                build_dials_and_pedals, build_floor_and_shell_split, build_rear_riser, build_doorcards_split, build_headliner_and_roof_items,
-               build_seats, build_worn_belts, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams, build_engine_bay, build_crash_bars, build_door_jambs, build_boot_aperture, finish_panels, build_panel_anchors):
+               build_seats, build_worn_belts, build_gear_and_brake, build_steering_wheel, build_wiper, build_beams, build_engine_bay, build_crash_bars, build_door_jambs, build_boot_aperture, finish_panels, build_panel_anchors, build_country):
         step(fn)
+
+
+# ------------------------------------------------------- Golf Country kit ---
+COUNTRY_LIFT = 0.108        # how much higher the Country's body rides (the renderer lifts it; see GolfEntity.COUNTRY)
+COUNTRY_SPARE = (0.12, 0.93, -2.165)
+
+
+def bent_tube(part, pts, r, mat, n=8):
+    """A round tube through the points, mitred at the bends and capped at the ends."""
+    pts = [np.array(p, float) for p in pts]
+    dirs = [(b - a) / np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])]
+    rings = []
+    for i, p in enumerate(pts):
+        if i == 0:
+            d, k = dirs[0], 1.0
+        elif i == len(pts) - 1:
+            d, k = dirs[-1], 1.0
+        else:
+            d = dirs[i - 1] + dirs[i]
+            d = d / np.linalg.norm(d)
+            k = 1.0 / max(0.6, float(d @ dirs[i]))
+        a = np.cross(d, V(0, 1, 0))
+        if np.linalg.norm(a) < 1e-4:
+            a = np.cross(d, V(1, 0, 0))
+        a = a / np.linalg.norm(a)
+        b = np.cross(d, a)
+        if rings and (rings[-1][0] - pts[i - 1]) @ a < 0:
+            a, b = -a, -b       # keep the rings in step round a bend
+        rings.append([p + (a * math.cos(t) + b * math.sin(t)) * r * k for t in (2 * math.pi * j / n for j in range(n))])
+    for i in range(len(pts) - 1):
+        mid = (pts[i] + pts[i + 1]) / 2
+        bridge(part, rings[i], rings[i + 1], mat, lambda c, mid=mid, d=dirs[i]: (c - mid) - d * ((c - mid) @ d))
+    fan(part, pts[0], rings[0], mat, -dirs[0])
+    fan(part, pts[-1], rings[-1], mat, dirs[-1])
+
+
+def build_country():
+    """What the Golf Country carries over a plain Golf: bull bar, sump guard and mud flaps, and a spare wheel on a frame."""
+    zf = 2.075
+    # bull bar: a hoop in front of the grille, a rail across it, and a guard out to each headlamp
+    bent_tube("country_bar", [(-0.30, 0.33, zf), (-0.30, 0.83, zf - 0.012), (-0.26, 0.88, zf - 0.02), (0.26, 0.88, zf - 0.02), (0.30, 0.83, zf - 0.012), (0.30, 0.33, zf)], 0.022, M_BLACK)
+    bent_tube("country_bar", [(-0.30, 0.60, zf - 0.004), (0.30, 0.60, zf - 0.004)], 0.018, M_BLACK)
+    for sgn in (1, -1):
+        for y in (0.56, 0.79):
+            bent_tube("country_bar", [(sgn * 0.30, y, zf - 0.006), (sgn * 0.60, y, zf - 0.02), (sgn * 0.705, y, 1.97)], 0.016, M_BLACK)
+        bent_tube("country_bar", [(sgn * 0.60, 0.56, zf - 0.02), (sgn * 0.60, 0.79, zf - 0.02)], 0.014, M_BLACK)
+        x0, x1 = sorted((sgn * 0.27, sgn * 0.33))
+        box("country_bar", (x0, 0.36, 1.99), (x1, 0.43, zf), M_BLACK)
+    # sump guard under the nose, and a mud flap behind each wheel
+    obox("country_guard", V(0, 0.235, 1.975), V(0, 0.165, 1.30), 1.04, 0.012, V(0, 1, 0), M_DARKCH)
+    for sgn in (1, -1):
+        for wz in (WZF, WZR):
+            x0, x1 = sorted((sgn * 0.615, sgn * 0.805))
+            box("country_guard", (x0, 0.0, wz - RA - 0.022), (x1, 0.26, wz - RA - 0.008), M_RUBBER)
+    # swing-away frame on the tail for the spare wheel
+    zr = -2.045
+    sx, sy, sz = COUNTRY_SPARE
+    bent_tube("country_carrier", [(-0.52, 0.47, zr), (-0.52, sy + 0.04, zr), (-0.47, sy + 0.08, zr), (sx, sy + 0.08, zr)], 0.02, M_BLACK)
+    bent_tube("country_carrier", [(-0.52, 0.60, zr), (sx, sy - 0.08, zr)], 0.016, M_BLACK)
+    box("country_carrier", (sx - 0.09, sy - 0.10, zr - 0.022), (sx + 0.09, sy + 0.10, zr + 0.012), M_BLACK)
+    cyl("country_carrier", V(sx, sy, zr - 0.02), "z", 0.035, 0.035, sz + TW - (zr - 0.02), 8, M_DARKCH)
+    box("country_carrier", (-0.56, 0.44, -2.07), (-0.48, 0.50, -1.97), M_BLACK)
+    for y in (0.62, 0.90):
+        box("country_carrier", (-0.545, y - 0.025, zr), (-0.495, y + 0.025, -1.86 if y > 0.8 else -1.95), M_BLACK)
+    ANCHORS["country_spare"] = COUNTRY_SPARE
 
 
 def build_front_face():
@@ -3226,6 +3312,9 @@ def main():
         "preview_dash": (scene(steer=0.0, speed=30.0, rpm=4800, gear=4, fuel=0.35, handbrake=True, brake=True), (0.28, 1.10, -0.18), (0.25, 0.85, 0.9), 62, {}),
         "preview_cabin": (scene(gear=2), (-0.35, 1.25, 0.25), (0.25, 0.55, -1.0), 85, {}),
         "preview_rearseats": (scene(), (0.0, 1.2, 0.0), (0.0, 0.7, -1.5), 90, {}),
+        "preview_country_front": (scene(steer=0.5, country=True), (4.2, 1.8, 5.2), (0, 0.65, 0.3), 35, {"tint": COUNTRY_TINT}),
+        "preview_country_rear": (scene(country=True), (-4.4, 1.9, -5.0), (0, 0.7, -0.3), 35, {"tint": COUNTRY_TINT}),
+        "preview_country_side": (scene(country=True), (7.5, 0.8, 0), (0, 0.75, 0), 30, {"tint": COUNTRY_TINT}),
     }
     for name, (sc_, e, t, fov, kw) in shots.items():
         render(sc_, det, paint, e, t, fov=fov, W=1000, H=620, **kw).save(os.path.join(OUT, name + ".png"))

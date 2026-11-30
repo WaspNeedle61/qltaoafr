@@ -2,6 +2,7 @@ package dev.golfgti.item;
 
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
+import net.minecraft.entity.EntityType;
 import java.util.List;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -16,8 +17,11 @@ import net.minecraft.world.World;
 import net.minecraft.world.event.GameEvent;
 
 public class GolfItem extends Item {
-	public GolfItem(Settings settings) {
+	private final EntityType<? extends GolfEntity> type;
+
+	public GolfItem(Settings settings, EntityType<? extends GolfEntity> type) {
 		super(settings);
+		this.type = type;
 	}
 
 	@Override
@@ -27,7 +31,10 @@ public class GolfItem extends Item {
 			return ActionResult.SUCCESS;
 		}
 		Vec3d pos = context.getHitPos();
-		GolfEntity car = new GolfEntity(GolfGti.GOLF, world);
+		GolfEntity car = this.type.create(world);
+		if (car == null) {
+			return ActionResult.FAIL;
+		}
 		car.refreshPositionAndAngles(pos.x, pos.y, pos.z, context.getPlayerYaw(), 0.0f);
 		if (!world.isSpaceEmpty(car, car.getBoundingBox())) {
 			return ActionResult.FAIL;
@@ -42,7 +49,7 @@ public class GolfItem extends Item {
 
 	@Override
 	public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.translatable("item.golfgti.golf_gti.tooltip.1").formatted(Formatting.GRAY));
+		tooltip.add(Text.translatable(getTranslationKey() + ".tooltip.1").formatted(Formatting.GRAY));
 		tooltip.add(Text.translatable("item.golfgti.golf_gti.tooltip.2").formatted(Formatting.DARK_GRAY));
 	}
 }

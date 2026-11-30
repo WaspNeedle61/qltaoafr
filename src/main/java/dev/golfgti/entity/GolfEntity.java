@@ -37,6 +37,7 @@ import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.DyeItem;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -190,7 +191,7 @@ public class GolfEntity extends Entity {
 	private static final int P_GLASS = P_HEAD_L | P_HEAD_R | P_TAIL_L | P_TAIL_R | P_WINDSCREEN | P_REAR_GLASS | P_GLASS_L | P_GLASS_R;
 
 	/** Above this speed (m/s) a block-high ledge is no longer climbed: it launches the car. */
-	private static final float VAULT_SPEED = 12f;
+	private static final float VAULT_SPEED = 18f;
 
 	/** Below this change of speed (m/s) a bump leaves no mark. */
 	private static final float MIN_IMPACT = 2.5f;
@@ -201,17 +202,46 @@ public class GolfEntity extends Entity {
 	public static final float LIMIT_RPM = 6800f;
 	public static final float TANK_LITRES = 55f;
 	public static final int DEFAULT_COLOR = 0xC4161C;
+
+	/**
+	 * What sets one model of the car apart from another.
+	 *
+	 * @param lift how much higher the body rides on its wheels, in blocks
+	 * @param torque engine torque relative to the GTI's
+	 * @param allWheelDrive whether all four wheels are driven rather than the front two
+	 * @param looseGrip the share of the grip lost on loose ground (dirt, gravel, sand, snow) that the tyres win back
+	 * @param looseDrag the share of the extra rolling resistance of loose ground that is left
+	 * @param offRoadKit bull bar, sump guard and a spare wheel on the tail
+	 */
+	public record Spec(float lift, double mass, double finalDrive, double torque, double drag, boolean allWheelDrive, double looseGrip, double looseDrag,
+			boolean offRoadKit) {
+	}
+
+	public static final Spec GTI = new Spec(0f, 1000, 3.67, 1.0, 0.40, false, 0.0, 1.0, false);
+	/** Golf Country: the Mk2 on a raised chassis with Syncro four-wheel drive and the 98 PS engine. Heavier, lower geared, slower. */
+	public static final Spec COUNTRY = new Spec(0.13f, 1240, 4.25, 0.92, 0.47, true, 0.5, 0.4, true);
+
+	public Spec spec() {
+		return GTI;
+	}
+
+	/** For a model that leaves the factory in a colour of its own. */
+	protected void setDefaultColor(int color) {
+		this.dataTracker.set(COLOR, color);
+	}
+
+	/** The item this car is placed from and picked up as. */
+	protected Item asItem() {
+		return GolfGti.GOLF_ITEM;
+	}
 	public static final int BLINK_PERIOD = 14;
 
 	private static final double[] RATIOS = {0, 3.45, 2.12, 1.44, 1.13, 0.89};
 	private static final double REVERSE_RATIO = 3.17;
-	private static final double FINAL_DRIVE = 3.67;
 	private static final double DRIVELINE_EFFICIENCY = 0.9;
-	private static final double MASS = 1000;
 	private static final double TIRE_RADIUS = 0.29;
 	private static final double RPM_PER_RAD = 9.5493;
 	private static final double G = 9.81;
-	private static final double DRAG = 0.40;
 	private static final double CLUTCH_RPM = 1250;
 	private static final double MAX_STEER = Math.toRadians(36);
 	private static final float[][] TORQUE_CURVE = {{0, 60}, {900, 105}, {2000, 140}, {3100, 155}, {4000, 151}, {5500, 143}, {6500, 116}, {7200, 70}};
@@ -962,7 +992,7 @@ public class GolfEntity extends Entity {
 	}
 
 	private double totalRatio(int g) {
-		return g == 0 ? 0 : (g < 0 ? -REVERSE_RATIO : RATIOS[g]) * FINAL_DRIVE;
+		return g == 0 ? 0 : (g < 0 ? -REVERSE_RATIO : RATIOS[g]) * spec().finalDrive();
 	}
 
 	private Surface surfaceUnder() {
@@ -1136,7 +1166,12 @@ public class GolfEntity extends Entity {
 		boolean water = isTouchingWater();
 		Surface surface = ground ? surfaceUnder() : Surface.ROAD;
 		this.surface = surface;
-		double grip = ground ? surface.grip * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
+		Spec spec = spec();
+		double mass = spec.mass();
+		double drag = spec.drag();
+		double surfaceGrip = surface.loose ? surface.grip + (1 - surface.grip) * spec.looseGrip() : surface.grip;
+		double surfaceDrag = surface.loose ? 1 + (surface.drag - 1) * spec.looseDrag() : surface.drag;
+		double grip = ground ? surfaceGrip * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
 		double frontContact = contact(0, 2);
 		// Hot brakes fade
 		// Hot brakes fade; worn pads never bite as they did
@@ -1146,9 +1181,9 @@ public class GolfEntity extends Entity {
 		boolean stalled = false;
 		boolean bumpStart = false;
 		double thr = running ? this.throttle : 0;
-		double power = enginePower();
+		double power = enginePower() * spec.torque();
 		double pull = steeringPull();
-		double rolling = 0.013 * rollingDrag() * surface.drag;
+		double rolling = 0.013 * rollingDrag() * surfaceDrag;
 		double r = this.rpm;
 		int flags = this.brake > 0.1f ? D_BRAKE : 0;
 
@@ -1221,23 +1256,24 @@ public class GolfEntity extends Entity {
 				}
 			}
 
-			// Front-wheel drive: the driven axle carries a little under 60% of the weight
-			double traction = grip * MASS * G * 0.58 * drivenWheels() * frontContact;
+			// Front-wheel drive: the driven axle carries a little under 60% of the weight. With all four driven it is all of it.
+			double traction = spec.allWheelDrive() ? grip * mass * G * (1 - lostWheels() / 4.0) * contact(0, 4)
+					: grip * mass * G * 0.58 * drivenWheels() * frontContact;
 			if (Math.abs(drive) > traction) {
 				if (Math.abs(drive) > traction * 1.04 && absV < 14) {
 					flags |= D_WHEELSPIN;
 				}
 				drive = Math.signum(drive) * traction;
 			}
-			double resist = DRAG * vF * vF;
+			double resist = drag * vF * vF;
 			if (ground) {
-				resist += rolling * MASS * G + this.brake * fade * grip * MASS * G + (handbrake ? 0.42 * grip * MASS * G : 0) + Math.min(hold, traction);
+				resist += rolling * mass * G + this.brake * fade * grip * mass * G + (handbrake ? 0.42 * grip * mass * G : 0) + Math.min(hold, traction);
 			}
 			if (water) {
 				resist += 2500 + 600 * absV;
 			}
-			vF += drive / MASS * dt;
-			double dec = resist / MASS * dt;
+			vF += drive / mass * dt;
+			double dec = resist / mass * dt;
 			vF = Math.abs(vF) <= dec ? 0 : vF - Math.signum(vF) * dec;
 
 			if (ground) {
@@ -1671,6 +1707,30 @@ public class GolfEntity extends Entity {
 	 * The hitbox is a square around the cabin, so the nose and tail get their own collision probes.
 	 * They sit above step height: kerbs and single blocks are climbed, walls stop the car.
 	 */
+	/**
+	 * How far the ground rises from under the car out to a distance beyond one of its ends, going up no more
+	 * than a block at a time; a wall stops the count. Zero for a car that cannot climb.
+	 */
+	private double climb(double fx, double fz, double end, double reach) {
+		if (getStepHeight() < 1f) {
+			return 0;
+		}
+		double height = getY();
+		double highest = height;
+		for (double along = 0.75; along <= reach + 0.2; along += 0.3) {
+			double ground = -Double.MAX_VALUE;
+			for (double side : new double[] {-0.6, 0, 0.6}) {
+				ground = Math.max(ground, groundHeight(getX() + fx * along * end + fz * side, getZ() + fz * along * end - fx * side, height));
+			}
+			if (ground - height > 1.001) {
+				break;
+			}
+			height = ground;
+			highest = Math.max(highest, height);
+		}
+		return highest - getY();
+	}
+
 	private Vec3d limitByOverhangs(Vec3d motion, double fx, double fz) {
 		if (motion.x == 0 && motion.z == 0) {
 			return motion;
@@ -1679,7 +1739,10 @@ public class GolfEntity extends Entity {
 		for (double offset : new double[] {1.7, -1.7}) {
 			double cx = getX() + fx * offset;
 			double cz = getZ() + fz * offset;
-			Box probe = new Box(cx - 0.7, getY() + 1.15, cz - 0.7, cx + 0.7, getY() + 1.5, cz + 0.7);
+			// Where the ground climbs away from this end a block at a time, the car is about to climb it and the
+			// end rises with it: the steps of a hillside are not an overhang
+			double lift = climb(fx, fz, Math.signum(offset), Math.abs(offset) + 0.7 + horizontal.length());
+			Box probe = new Box(cx - 0.7, getY() + 1.15 + lift, cz - 0.7, cx + 0.7, getY() + 1.5 + lift, cz + 0.7);
 			horizontal = Entity.adjustMovementForCollisions(this, horizontal, probe, getWorld(), List.of());
 			// Turning on the spot can swing a probe into a wall, and a box that already overlaps a block is no
 			// longer stopped by it. Such an end may back out but not push further in.
@@ -2610,10 +2673,15 @@ public class GolfEntity extends Entity {
 	}
 
 	private double groundHeight(double x, double z) {
-		Vec3d from = new Vec3d(x, getY() + 1.1, z);
-		Vec3d to = new Vec3d(x, getY() - 1.3, z);
+		return groundHeight(x, z, getY());
+	}
+
+	/** The height of the ground at a point, looked for from a little over a block above the given level down to as far below it. */
+	private double groundHeight(double x, double z, double level) {
+		Vec3d from = new Vec3d(x, level + 1.1, z);
+		Vec3d to = new Vec3d(x, level - 1.3, z);
 		BlockHitResult hit = getWorld().raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, this));
-		return hit.getType() == HitResult.Type.MISS ? getY() - (isOnGround() ? 1.0 : 0.0) : hit.getPos().y;
+		return hit.getType() == HitResult.Type.MISS ? level - (isOnGround() ? 1.0 : 0.0) : hit.getPos().y;
 	}
 
 	private Vec3d toWorld(double x, double y, double z) {
@@ -2858,7 +2926,7 @@ public class GolfEntity extends Entity {
 				if (getChar() > 0.9f) {
 					dropStack(new ItemStack(Items.IRON_INGOT, 3));
 				} else {
-					dropItem(GolfGti.GOLF_ITEM);
+					dropItem(asItem());
 				}
 			}
 			ItemScatterer.spawn(getWorld(), this, this.trunk);
@@ -2892,7 +2960,7 @@ public class GolfEntity extends Entity {
 
 	@Override
 	public ItemStack getPickBlockStack() {
-		return new ItemStack(GolfGti.GOLF_ITEM);
+		return new ItemStack(asItem());
 	}
 
 	@Override
@@ -2953,7 +3021,7 @@ public class GolfEntity extends Entity {
 		// Under a flattened roof the occupants are pressed down into their seats
 		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
 		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;
-		Vec3d at = new Vec3d(seat[0], seat[1] + sit + lift - ROOF_CRUSH * getZoneDamage(Z_ROOF), seat[2]);
+		Vec3d at = new Vec3d(seat[0], seat[1] + sit + lift + spec().lift() - ROOF_CRUSH * getZoneDamage(Z_ROOF), seat[2]);
 		if (this.roll != 0f || this.tumblePitch != 0f) {
 			// The head stays where it belongs inside the turned-over car; the renderer turns the body about it
 			Vector3f head = new Vector3f((float) at.x, (float) (at.y + HEAD_HEIGHT - ROLL_PIVOT), (float) at.z)

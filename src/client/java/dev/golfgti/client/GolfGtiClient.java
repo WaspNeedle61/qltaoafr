@@ -32,6 +32,7 @@ public class GolfGtiClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityRendererRegistry.register(GolfGti.GOLF, GolfRenderer::new);
+		EntityRendererRegistry.register(GolfGti.GOLF_COUNTRY, GolfRenderer::new);
 		EntityRendererRegistry.register(GolfGti.DEBRIS, DebrisRenderer::new);
 		ParticleFactoryRegistry.getInstance().register(GolfGti.SHARD, ShardParticle.Factory::new);
 		ClientPlayNetworking.registerGlobalReceiver(CrashFxPayload.ID, (payload, context) -> CrashFx.spawn(context.client().world, payload));

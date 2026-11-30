@@ -109,7 +109,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 
 	/**
 	 * Moves from the car's interpolated position into the frame of its body shell: turned, rolled over, pitched and
-	 * leaning on its springs. Returns how far the body has risen on them.
+	 * leaning on its springs. Returns how far the body has risen over its wheels.
 	 */
 	public static float applyBodyFrame(GolfEntity car, float tickDelta, MatrixStack matrices) {
 		double lift = Double.isNaN(car.visualY) ? 0 : MathHelper.lerp(tickDelta, car.prevVisualY, car.visualY) - MathHelper.lerp(tickDelta, car.prevY, car.getY());
@@ -137,8 +137,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float heave = MathHelper.lerp(tickDelta, car.prevHeave, car.heave);
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
 		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(lean));
-		matrices.translate(0, heave, 0);
-		return heave;
+		// A raised chassis carries the body higher over the same wheels
+		float raised = car.spec().lift();
+		matrices.translate(0, heave + raised, 0);
+		return heave + raised;
 	}
 
 	@Override
@@ -256,7 +258,32 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				CarMesh.draw("belt_worn_" + seat, body, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
 		}
+		if (car.spec().offRoadKit()) {
+			// The bull bar goes with the front bumper, the spare wheel and its frame with the rear one
+			CarMesh.draw("country_guard", body, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			if (attached[1]) {
+				CarMesh.draw("country_bar", at[1], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			}
+			if (attached[2]) {
+				CarMesh.draw("country_carrier", at[2], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			}
+		}
 		CarMesh.setDeform(null);
+		if (car.spec().offRoadKit() && attached[2]) {
+			float[] spare = CarMesh.anchor("country_spare");
+			matrices.push();
+			matrices.peek().getPositionMatrix().set(at[2].getPositionMatrix());
+			matrices.peek().getNormalMatrix().set(at[2].getNormalMatrix());
+			if (crash != null) {
+				// Carried along with the tail as it is pushed in
+				crash.apply(spare[0], spare[1], spare[2] + 0.2f);
+				matrices.translate(crash.x - spare[0], crash.y - spare[1], crash.z - spare[2] - 0.2f);
+			}
+			matrices.translate(spare[0], spare[1], spare[2]);
+			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(90f));
+			CarMesh.draw(car.getChar() > 0.6f && CarMesh.has("wheel_bare") ? "wheel_bare" : "wheel", matrices.peek(), solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			matrices.pop();
+		}
 		drawWheels(car, tickDelta, matrices, solid, light, dull, heave);
 		drawCabinParts(car, tickDelta, matrices, solid, light);
 		CarMesh.setDeform(crash);

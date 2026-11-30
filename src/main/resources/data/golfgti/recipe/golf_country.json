@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BBB",
+    "IGI",
+    " W "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "golfgti:golf_gti"
+    },
+    "W": {
+      "item": "golfgti:spare_wheel"
+    }
+  },
+  "result": {
+    "id": "golfgti:golf_country",
+    "count": 1
+  }
+}

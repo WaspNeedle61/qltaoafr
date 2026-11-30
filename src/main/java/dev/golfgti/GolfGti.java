@@ -5,6 +5,7 @@ import dev.golfgti.block.HeadlightGlowBlock;
 import net.minecraft.item.BlockItem;
 import net.minecraft.sound.BlockSoundGroup;
 import dev.golfgti.entity.DebrisEntity;
+import dev.golfgti.entity.GolfCountryEntity;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
@@ -61,6 +62,13 @@ public class GolfGti implements ModInitializer {
 					.trackingTickInterval(2)
 					.build("debris"));
 
+	public static final EntityType<GolfEntity> GOLF_COUNTRY = Registry.register(Registries.ENTITY_TYPE, id("golf_country"),
+			EntityType.Builder.<GolfEntity>create(GolfCountryEntity::new, SpawnGroup.MISC)
+					.dimensions(1.9f, 1.6f)
+					.maxTrackingRange(10)
+					.trackingTickInterval(2)
+					.build("golf_country"));
+
 	public static final Block HEADLIGHT_GLOW = Registry.register(Registries.BLOCK, id("headlight_glow"),
 			new HeadlightGlowBlock(AbstractBlock.Settings.create()
 					.replaceable()
@@ -71,7 +79,8 @@ public class GolfGti implements ModInitializer {
 					.pistonBehavior(PistonBehavior.DESTROY)
 					.luminance(state -> 15)));
 
-	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(new Item.Settings().maxCount(1)));
+	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(new Item.Settings().maxCount(1), GOLF));
+	public static final Item GOLF_COUNTRY_ITEM = Registry.register(Registries.ITEM, id("golf_country"), new GolfItem(new Item.Settings().maxCount(1), GOLF_COUNTRY));
 	public static final Item FUEL_CANISTER = Registry.register(Registries.ITEM, id("fuel_canister"), new Item(new Item.Settings().maxCount(16)));
 	/** Cut to a car by using it on one; after that it locks and unlocks that car. */
 	public static final Item CAR_KEY = Registry.register(Registries.ITEM, id("car_key"), new Item(new Item.Settings().maxCount(1)));
@@ -121,6 +130,7 @@ public class GolfGti implements ModInitializer {
 			.icon(() -> new ItemStack(GOLF_ITEM))
 			.entries((context, entries) -> {
 				entries.add(GOLF_ITEM);
+				entries.add(GOLF_COUNTRY_ITEM);
 				entries.add(FUEL_CANISTER);
 				entries.add(FUEL_PUMP_ITEM);
 				entries.add(CAR_KEY);
