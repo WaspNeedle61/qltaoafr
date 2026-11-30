@@ -229,7 +229,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			} else {
 				fit("mod_spoiler_", attached[5] && !rearGone ? Tuning.Slot.SPOILER.of(mods) : 0, at[5]);
 			}
-			fit("mod_bonnet_", attached[0] && !frontGone ? Tuning.Slot.BONNET.of(mods) : 0, at[0]);
+			if (CarMesh.customsRoof()) {
+				fit("mod_bonnet_", Tuning.Slot.BONNET.of(mods), body);
+			} else {
+				fit("mod_bonnet_", attached[0] && !frontGone ? Tuning.Slot.BONNET.of(mods) : 0, at[0]);
+			}
 		}
 
 		// A dozer blade or tipper body moves about its pivot, and is too stout to bend

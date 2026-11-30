@@ -2121,6 +2121,133 @@ def lorry(atlas, vehicle):
     return mesh
 
 
+def dozer(atlas, vehicle):
+    """The crawler's own set: blade wings and a rock guard, a ripper, forestry sweeps, a lamp bar, a tall stack, liveries."""
+    stock = Stock(vehicle)
+    mesh = Mesh(atlas)
+    k = 1.2     # the fleet's meshes are a fifth larger than the metres they are drawn in
+
+    def m(*c):
+        return tuple(v * k for v in c)
+
+    lo, hi = stock.bounds(["tool", "tool_paint"])
+    bw, bz, bh = hi[0] / k - 0.035, 2.86, 1.27
+    hy, hz0, hz1 = 1.98, 2.08, 0.45
+    cab0, cab1, post = 0.45, -1.66, 0.635
+
+    def wings(part, reach, out):
+        # Plates on the ends of the blade, canted forward and outward: they keep the load from spilling round it
+        for side in (1, -1):
+            a, b = (side * (bw + 0.035), 0.02, bz + 0.20), (side * (bw + 0.035 + out), 0.02, bz + 0.20 + reach)
+            c, d = (b[0], bh, b[2] + 0.08), (a[0], bh, a[2] + 0.04)
+            mesh.quad(m(*a), m(*b), m(*c), m(*d), "steel", inside=m(side * 9, 0.6, bz), part=part)
+            off = [(p[0] + side * 0.035, p[1], p[2] - 0.01) for p in (a, b, c, d)]
+            mesh.quad(*[m(*p) for p in off], "paint", inside=m(0, 0.6, bz), part=part)
+            mesh.quad(m(*b), m(*off[1]), m(*off[2]), m(*c), "steel", inside=m(0, 0.6, bz), part=part)
+            mesh.quad(m(*d), m(*c), m(*off[2]), m(*off[3]), "paint", inside=m(0, 0.0, bz), part=part)
+
+    def rock_guard(part):
+        # A grating over the top rail that turns back what rolls over the blade
+        z0, z1, top = bz + 0.165, bz + 0.215, bh + 0.42
+        for i in range(9):
+            x = -bw + 0.04 + (2 * bw - 0.08) * i / 8
+            mesh.box(m(x - 0.025, bh + 0.03, z0), m(x + 0.025, top, z1), "paint", part=part)
+        for y in (bh + 0.22, top):
+            mesh.box(m(-bw, y - 0.03, z0 - 0.005), m(bw, y + 0.03, z1 + 0.005), "paint", part=part)
+
+    mesh.begin("bumper_front_1", m(0, 0.6, bz))
+    wings("bumper_front_1", 0.30, 0.10)
+    mesh.begin("bumper_front_2", m(0, 0.6, bz))
+    rock_guard("bumper_front_2")
+    mesh.begin("bumper_front_3", m(0, 0.6, bz))
+    wings("bumper_front_3", 0.52, 0.06)
+    rock_guard("bumper_front_3")
+
+    # Ripper: a beam on two links behind the case, three shanks with their tips forward, two cylinders to lift it
+    zb = -2.16
+    mesh.begin("bumper_rear_1", m(0, 0.8, zb))
+    mesh.box(m(-0.95, 0.74, zb - 0.11), m(0.95, 0.96, zb + 0.11), "paint")
+    for side in (1, -1):
+        mesh.box(m(side * 0.5 - 0.05, 0.62, zb + 0.08), m(side * 0.5 + 0.05, 0.74, -1.62), "paint")
+        mesh.box(m(side * 0.5 - 0.07, 0.56, -1.70), m(side * 0.5 + 0.07, 0.80, -1.60), "satin")
+        mesh.tube(m(side * 0.34, 1.55, -1.70), m(side * 0.34, 1.22, zb + 0.24), 0.055 * k, "paint", segs=10)
+        mesh.tube(m(side * 0.34, 1.22, zb + 0.24), m(side * 0.34, 0.96, zb + 0.04), 0.03 * k, "chrome", segs=8, wrap="round")
+        mesh.box(m(side * 0.34 - 0.06, 1.48, -1.72), m(side * 0.34 + 0.06, 1.62, -1.64), "satin")
+    for x in (-0.72, 0.0, 0.72):
+        mesh.box(m(x - 0.045, 0.30, zb - 0.09), m(x + 0.045, 1.04, zb + 0.09), "steel")
+        mesh.quad(m(x - 0.04, 0.30, zb - 0.09), m(x + 0.04, 0.30, zb - 0.09), m(x + 0.04, 0.10, zb + 0.20), m(x - 0.04, 0.10, zb + 0.20), "steel", inside=m(x, 0.5, zb + 0.4))
+        mesh.quad(m(x - 0.04, 0.30, zb + 0.09), m(x + 0.04, 0.30, zb + 0.09), m(x + 0.04, 0.10, zb + 0.20), m(x - 0.04, 0.10, zb + 0.20), "steel", inside=m(x, 0.0, zb - 0.4))
+        for side in (1, -1):
+            mesh.quad(m(x + side * 0.04, 0.30, zb - 0.09), m(x + side * 0.04, 0.30, zb + 0.09), m(x + side * 0.04, 0.10, zb + 0.20), m(x + side * 0.04, 0.10, zb + 0.20),
+                      "steel", inside=m(x, 0.2, zb))
+        mesh.box(m(x - 0.06, 0.98, zb - 0.02), m(x + 0.06, 1.02, zb + 0.02), "chrome")
+
+    # Forestry guard: sweeps from the canopy down to the radiator guard, screens between the posts and behind the seat
+    mesh.begin("spoiler_1", m(0, 2.4, -0.6))
+    for side in (1, -1):
+        mesh.tube(m(side * 0.74, 3.20, cab0 + 0.06), m(side * 0.60, 2.10, hz0 - 0.06), 0.035 * k, "paint", segs=8)
+        mesh.box(m(side * 0.60 - 0.06, 2.02, hz0 - 0.13), m(side * 0.60 + 0.06, 2.10, hz0 - 0.01), "satin")
+        mesh.tube(m(side * 0.74, 3.20, cab0 + 0.06), m(side * 0.74, 3.20, cab1 + 0.05), 0.035 * k, "paint", segs=8)
+        xa, xb = sorted((side * (post + 0.065), side * (post + 0.075)))
+        mesh.box(m(xa, 1.62, cab1 + 0.26), m(xb, 3.04, cab0 - 0.18), "mesh")
+        for y in (1.60, 2.32):
+            mesh.box(m(xa - 0.012, y - 0.02, cab1 + 0.26), m(xb + 0.012, y + 0.02, cab0 - 0.18), "paint")
+    mesh.box(m(-post + 0.06, 2.06, cab1 + 0.135), m(post - 0.06, 3.04, cab1 + 0.145), "mesh")
+    mesh.box(m(-post + 0.06, 2.04, cab1 + 0.125), m(post - 0.06, 2.08, cab1 + 0.155), "paint")
+    mesh.tube(m(-0.74, 3.20, cab0 + 0.06), m(0.74, 3.20, cab0 + 0.06), 0.035 * k, "paint", segs=8)
+
+    # Lamp bar on the front of the canopy
+    y, z = 3.24 + 0.09, cab0 - 0.02
+    mesh.begin("bonnet_1", m(0, 3.0, z))
+    mesh.tube(m(-0.66, y, z), m(0.66, y, z), 0.025 * k, "chrome", wrap="round")
+    for side in (1, -1):
+        mesh.tube(m(side * 0.62, y, z), m(side * 0.62, 3.22, z), 0.022 * k, "chrome", wrap="round")
+        mesh.box(m(side * 0.62 - 0.045, 3.235, z - 0.045), m(side * 0.62 + 0.045, 3.26, z + 0.045), "satin")
+    for lx in (-0.45, -0.15, 0.15, 0.45):
+        rally_lamp(mesh, "bonnet_1", lx * k, y * k + 0.148, z * k)
+
+    # A taller stack, chromed, on a silencer of its own
+    x, z = -0.22, hz0 - 0.75
+    mesh.begin("exhaust_1", m(x, hy, z))
+    mesh.tube(m(x, hy - 0.01, z), m(x, hy + 0.46, z), 0.092 * k, "satin", segs=12)
+    mesh.tube(m(x, hy + 0.46, z), m(x, hy + 1.42, z), 0.062 * k, "chrome", segs=14, wrap="round")
+    mesh.tube(m(x, hy + 1.42, z), m(x, hy + 1.56, z - 0.08), 0.062 * k, "chrome", segs=14, wrap="round")
+    mesh.disc(m(x, hy + 1.561, z - 0.0805), (0, 1, -0.55), 0.062 * k, "tip", up=(0, 0, 1))
+    for y in (hy + 0.50, hy + 0.96):
+        mesh.tube(m(x, y, z), m(x, y + 0.035, z), 0.07 * k, "satin", segs=12)
+
+    # Liveries: a black hood; chevron blocks on the tank and the blade's back; a contractor's stripes along the hood
+    mesh.begin("livery_1", m(0, 1.5, 1.2))
+    mesh.box(m(-0.505, hy - 0.005, hz1 - 0.005), m(0.505, hy + 0.006, hz0 - 0.18), "satin", skip="b")
+    for side in (1, -1):
+        xa, xb = sorted((side * 0.498, side * 0.5045))
+        mesh.box(m(xa, 1.93, hz1 + 0.02), m(xb, hy - 0.005, hz0 - 0.14), "satin", skip="rl"[side > 0])
+    mesh.begin("livery_2", m(0, 1.5, -1.0))
+    for i in range(10):
+        xa, xb = -0.8 + 1.6 * i / 10, -0.8 + 1.6 * (i + 1) / 10
+        mesh.box(m(xa, 1.84, cab1 - 0.008), m(xb, 2.02, cab1), "satin" if i % 2 else "alloy", skip="n")
+    for side in (1, -1):
+        for i in range(4):
+            za, zb_ = hz1 + 0.06 + 0.36 * i, hz1 + 0.06 + 0.36 * (i + 1)
+            xa, xb = sorted((side * 0.498, side * 0.5055))
+            mesh.box(m(xa, 1.80, za), m(xb, 1.915, zb_), "satin" if i % 2 else "alloy", skip="rl"[side > 0])
+    mesh.begin("livery_3", m(0, 1.5, 0.0))
+    for side in (1, -1):
+        xa, xb = sorted((side * 0.498, side * 0.5055))
+        mesh.box(m(xa, 1.80, hz1 + 0.03), m(xb, 1.90, hz0 - 0.15), "red", skip="rl"[side > 0])
+        mesh.box(m(xa, 1.74, hz1 + 0.03), m(xb, 1.775, hz0 - 0.15), "alloy", skip="rl"[side > 0])
+        xa, xb = sorted((side * 0.798, side * 0.808))
+        mesh.box(m(xa, 1.80, cab1), m(xb, 1.90, cab1 + 0.5), "red", skip="rl"[side > 0])
+        mesh.box(m(xa, 1.74, cab1), m(xb, 1.775, cab1 + 0.5), "alloy", skip="rl"[side > 0])
+    mesh.box(m(-0.8, 1.80, cab1 - 0.008), m(0.8, 1.90, cab1), "red", skip="n")
+
+    # Neon under the belly, between the tracks
+    mesh.begin("neon", m(0, 0.6, 0))
+    for side in (1, -1):
+        mesh.box(m(side * 0.62 - 0.012, 0.31, -1.4), m(side * 0.62 + 0.012, 0.335, 1.5), "neon")
+    return mesh
+
+
 # ------------------------------------------------------------------ main
 
 # Fleet vehicles the workshop takes in besides the Golf: the Porsche 944, the Mercedes-Benz 190 E, and the Dodge Ram
@@ -2129,7 +2256,9 @@ FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}
           "estate": (lambda atlas, vehicle: fitted(atlas, vehicle, estate_roof), {"additive": 1, "bed": 1}),
           "crew_pickup": (defender, {"additive": 1, "bed": 1}),
           # "tool_livery": the livery's parts ride on the tipper body; "tool_front": the front slot's parts on the blade
-          "box_truck": (lorry, {"additive": 1, "bed": 1}), "dump_truck": (lorry, {"additive": 1, "bed": 1, "tool_livery": 1})}
+          "box_truck": (lorry, {"additive": 1, "bed": 1, "roof": 1}), "dump_truck": (lorry, {"additive": 1, "bed": 1, "tool_livery": 1, "roof": 1}),
+          # "roof": what is in the bonnet slot stands on the cab or the canopy, and stays there when the bonnet is lifted
+          "bulldozer": (dozer, {"additive": 1, "bed": 1, "tool_front": 1, "roof": 1})}
 
 
 def golf(atlas):

@@ -3110,7 +3110,7 @@ def bulldozer(v):
         for z in (cab0 - 0.12, cab1 + 0.2):
             box("body", (sx * (inner - 0.05) - 0.06, floor, z - 0.06), (sx * (inner - 0.05) + 0.06, 3.14, z + 0.06), yellow)
     box("body", (-inner - 0.1, 3.14, cab1), (inner + 0.1, 3.24, cab0 + 0.1), yellow, mats={"y-": "lining"})
-    dozer_station(v, floor, cab0)
+    v.get("interior_fn", dozer_station)(v, floor, cab0)
     # Lamps: on the canopy front, behind the tank
     for sx in (1, -1):
         x0, x1 = sorted((sx * (inner - 0.34), sx * (inner - 0.1)))
@@ -3159,6 +3159,8 @@ def bulldozer(v):
     ANCH["tool_active"] = 0.0
     ANCH["wheels"] = [(tx, R, zf), (-tx, R, zf), (tx, R, zr), (-tx, R, zr)]
     ANCH["wheel_radius"] = R
+    if v.get("extras"):
+        v["extras"](v, (inner, hz0, hz1, hy, cab0, cab1, floor))
 
 
 def dozer_station(v, floor, front):
@@ -6528,6 +6530,274 @@ VIEWS_KRAZ = {
 }
 
 
+CT = {}                   # the D7G's art
+
+
+def art_d7g(v):
+    A = CT
+    yel, dk, ink, iron = (229, 168, 18, 255), (150, 108, 10, 255), (20, 20, 20, 255), (60, 62, 66, 255)
+    # Radiator guard: slats in a bolted frame under the maker's name
+    p = hp(50, 49, yel, 3)
+    p.d.rectangle([0, 0, 49.7, 48.7], outline=dk, width=0.6)
+    p.d.rectangle([4, 9, 46, 46], fill=(24, 24, 26, 255), outline=dk, width=0.5)
+    for y in np.arange(11.0, 45.0, 3.0):
+        p.d.rectangle([4.5, y, 45.5, y + 1.6], fill=yel)
+        p.d.line([4.5, y + 1.7, 45.5, y + 1.7], fill=dk, width=0.3)
+    p.d.rectangle([24, 9, 26, 46], fill=yel, outline=dk, width=0.3)
+    ptext(p, 25, 4.6, "CATERPILLAR", 4.2, ink)
+    for x, y in ((2, 2), (48, 2), (2, 47), (48, 47), (2, 24), (48, 24)):
+        circ(p.d, x, y, 0.7, fill=iron)
+    A["guard"] = p.commit()
+    # Engine doors: two a side, hinged at the top, a latch low on each
+    p = hp(74, 45, (0, 0, 0, 0), 3)
+    for x in (1, 38):
+        p.d.rectangle([x, 1, x + 35, 44], outline=dk, width=0.4)
+        for hx in (x + 5, x + 26):
+            p.d.rectangle([hx, 0.3, hx + 4, 1.8], fill=iron)
+        p.d.rectangle([x + 15, 39.5, x + 20, 41.5], fill=(30, 30, 32, 255), outline=(110, 112, 116, 255), width=0.2)
+    A["doors"] = p.commit()
+    # Tread plate of the platform and the fenders
+    p = hp(40, 40, (64, 66, 70, 255), 3)
+    for i, y in enumerate(np.arange(0.8, 40, 1.6)):
+        for x in np.arange(0.8 + (i % 2) * 1.6, 40, 3.2):
+            p.d.line([x - 0.6, y - 0.4, x + 0.6, y + 0.4] if i % 2 else [x - 0.6, y + 0.4, x + 0.6, y - 0.4], fill=(104, 106, 110, 255), width=0.35)
+    A["tread"] = p.commit()
+    # Final drive cover: a ring of bolts round a plug
+    p = hp(16, 16, (0, 0, 0, 0), 6)
+    circ(p.d, 8, 8, 7.8, fill=yel, outline=dk, width=0.4)
+    for i in range(12):
+        a = i * math.pi / 6
+        circ(p.d, 8 + 6.3 * math.cos(a), 8 + 6.3 * math.sin(a), 0.55, fill=iron)
+    circ(p.d, 8, 8, 3.4, fill=yel, outline=dk, width=0.4)
+    circ(p.d, 8, 8, 1.0, fill=iron)
+    A["drive"] = p.commit()
+    # The moldboard: scoured bright where the earth runs, paint left under the top rail
+    p = hp(92, 32, (132, 136, 142, 255), 2)
+    p.d.rectangle([0, 0, 92, 4.5], fill=(196, 146, 20, 255))
+    p.d.rectangle([0, 4.5, 92, 8], fill=(118, 112, 104, 255))
+    rs = np.random.RandomState(7)
+    for i in range(260):
+        x, y0, c = rs.uniform(0, 92), rs.uniform(3, 30), int(rs.uniform(108, 176))
+        p.d.line([x, y0, x + rs.uniform(-0.6, 0.6), min(31.5, y0 + rs.uniform(2, 12))], fill=(c, c + 3, c + 8, 255), width=0.5)
+    for i in range(40):
+        x, y0 = rs.uniform(0, 90), rs.uniform(0.5, 7)
+        p.d.rectangle([x, y0, x + rs.uniform(0.5, 2.5), y0 + rs.uniform(0.5, 1.5)], fill=(104, 82, 60, 255))
+    A["blade"] = p.commit()
+    p = hp(92, 3, iron, 2)
+    for x in np.arange(2.0, 92, 4.0):
+        circ(p.d, x, 1.5, 0.7, fill=(150, 154, 160, 255))
+    for x in (23, 46, 69):
+        p.d.line([x, 0, x, 3], fill=(20, 20, 22, 255), width=0.5)
+    A["edge"] = p.commit()
+    # Switch panel under the dials: key, lamp switches, the hour meter
+    p = hp(40, 20, (26, 26, 28, 255), 5)
+    p.d.rectangle([0.3, 0.3, 39.5, 19.5], outline=(90, 92, 96, 255), width=0.3)
+    circ(p.d, 6, 9, 2.6, fill=(150, 154, 160, 255), outline=(60, 62, 66, 255), width=0.3)
+    p.d.rectangle([5.6, 7.4, 6.4, 10.6], fill=(20, 20, 22, 255))
+    ptext(p, 6, 4.4, "OFF · ON · START", 1.3, (220, 220, 214, 255))
+    for i, name in enumerate(("LAMPS", "REAR", "PANEL")):
+        cx = 15 + i * 5.2
+        p.d.rectangle([cx - 0.9, 7.2, cx + 0.9, 10.8], fill=(12, 12, 13, 255), outline=(110, 112, 116, 255), width=0.2)
+        p.d.rectangle([cx - 0.45, 6.2, cx + 0.45, 9.0], fill=(190, 194, 198, 255))
+        ptext(p, cx, 12.6, name, 1.2, (220, 220, 214, 255))
+    p.d.rectangle([29.5, 6.4, 38, 10.4], fill=(8, 8, 9, 255), outline=(150, 154, 160, 255), width=0.3)
+    ptext(p, 33.8, 8.5, "04217.3", 1.9, (236, 236, 228, 255))
+    ptext(p, 33.8, 12.6, "HOURS", 1.2, (220, 220, 214, 255))
+    for i, col in enumerate(((230, 40, 30), (230, 170, 30), (40, 200, 60))):
+        circ(p.d, 15 + i * 5.2, 16.4, 0.8, fill=col + (255,), outline=(8, 8, 9, 255), width=0.15)
+    ptext(p, 33.8, 16.4, "HORN", 1.2, (220, 220, 214, 255))
+    circ(p.d, 28.4, 16.4, 1.1, fill=(170, 22, 20, 255))
+    A["panel"] = p.commit()
+    p = hp(20, 8, (229, 168, 18, 255), 5)
+    p.d.rectangle([0.3, 0.3, 19.5, 7.5], outline=ink, width=0.3)
+    ptext(p, 10, 2.5, "WARNING", 2.2, ink)
+    ptext(p, 10, 5.6, "FASTEN SEAT BELT", 1.4, ink)
+    A["warn"] = p.commit()
+    p = hp(11, 22, (30, 30, 32, 255), 5)
+    p.d.rectangle([0.3, 0.3, 10.5, 21.5], outline=(150, 154, 160, 255), width=0.3)
+    for i, t in enumerate(("F", "N", "R")):
+        ptext(p, 2.6, 4 + i * 7, t, 2.4, (236, 236, 228, 255))
+    for i, t in enumerate(("1", "2", "3")):
+        ptext(p, 8.4, 4 + i * 7, t, 2.4, (229, 168, 18, 255))
+    p.d.line([5.5, 2, 5.5, 20], fill=(8, 8, 9, 255), width=0.8)
+    A["gate"] = p.commit()
+    A["vinyl"] = strip_art(30, 30, (30, 30, 32, 255), (16, 16, 18, 255), 3.6, k=3)
+    A["fuel"] = txt_panel("DIESEL FUEL", 30, 6, 3.2, ink, k=4)
+    A["oil"] = txt_panel("HYDRAULIC OIL", 34, 6, 3.2, ink, k=4)
+    h = hp(4, 4, (0, 0, 0, 0), 6)
+    circ(h.d, 2, 2, 1.9, fill=(20, 20, 22, 255))
+    A["horn"] = h.commit()
+    o = dict(brand="CAT", kmh=[str(i) for i in range(0, 21, 2)], rpm=["0", "5", "10", "15", "20", "25"], red=4, fuel="DIESEL", odo="04217",
+             rpm_unit="x100 rpm", panel=(26, 26, 28))
+    A["cluster"], A["cluster_lit"] = cluster_art_fleet(False, o), cluster_art_fleet(True, o)
+
+
+def details_d7g(v, G):
+    """What the D7G has beyond its outline: final drives, guards, tanks on the fenders, the ROPS frame, a dressed blade."""
+    A = CT
+    R, tx, tw = v["R"], v["track"], v["tw"]
+    zf, zr = v["axles"]
+    inner, hz0, hz1, hy, cab0, cab1, floor = G
+    yellow = "paint"
+    px = inner - 0.05
+    for sx in (1, -1):
+        # Final drive cover over the sprocket, the idler's hub cap, roller guards, carrier roller brackets
+        for z, r, mat in ((zr, 0.19, yellow), (zf, 0.11, "dark_steel")):
+            cyl("body", (sx * (tx + tw * 0.26 + 0.03), R, z), 0, r, 0.06, 12, mat, caps=False)
+            disc("body", (sx * (tx + tw * 0.26 + 0.061), R, z), 0, r, A["drive"], sx)
+        xa, xb = sorted((sx * (tx + tw * 0.3), sx * (tx + tw * 0.3 + 0.025)))
+        box("body", (xa, 0.08, zr + 0.3), (xb, 0.26, zf - 0.3), "dark_steel")
+        for z in (zr + 0.9, zf - 0.9):
+            box("body", (sx * tx - 0.03, R + 0.12, z - 0.04), (sx * tx + 0.03, 2 * R - 0.2, z + 0.04), yellow)
+        # Tread plate on the fender beside the platform, a grab rail on the front post
+        xa, xb = sorted((sx * (tx - tw / 2), sx * (tx + tw / 2 + 0.02)))
+        flat("body", xa, xb, -0.8, cab0 - 0.02, 2 * R + 0.123, A["tread"])
+        rod("body", (sx * (px + 0.11), 1.55, cab0 - 0.12), (sx * (px + 0.11), 2.10, cab0 - 0.12), 0.014, "black", 5)
+        for y in (1.55, 2.10):
+            box("body", (sx * (px + 0.085) - 0.03, y - 0.012, cab0 - 0.132), (sx * (px + 0.085) + 0.03, y + 0.012, cab0 - 0.108), "black")
+        # ROPS: rails under the roof, gussets and feet on the posts, lifting lugs
+        box("body", (sx * px - 0.05, 3.04, cab1 + 0.26), (sx * px + 0.05, 3.14, cab0 - 0.18), yellow)
+        for z, dz in ((cab0 - 0.12, -1), (cab1 + 0.2, 1)):
+            sbox("body", (sx * px, 2.78, z + dz * 0.06), (sx * px, 3.06, z + dz * 0.36), 0.02, 0.05, yellow)
+            box("body", (sx * px - 0.1, floor, z - 0.1), (sx * px + 0.1, floor + 0.04, z + 0.1), "dark_steel")
+            box("body", (sx * (px - 0.1) - 0.04, 3.24, z - 0.02), (sx * (px - 0.1) + 0.04, 3.30, z + 0.02), "dark_steel")
+        # Engine doors, hood handles, the lift cylinders' yokes on the guard and their hoses
+        xd = sx * 0.5035
+        c = A["doors"].corners()
+        Q("body", [V(xd, 1.02, hz0 - 0.14), V(xd, 1.02, hz1 + 0.02), V(xd, 1.92, hz1 + 0.02), V(xd, 1.92, hz0 - 0.14)], c if sx > 0 else [c[1], c[0], c[3], c[2]], (sx, 0, 0))
+        for z in (hz1 + 0.3, hz0 - 0.3):
+            box("bonnet", (sx * 0.3 - 0.06, hy, z - 0.012), (sx * 0.3 + 0.06, hy + 0.035, z + 0.012), "black")
+        xa, xb = sorted((sx * 0.56, sx * 0.74))
+        box("body", (xa, 1.66, hz0 - 0.16), (xb, 1.94, hz0 - 0.04), yellow)
+        cyl("body", (sx * 0.66, 1.80, hz0 - 0.10), 0, 0.03, 0.22, 8, "chrome")
+        rod("body", (sx * 0.54, 1.90, hz1 + 0.15), (sx * 0.54, 1.90, hz0 - 0.25), 0.018, "black", 5)
+        rod("body", (sx * 0.54, 1.90, hz0 - 0.25), (sx * 0.62, 1.95, hz0 - 0.12), 0.018, "black", 5)
+        # Straps round the fuel tank
+        box("body", (sx * 0.42 - 0.03, floor, cab1 - 0.004), (sx * 0.42 + 0.03, floor + 0.954, cab1 + 0.504), "dark_steel")
+    # Battery box on the left fender, hydraulic tank on the right with its cap, gauge and lines forward
+    box("body", (0.74, 0.92, -1.60), (1.26, 1.24, -1.00), yellow)
+    box("body", (0.735, 1.165, -1.605), (1.265, 1.18, -0.995), "dark_steel")
+    box("body", (1.26, 1.10, -1.34), (1.275, 1.20, -1.26), "black")
+    box("body", (-1.26, 0.92, -1.60), (-0.74, 1.46, -0.85), yellow)
+    cyl("body", (-1.0, 1.48, -1.2), 1, 0.06, 0.04, 10, "black")
+    box("body", (-1.268, 1.05, -1.25), (-1.26, 1.36, -1.21), "chrome")
+    c = A["oil"].corners()
+    Q("body", [V(-1.262, 1.20, -1.52), V(-1.262, 1.20, -0.93), V(-1.262, 1.31, -0.93), V(-1.262, 1.31, -1.52)], c, (-1, 0, 0))
+    for y in (0.96, 1.01):
+        rod("body", (-0.73, y, -0.85), (-0.73, y, hz1 + 0.05), 0.018, "black", 5)
+        rod("body", (-0.73, y, hz1 + 0.05), (-0.54, 1.90, hz1 + 0.15), 0.018, "black", 5)
+    # Hood: the hinge down its middle, the guard's face and cap, the nose plate and belly guard, a pull hook
+    rod("bonnet", (0, hy + 0.004, hz1 + 0.05), (0, hy + 0.004, hz0 - 0.2), 0.014, "dark_steel", 5)
+    zquad("body", -0.5, 0.5, 1.0, 1.98, hz0 + 0.003, A["guard"], 1)
+    box("body", (-0.59, hy + 0.04, hz0 - 0.17), (0.59, hy + 0.085, hz0 + 0.015), yellow)
+    sbox("body", (0, 0.40, zf + 0.25), (0, 0.97, hz0 - 0.03), 0.52, 0.03, yellow)
+    box("body", (-inner + 0.06, 0.34, zr + 0.2), (inner - 0.06, 0.40, zf + 0.25), "dark_steel")
+    box("body", (-0.06, 0.50, zf + 0.34), (0.06, 0.58, zf + 0.50), "dark_steel")
+    # Fuel tank: filler cap, its lettering, the back-up alarm; rear lamp under the roof
+    cyl("body", (0.5, floor + 0.97, cab1 + 0.26), 1, 0.07, 0.04, 10, "black")
+    flat("body", -0.3, 0.3, cab1 + 0.14, cab1 + 0.26, floor + 0.953, A["fuel"])
+    box("body", (-0.09, 1.52, cab1 - 0.06), (0.09, 1.64, cab1), "black")
+    box("body", (-0.12, 2.96, cab1 - 0.1), (0.12, 3.14, cab1), "black")
+    zquad("body", -0.1, 0.1, 2.98, 3.12, cab1 - 0.102, P_LAMP, -1)
+    # Rear case cover, the drawbar's jaws and pin
+    box("body", (-0.42, 0.50, zr - 0.29), (0.42, 0.96, zr - 0.25), "dark_steel")
+    for y in (0.46, 0.62):
+        box("body", (-0.15, y, zr - 0.50), (0.15, y + 0.04, zr - 0.30), "dark_steel")
+    cyl("body", (0, 0.56, zr - 0.44), 1, 0.03, 0.30, 8, "chrome")
+    # Silencer under the stack and its clamps
+    cyl("exhaust", (-0.22, hy + 0.24, hz0 - 0.75), 1, 0.09, 0.42, 10, "dark_steel")
+    for y in (hy + 0.52, hy + 0.90):
+        cyl("exhaust", (-0.22, y, hz0 - 0.75), 1, 0.066, 0.03, 8, "steel")
+    # Blade: the worn face, bolted cutting edge and end bits, top rail and end plates, trunnions, the tilt cylinder
+    bz, bw, bh = v["blade_z"], v["blade_w"], v["blade_h"]
+    prof = [(0.0, 0.14), (0.3, 0.0), (0.7, -0.05), (1.05, 0.03), (bh, 0.22)]
+    P = A["blade"]
+    for (y0, d0), (y1, d1) in zip(prof, prof[1:]):
+        Q("tool", [V(-bw, y0, bz + d0 + 0.003), V(bw, y0, bz + d0 + 0.003), V(bw, y1, bz + d1 + 0.003), V(-bw, y1, bz + d1 + 0.003)],
+          [P.uv(0, y0 / bh), P.uv(1, y0 / bh), P.uv(1, y1 / bh), P.uv(0, y1 / bh)], (0, 0, 1))
+    zquad("tool", -bw, bw, 0.008, 0.062, bz + 0.183, A["edge"], 1)
+    box("tool", (-bw, bh - 0.02, bz + 0.15), (bw, bh + 0.035, bz + 0.235), yellow)
+    box("tool", (-bw + 0.05, 0.10, bz - 0.2), (bw - 0.05, 0.30, bz - 0.06), yellow)
+    for sx in (1, -1):
+        xa, xb = sorted((sx * (bw - 0.3), sx * (bw + 0.02)))
+        box("tool", (xa, 0.0, bz + 0.065), (xb, 0.11, bz + 0.20), "steel")
+        xa, xb = sorted((sx * bw, sx * (bw + 0.035)))
+        box("tool", (xa, 0.11, bz - 0.07), (xb, bh, bz + 0.23), yellow)
+        x = sx * (tx + tw / 2 + 0.14)
+        cyl("tool", (x, 0.36, bz - 0.14), 0, 0.10, 0.20, 10, "dark_steel")
+        cyl("tool", (x, 0.62, 0.1), 0, 0.11, 0.16, 10, "dark_steel")
+        box("tool", (sx * 0.66 - 0.06, 0.60, bz - 0.22), (sx * 0.66 + 0.06, 0.80, bz - 0.06), "dark_steel")
+    a, b = (tx + tw / 2 + 0.14, 0.5, bz - 0.9), (bw - 0.5, bh - 0.25, bz - 0.14)
+    rod("tool", a, tuple(p + (q - p) * 0.6 for p, q in zip(a, b)), 0.07, yellow, 8)
+
+
+def station_d7g(v, floor, front):
+    """The D7G's platform: a sprung vinyl seat between two consoles, dials on a tower, steering clutches, blade and gear levers."""
+    A = CT
+    x, cushion, z = v["seats"][0]
+    vin = A["vinyl"]
+    flat("body", -0.385, 0.385, z - 0.4, front - 0.16, floor + 0.003, A["tread"])
+    # Seat on its sprung pedestal, armrests, the belt and its buckle
+    box("body", (x - 0.2, floor, z - 0.15), (x + 0.2, cushion - 0.22, z + 0.15), "black")
+    box("body", (x - 0.16, cushion - 0.22, z - 0.12), (x + 0.16, cushion - 0.14, z + 0.12), "rubber")
+    box("body", (x - 0.26, cushion - 0.14, z - 0.24), (x + 0.26, cushion, z + 0.22), vin)
+    cyl("body", (x, cushion - 0.07, z + 0.22), 0, 0.07, 0.52, 8, vin)
+    sbox("body", (x, cushion - 0.02, z - 0.22), (x, cushion + 0.62, z - 0.36), 0.26, 0.10, vin)
+    for sx in (1, -1):
+        box("body", (x + sx * 0.3 - 0.045, cushion + 0.16, z - 0.25), (x + sx * 0.3 + 0.045, cushion + 0.20, z + 0.2), "black")
+        box("body", (x + sx * 0.3 - 0.04, cushion + 0.20, z - 0.2), (x + sx * 0.3 + 0.04, cushion + 0.235, z + 0.18), vin)
+        rod("body", (x + sx * 0.3, cushion - 0.1, z - 0.2), (x + sx * 0.3, cushion + 0.16, z - 0.2), 0.014, "black", 5)
+        # The consoles' pads
+        xa, xb = sorted((sx * 0.42, sx * 0.64))
+        box("body", (xa, floor + 0.5, z - 0.4), (xb, floor + 0.535, z - 0.05), vin)
+    Q("belt_worn_0", [V(x - 0.26, cushion + 0.05, z - 0.05), V(x - 0.26, cushion + 0.05, z + 0.02), V(x + 0.26, cushion + 0.05, z + 0.02), V(x + 0.26, cushion + 0.05, z - 0.05)], MAT["black"])
+    box("body", (x + 0.262, cushion - 0.04, z - 0.04), (x + 0.285, cushion + 0.04, z + 0.02), "red")
+    # The instrument tower: dials, the switch panel, a warning plate
+    box("body", (x - 0.32, floor, front - 0.16), (x + 0.32, floor + 0.84, front - 0.02), P_DASH)
+    cluster_944(V(x, floor + 0.70, front - 0.182), 12.0, (A["cluster"], A["cluster_lit"]), CLF, 0.22, 0.07, A["horn"])
+    wall_z("body", x - 0.2, x + 0.2, floor + 0.38, floor + 0.58, front - 0.162, A["panel"])
+    wall_z("body", x - 0.1, x + 0.1, floor + 0.25, floor + 0.33, front - 0.162, A["warn"])
+    # Steering clutch levers and the brake pedals
+    for sx in (1, -1):
+        box("body", (x + sx * 0.1 - 0.035, floor, front - 0.34), (x + sx * 0.1 + 0.035, floor + 0.03, front - 0.26), "rubber")
+        rod("body", (x + sx * 0.1, floor, front - 0.3), (x + sx * 0.1, floor + 0.6, front - 0.42), 0.012, "chrome", 5)
+        cyl("body", (x + sx * 0.1, floor + 0.64, front - 0.428), 1, 0.02, 0.09, 8, "black")
+    py = floor + 0.36
+    for name, dx in (("clutch", 0.22), ("brake", -0.22)):
+        ANCH["pedal_%s_pivot" % name] = (x + dx, py, front - 0.18)
+        box("pedal_" + name, (-0.008, -0.28, -0.008), (0.008, 0, 0.008), "dark_steel")
+        box("pedal_" + name, (-0.05, -0.32, -0.02), (0.05, -0.25, -0.005), "rubber")
+    ANCH["pedal_throttle_pivot"] = (x - 0.34, floor + 0.02, front - 0.22)
+    box("pedal_throttle", (-0.03, 0, -0.012), (0.03, 0.2, 0.0), "rubber")
+    ANCH["gear_pivot"] = (x + 0.4, floor + 0.05, z + 0.25)
+    ANCH["gear_len"] = 0.5
+    ANCH["gear_pattern"] = (0.06, 0.07, 0.0)
+    box("gear_lever", (-0.01, 0, -0.01), (0.01, 0.47, 0.01), "chrome")
+    box("gear_lever", (-0.028, 0.46, -0.028), (0.028, 0.52, 0.028), "black")
+    flat("body", x + 0.39, x + 0.50, z + 0.14, z + 0.36, floor + 0.503, A["gate"])
+    ANCH["handbrake_pivot"] = (x - 0.4, floor + 0.3, z + 0.05)
+    box("handbrake", (-0.016, -0.012, 0), (0.016, 0.02, 0.3), "hazard")
+    # Blade and ripper levers on the right console, the governor lever on the left, an extinguisher on the tank
+    for lx, lz, h, mat in ((-0.54, z + 0.36, 0.30, "black"), (-0.45, z + 0.40, 0.22, "black"), (0.56, z + 0.52, 0.20, "red")):
+        box("body", (lx - 0.035, floor + 0.5, lz - 0.035), (lx + 0.035, floor + 0.525, lz + 0.035), "rubber")
+        rod("body", (lx, floor + 0.5, lz), (lx, floor + 0.5 + h, lz + 0.05), 0.011, "chrome", 5)
+        cyl("body", (lx, floor + 0.52 + h, lz + 0.053), 1, 0.022, 0.045, 8, mat)
+    cyl("body", (0.5, floor + 1.14, z - 0.66), 1, 0.055, 0.34, 10, "red", cap_mat="black")
+    ANCH["kmh_max"] = v.get("kmh_max", 20.0)
+    ANCH["rpm_max"] = v.get("rpm_max", 2500.0)
+
+
+VIEWS_D7G = {
+    "front34": ((5.4, 3.3, 7.6), (0, 1.4, 0.6), 36, 0.0),
+    "rear34": ((-5.2, 3.5, -6.8), (0, 1.5, -0.2), 36, 0.0),
+    "side": ((10.0, 1.8, 0.6), (0, 1.5, 0.6), 34, 0.0),
+    "station": ((0.0, 2.85, -1.05), (0.0, 1.8, 0.4), 80, 0.0),
+    "dash": ((0.0, 2.35, -0.55), (0.0, 1.75, 0.3), 60, 0.0),
+    "seat": ((0.15, 2.95, 0.25), (0, 1.6, -0.8), 74, 0.0),
+    "blade_back": ((3.4, 2.4, 0.4), (0.8, 0.8, 2.6), 52, 0.0),
+}
+
+
 VIEWS_240 = {
     "nose": ((1.5, 0.95, 4.1), (0.2, 0.6, 2.3), 30, 0.0),
     "front34": ((3.4, 1.4, 4.4), (0, 0.7, 0.6), 34, 0.0),
@@ -6646,6 +6916,7 @@ FLEET = [
                    ratios=[5.26, 2.90, 1.52, 1.00, 0.664], reverse=5.48, final_drive=10.10, tire=0.535, cd_a=6.6, turn=13.0,
                    drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1))),
     dict(id="bulldozer", build=bulldozer,
+         art=art_d7g, interior_fn=station_d7g, extras=details_d7g, views=VIEWS_D7G,
          name="Caterpillar D7G", name_ru="Caterpillar D7G",
          tip="10.5 l diesel · 200 hp · 20 t crawler, lower the blade to cut earth", tip_ru="10,5 л дизель · 200 л.с. · 20 т, опустите отвал, чтобы срезать грунт",
          W=1.25, sill=0.40, R=0.40, tw=0.51, track=0.99, axles=[1.36, -1.36], blade_w=1.84, blade_h=1.27, blade_z=2.86,

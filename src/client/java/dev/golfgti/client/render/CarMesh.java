@@ -49,6 +49,8 @@ public final class CarMesh {
 		/** Liveries that are parts of their own ride on the tool (a tipper's body); so does what is in the front bumper slot (a blade's fittings). */
 		boolean customsToolLivery;
 		boolean customsToolFront;
+		/** What is in the bonnet slot stands on the cab roof or a canopy, on the body, rather than on the bonnet. */
+		boolean customsRoof;
 		/** Per part, the section of the shell each quad belongs to. */
 		final Map<String, byte[]> sections = new HashMap<>();
 		/** Per section: its middle, and the height of its lowest point. */
@@ -171,6 +173,7 @@ public final class CarMesh {
 				model.customsBed = root.has("anchors") && root.getAsJsonObject("anchors").has("bed");
 				model.customsToolLivery = root.has("anchors") && root.getAsJsonObject("anchors").has("tool_livery");
 				model.customsToolFront = root.has("anchors") && root.getAsJsonObject("anchors").has("tool_front");
+				model.customsRoof = root.has("anchors") && root.getAsJsonObject("anchors").has("roof");
 			} catch (Exception e) {
 				LOGGER.error("Could not load car mesh {}", location, e);
 			}
@@ -333,6 +336,10 @@ public final class CarMesh {
 
 	public static boolean customsToolFront() {
 		return current.customsToolFront;
+	}
+
+	public static boolean customsRoof() {
+		return current.customsRoof;
 	}
 
 	public static Identifier texture() {
