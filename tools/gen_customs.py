@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
-Parts and paintwork of the customs workshop for the Golf: bumpers, skirts, spoilers, bonnet scoops, alloy wheels,
-big brakes, exhausts and underglow tubes, with the texture atlas they share, and the overlays that give the paint
-its finishes and liveries.
+Parts and paintwork of the customs workshop: bumpers, skirts, spoilers, bonnet scoops, alloy wheels, big brakes,
+exhausts and underglow tubes, with the texture atlas they share, and the overlays that give the paint its finishes
+and liveries.
 
-Writes models/entity/golf_customs.json in the format of the car meshes (CarMesh loads its parts beside the Golf's
-own, named mod_<part>), textures/entity/golf_customs.png and golf_customs_paint.png, and the customs_*.png and
-livery_*.png overlays. Coordinates are the Golf's: metres, +x left, +y up, +z forward, wheels in their own frame
-with the axle along x and the outer face on +x.
+Writes models/entity/golf_customs.json and coupe_customs.json in the format of the car meshes (CarMesh loads a
+car's parts beside its own, named mod_<part>), textures/entity/golf_customs.png and golf_customs_paint.png, and the
+customs_*.png and livery_*.png overlays. Coordinates are the car's: metres, +x left, +y up, +z forward, wheels in
+their own frame with the axle along x and the outer face on +x.
+
+The Golf's parts are drawn to its known dimensions and take the place of its standard bumpers. The Porsche 944's
+are fitted to its mesh as tools/gen_fleet.py wrote it, and go on beside what it has: run this after gen_fleet.py.
 
 Run from the repository root: python3 tools/gen_customs.py   (needs numpy and Pillow)
 """
@@ -1156,11 +1159,351 @@ def livery_side(kind):
     return both
 
 
+# ------------------------------------------------------------------ the Porsche 944, fitted to its own mesh
+
+class Stock:
+    """A fleet vehicle's mesh as tools/gen_fleet.py wrote it, to measure and fit parts to."""
+
+    def __init__(self, vehicle):
+        with open(os.path.join(ASSETS, "models", "entity", vehicle + ".json")) as src:
+            data = json.load(src)
+        self.parts = data["parts"]
+        self.anchors = data["anchors"]
+
+    def quads(self, names):
+        for name in names:
+            d = self.parts.get(name, ())
+            for q in range(len(d) // 23):
+                yield [tuple(d[q * 23 + v * 5: q * 23 + v * 5 + 3]) for v in range(4)], tuple(d[q * 23 + 20: q * 23 + 23])
+
+    def bounds(self, names):
+        pts = [p for quad, _ in self.quads(names) for p in quad]
+        return tuple(min(p[k] for p in pts) for k in range(3)), tuple(max(p[k] for p in pts) for k in range(3))
+
+    def cut(self, names, axis, at, lo, hi):
+        """Where the edges of these parts cross the plane axis = at, between the heights lo and hi."""
+        out = []
+        for quad, _ in self.quads(names):
+            for i in range(4):
+                a, b = quad[i], quad[(i + 1) % 4]
+                da, db = a[axis] - at, b[axis] - at
+                if da * db > 0 or da == db:
+                    continue
+                t = da / (da - db)
+                p = tuple(a[k] + (b[k] - a[k]) * t for k in range(3))
+                if lo <= p[1] <= hi:
+                    out.append(p)
+        return out
+
+    def end(self, names, x, lo, hi, sign):
+        """How far forward (sign 1) or back (-1) the parts reach at this x, or None."""
+        pts = self.cut(names, 0, x, lo, hi)
+        return max(sign * p[2] for p in pts) * sign if pts else None
+
+    def side(self, names, z, lo, hi, default):
+        pts = self.cut(names, 2, z, lo, hi)
+        return max(abs(p[0]) for p in pts) if pts else default
+
+    def height(self, names, x, z, default=None):
+        """Height of the highest upward face over this point."""
+        best = None
+        for quad, normal in self.quads(names):
+            if normal[1] < 0.2:
+                continue
+            for (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) in ((quad[0], quad[1], quad[2]), (quad[0], quad[2], quad[3])):
+                det = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2)
+                if abs(det) < 1e-9:
+                    continue
+                a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / det
+                b = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / det
+                c = 1 - a - b
+                if min(a, b, c) >= -1e-6:
+                    y = a * y0 + b * y1 + c * y2
+                    best = y if best is None else max(best, y)
+        return default if best is None else best
+
+
+def outline(stock, names, lo, hi, sign, half, count=17):
+    """Plan of a bumper between two heights: (x, z of its face), the same on both sides."""
+    xs = [half * (2 * k / (count - 1) - 1) for k in range(count)]
+    zs = [stock.end(names, x * 0.999 + 1e-4, lo, hi, sign) for x in xs]
+    for i in range(count):
+        pair = [z for z in (zs[i], zs[count - 1 - i]) if z is not None]
+        zs[i] = max(sign * z for z in pair) * sign if pair else None
+    known = [(x, z) for x, z in zip(xs, zs) if z is not None]
+    return [(x, z if z is not None else float(np.interp(x, [k[0] for k in known], [k[1] for k in known]))) for x, z in zip(xs, zs)]
+
+
+def at(line, x):
+    return float(np.interp(x, [p[0] for p in line], [p[1] for p in line]))
+
+
+def splitter(mesh, part, line, y, reach, back, material):
+    """A flat blade under the nose, following its plan."""
+    half = line[-1][0]
+    mesh.begin(part, (0.0, y - 0.01, min(z for _, z in line) - 0.5))
+    sections = []
+    for x, z in line:
+        out = reach * (1 - 0.6 * (abs(x) / half) ** 4)
+        sections.append([(x, y, z - back), (x, y, z + out), (x, y - 0.02, z + out), (x, y - 0.02, z - back)])
+    mesh.loft(sections, material, density=300)
+
+
+def coupe_front(mesh, stock):
+    names = ["bumper_front", "bumper_front_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0] * 0.95
+    yb, yt = lo[1], hi[1]
+    line = outline(stock, names, yb, yb + 0.2, 1, half)
+
+    # 1: a chin spoiler under the standard nose
+    splitter(mesh, "bumper_front_1", line, yb + 0.004, 0.055, 0.14, "satin")
+
+    # 2: a carbon splitter on stays, with end plates
+    splitter(mesh, "bumper_front_2", line, yb + 0.004, 0.11, 0.16, "carbon")
+    for side in (1, -1):
+        x, z = line[-1] if side > 0 else line[0]
+        mesh.begin("bumper_front_2", (x - side * 0.2, yb + 0.04, z - 0.1))
+        mesh.box((min(x, x + side * 0.014), yb - 0.02, z - 0.18), (max(x, x + side * 0.014), yb + 0.11, z + 0.06), "carbon", density=300)
+        xr = side * half * 0.45
+        zr = at(line, xr)
+        mesh.tube((xr, yb, zr + 0.085), (xr, yb + 0.15, zr + 0.012), 0.008, "steel", segs=6)
+
+    # 3: rally trim: an alloy sump guard, and four lamps on a bar across the nose
+    zc = at(line, 0.0)
+    mesh.begin("bumper_front_3", (0.0, yb + 0.15, zc - 0.25))
+    guard = [[(x, yb + 0.05, z + 0.012), (x, yb - 0.01, z + 0.02), (x, yb - 0.045, z - 0.30)] for x, z in line if abs(x) <= half * 0.62]
+    mesh.loft(guard, "alloy")
+    zf = stock.end(names + ["bonnet_paint", "body_paint"], 0.0, yt - 0.08, yt + 0.02, 1) or zc
+    mesh.begin("bumper_front_3", (0.0, yt + 0.008, zf))
+    mesh.box((-0.5, yt - 0.005, zf - 0.03), (0.5, yt + 0.02, zf + 0.075), "satin")
+    yc = yt + 0.118
+    for x in (-0.37, -0.13, 0.13, 0.37):
+        mesh.box((x - 0.012, yt + 0.02, zf + 0.035), (x + 0.012, yt + 0.045, zf + 0.065), "steel")
+        mesh.tube((x, yc, zf + 0.03), (x, yc, zf + 0.12), 0.098, "satin", segs=14)
+        mesh.tube((x, yc, zf + 0.03), (x, yc, zf - 0.015), 0.098, "satin", segs=14, radius_b=0.04)
+        mesh.disc((x, yc, zf + 0.122), (0, 0, 1), 0.098, "lamp")
+        mesh.disc((x, yc, zf + 0.126), (0, 0, 1), 0.098, "lamp_lit", part="bumper_front_3_glow")
+
+
+def coupe_rear(mesh, stock):
+    names = ["bumper_rear", "bumper_rear_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0] * 0.95
+    yb = lo[1]
+    line = outline(stock, names, yb, yb + 0.2, -1, half)
+    inside = (0.0, yb + 0.05, max(z for _, z in line) + 0.6)
+
+    # 1: a painted valance carried down under the bumper
+    mesh.begin("bumper_rear_1", inside, (yb - 0.14, yb + 0.03))
+    mesh.loft([[(x, yb + 0.012, z - 0.004), (x, yb - 0.075, z - 0.008), (x, yb - 0.125, z + 0.03), (x, yb - 0.13, z + 0.15)] for x, z in line],
+              ["paint", "satin", "satin"])
+
+    # 2: a carbon diffuser with fins
+    mesh.begin("bumper_rear_2", inside, (yb - 0.06, yb + 0.03))
+    mesh.loft([[(x, yb + 0.012, z - 0.004), (x, yb - 0.03, z - 0.008), (x, yb - 0.13, z + 0.035), (x, yb - 0.15, z + 0.42)] for x, z in line],
+              ["paint", "carbon", "carbon"], density=300)
+    for x in (-0.33, -0.11, 0.11, 0.33):
+        z = at(line, x)
+        mesh.box((x - 0.008, yb - 0.175, z - 0.03), (x + 0.008, yb - 0.04, z + 0.30), "carbon", density=300)
+
+
+def coupe_skirts(mesh, stock, wheels, radius):
+    shell = ["body_paint", "door_l_paint", "door_r_paint"]
+    yb = stock.bounds(["body_paint"])[0][1]
+    z0 = wheels[2][2] + radius + 0.09
+    z1 = wheels[0][2] - radius - 0.09
+    wide = stock.side(shell, (z0 + z1) / 2, yb, yb + 0.14, 1.0)
+    for part, depth, flare in (("skirts_1", 0.035, 0.026), ("skirts_2", 0.05, 0.045)):
+        for side in (1, -1):
+            mesh.begin(part, (side * (wide - 0.3), yb + 0.03, 0.0), (yb - 0.08, yb + 0.12))
+            profile = [(wide, yb + 0.105), (wide + flare, yb + 0.085), (wide + 0.01 + flare, yb + 0.02), (wide - 0.005 + flare, yb - depth), (wide - 0.07, yb - 0.005 - depth)]
+            sections = []
+            for z, squeeze in ((z0 - 0.012, 0.0), (z0 + 0.05, 1.0), (z1 - 0.05, 1.0), (z1 + 0.012, 0.0)):
+                sections.append([(side * (wide - 0.045 + (x - wide + 0.045) * (0.35 + 0.65 * squeeze)), y, z) for x, y in profile])
+            mesh.loft(sections, ["paint", "paint", "paint", "satin"], caps="paint")
+    # Wide arches: a flare laid over each wheel opening, standing off whatever the wing does there
+    for side in (1, -1):
+        for wheel in (wheels[0], wheels[2]):
+            cy, cz = wheel[1], wheel[2]
+            mesh.begin("skirts_2", (side * (wide - 0.25), cy, cz), (cy - 0.1, cy + radius + 0.2))
+            sections = []
+            steps = 12
+            for k in range(steps + 1):
+                ang = math.radians(10 + 160 * k / steps)
+                swell = math.sin(math.pi * k / steps) ** 0.6
+                ring = []
+                for r, out in ((radius + 0.20, 0.0), (radius + 0.125, 0.04 + 0.03 * swell), (radius + 0.08, 0.045 + 0.03 * swell), (radius + 0.065, -0.01)):
+                    y, z = cy + r * math.sin(ang), cz + r * math.cos(ang)
+                    skin = stock.side(shell + ["bumper_front_paint", "bumper_rear_paint"], z, y - 0.05, y + 0.05, wide)
+                    ring.append((side * (skin + out), y, z))
+                sections.append(ring)
+            mesh.loft(sections, ["paint", "paint", "satin"])
+
+
+def coupe_spoilers(mesh, stock):
+    top = ["body_paint", "hatch_paint", "hatch", "hatch_glass", "glass"]
+    tail = stock.bounds(["body_paint"])[0][2]
+    deck = stock.height(top, 0.0, tail + 0.2, stock.bounds(["hatch_paint"])[1][1])
+
+    def h(x, z):
+        return stock.height(top, x, z, deck)
+
+    # 1: a lip carrying the roof line out over the top of the glass
+    pts = [p for quad, _ in stock.quads(["hatch_glass"]) for p in quad]
+    crest = max(pts, key=lambda p: p[1])
+    zt = crest[2]
+    hw = stock.side(["body_paint", "hatch_glass", "hatch"], zt, crest[1] - 0.08, crest[1] + 0.05, 0.7) * 0.88
+    ya = h(0.0, zt + 0.05)
+    mesh.begin("spoiler_1", (0.0, ya - 0.08, zt - 0.05), (ya - 0.06, ya + 0.03))
+    sections = []
+    for x, tuck in ((-hw, 0.03), (-hw * 0.93, 0.0), (0.0, -0.01), (hw * 0.93, 0.0), (hw, 0.03)):
+        y = h(x * 0.9, zt + 0.05)
+        sections.append([(x, y + 0.004, zt + 0.05), (x, y + 0.012 - tuck * 0.3, zt - 0.10 + tuck), (x, y + 0.004 - tuck * 0.3, zt - 0.21 + tuck * 2),
+                         (x, y - 0.02 - tuck * 0.3, zt - 0.215 + tuck * 2), (x, h(x * 0.9, zt - 0.10) + 0.002, zt - 0.10)])
+    mesh.loft(sections, ["paint", "paint", "satin", "satin"], caps="paint")
+
+    # 2: a ducktail swept up off the tail
+    hw = stock.side(["hatch_paint", "body_paint"], tail + 0.2, deck - 0.1, deck + 0.04, 0.9) * 0.93
+    h0 = h(0.0, tail + 0.15)
+    mesh.begin("spoiler_2", (0.0, h0 - 0.06, tail + 0.2), (h0 - 0.05, h0 + 0.13))
+    sections = []
+    for x, tuck in ((-hw, 0.05), (-hw * 0.93, 0.0), (0.0, -0.015), (hw * 0.93, 0.0), (hw, 0.05)):
+        sections.append([(x, h(x * 0.9, tail + 0.36) + 0.004, tail + 0.36), (x, h0 + 0.085 - tuck * 0.4, tail + 0.10 + tuck),
+                         (x, h0 + 0.115 - tuck * 0.6, tail - 0.02 + tuck * 1.6), (x, h0 + 0.085 - tuck * 0.6, tail - 0.025 + tuck * 1.6), (x, h0 - 0.03, tail + 0.03)])
+    mesh.loft(sections, ["paint", "paint", "satin", "paint"], caps="paint")
+
+    # 3: a carbon wing on alloy uprights
+    yw = h0 + 0.34
+    zl = tail + 0.28
+    span = hw / 0.93
+    mesh.begin("spoiler_3", (0.0, yw, zl - 0.19))
+    sections = [[(x, yw - 0.011, zl), (x, yw + 0.025, zl - 0.12), (x, yw + 0.023, zl - 0.28), (x, yw + 0.009, zl - 0.38), (x, yw - 0.015, zl - 0.29), (x, yw - 0.027, zl - 0.10)]
+                for x in (-span, -0.5, 0.0, 0.5, span)]
+    mesh.loft(sections, "carbon", closed=True, density=300)
+    mesh.box((-span, yw + 0.009, zl - 0.388), (span, yw + 0.042, zl - 0.378), "satin")
+    for side in (1, -1):
+        mesh.box((min(side * span, side * (span + 0.015)), yw - 0.083, zl - 0.42), (max(side * span, side * (span + 0.015)), yw + 0.087, zl + 0.03), "carbon", density=300)
+        x = side * 0.40
+        yd = h(x, tail + 0.2) - 0.01
+        mesh.loft([[(x - 0.014, yd, tail + 0.27), (x - 0.014, yd, tail + 0.16), (x - 0.014, yw - 0.02, zl - 0.28), (x - 0.014, yw - 0.02, zl - 0.10)],
+                   [(x + 0.014, yd, tail + 0.27), (x + 0.014, yd, tail + 0.16), (x + 0.014, yw - 0.02, zl - 0.28), (x + 0.014, yw - 0.02, zl - 0.10)]],
+                  "alloy", closed=True, caps="alloy", inside=(x, (yd + yw) / 2, tail + 0.2))
+        mesh.box((x - 0.05, yd - 0.004, tail + 0.13), (x + 0.05, yd + 0.018, tail + 0.30), "satin")
+
+
+def coupe_bonnets(mesh, stock):
+    skin = ["bonnet_paint"]
+    lo, hi = stock.bounds(skin)
+    zb = lo[2]
+    mid = (lo[1] + hi[1]) / 2
+
+    def on(x, z, lift):
+        return (x, stock.height(skin + ["body_paint"], x, z, mid) + lift, z)
+
+    # 1: louvred vents either side, behind the headlamp pods
+    mesh.begin("bonnet_1", (0.0, mid - 0.3, zb + 0.6))
+    z0, z1, lift = zb + 0.30, zb + 0.86, 0.02
+    for side in (1, -1):
+        x0, x1 = side * 0.24, side * 0.56
+        for a, b in (((x0, z0), (x1, z0)), ((x1, z0), (x1, z1)), ((x1, z1), (x0, z1)), ((x0, z1), (x0, z0))):
+            mesh.quad(on(a[0], a[1], lift), on(b[0], b[1], lift), on(b[0], b[1], -0.01), on(a[0], a[1], -0.01), "satin")
+        mesh.quad(on(x0, z1, lift), on(x1, z1, lift), on(x1, z0, lift), on(x0, z0, lift), "louvre", mode="rect", turn=0 if side > 0 else 1)
+
+    # 2: a ram-air scoop down the middle
+    mesh.begin("bonnet_2", (0.0, mid - 0.3, zb + 0.6), (mid - 0.1, mid + 0.25))
+    rear, middle, front = zb + 0.22, zb + 0.58, zb + 0.92
+    base, top, high = 0.30, 0.24, 0.085
+    r_l, r_r = on(base * 0.75, rear, 0.004), on(-base * 0.75, rear, 0.004)
+    b_l, b_r = on(base, front, 0.004), on(-base, front, 0.004)
+    t_l, t_r = on(top, front, high), on(-top, front, high)
+    m_l, m_r = on(top * 0.95, middle, high * 0.8), on(-top * 0.95, middle, high * 0.8)
+    bm_l, bm_r = on(base * 0.9, middle, 0.004), on(-base * 0.9, middle, 0.004)
+    mesh.quad(r_l, r_r, m_r, m_l, "paint")
+    mesh.quad(m_l, m_r, t_r, t_l, "paint")
+    mesh.quad(r_l, r_l, m_l, bm_l, "paint")
+    mesh.quad(bm_l, m_l, t_l, b_l, "paint")
+    mesh.quad(r_r, r_r, m_r, bm_r, "paint")
+    mesh.quad(bm_r, m_r, t_r, b_r, "paint")
+    mesh.quad(b_r, b_l, t_l, t_r, "mesh", inside=(0.0, mid, zb + 0.5))
+    mesh.quad(t_l, t_r, on(-top, front + 0.012, high - 0.012), on(top, front + 0.012, high - 0.012), "satin")
+
+
+def coupe_exhausts(mesh, stock):
+    lo, hi = stock.bounds(["exhaust"])
+    x = (lo[0] + hi[0]) / 2
+    y = hi[1] - 0.06
+    names = ["bumper_rear", "bumper_rear_paint"]
+    rear = stock.bounds(names)[0]
+    tip = (stock.end(names, 0.0, rear[1], rear[1] + 0.2, -1) or rear[2]) - 0.03
+    box = ((x - 0.17, y - 0.065, tip + 0.25), (x + 0.17, y + 0.065, tip + 0.75))
+
+    # 1: sport silencer with one polished tailpipe
+    mesh.begin("exhaust_1", (x, y, tip + 0.5))
+    mesh.box(*box, "steel")
+    mesh.tube((x, y, tip + 0.25), (x, y, tip), 0.052, "chrome", wrap="round")
+    mesh.disc((x, y, tip - 0.001), (0, 0, -1), 0.052, "tip")
+
+    # 2: twin tailpipes
+    mesh.begin("exhaust_2", (x, y, tip + 0.5))
+    mesh.box(*box, "steel")
+    for px in (x - 0.055, x + 0.055):
+        mesh.tube((px, y, tip + 0.25), (px, y, tip - 0.005), 0.045, "chrome", wrap="round")
+        mesh.disc((px, y, tip - 0.006), (0, 0, -1), 0.045, "tip")
+
+    # 3: straight through to a big burnt-titanium megaphone
+    mesh.begin("exhaust_3", (x, y, tip + 0.5))
+    mesh.tube((x, y, tip + 0.75), (x, y, tip + 0.24), 0.036, "steel")
+    mesh.tube((x, y, tip + 0.26), (x, y + 0.012, tip - 0.02), 0.05, "titanium", radius_b=0.078, wrap="along")
+    mesh.disc((x, y + 0.012, tip - 0.021), (0, 0.05, -1), 0.078, "tip")
+
+
+def coupe_neon(mesh, stock, wheels, radius):
+    lo, hi = stock.bounds(["body_paint"])
+    y = lo[1] - 0.02
+    z0 = wheels[2][2] + radius + 0.12
+    z1 = wheels[0][2] - radius - 0.12
+    wide = stock.side(["body_paint"], (z0 + z1) / 2, lo[1], lo[1] + 0.14, 1.0) - 0.14
+    mesh.begin("neon", (0.0, 0.5, 0.0))
+    for side in (1, -1):
+        mesh.box((side * wide - 0.014, y - 0.014, z0), (side * wide + 0.014, y + 0.014, z1), "neon")
+    front = min(hi[2] - 0.3, wheels[0][2] + radius + 0.2)
+    back = max(lo[2] + 0.3, wheels[2][2] - radius - 0.2)
+    mesh.box((-wide + 0.14, y - 0.014, front), (wide - 0.14, y + 0.014, front + 0.028), "neon")
+    mesh.box((-wide + 0.14, y - 0.014, back - 0.028), (wide - 0.14, y + 0.014, back), "neon")
+
+
+def coupe(atlas):
+    stock = Stock("coupe")
+    mesh = Mesh(atlas)
+    wheel_at = stock.anchors["wheels"]
+    radius = stock.anchors["wheel_radius"]
+    coupe_front(mesh, stock)
+    coupe_rear(mesh, stock)
+    coupe_skirts(mesh, stock, wheel_at, radius)
+    coupe_spoilers(mesh, stock)
+    coupe_bonnets(mesh, stock)
+    coupe_exhausts(mesh, stock)
+    coupe_neon(mesh, stock, wheel_at, radius)
+    # The alloys, tyres and brakes are the Golf's, made to the size of the 944's wheels
+    wheels(mesh)
+    brakes(mesh)
+    across = stock.bounds(["tyre"])[1][0] / TYRE_HALF
+    round_ = radius / TYRE_R
+    for name, data in mesh.parts.items():
+        if name == "tyre" or name.startswith("rim_") or name.startswith("brake_"):
+            for q in range(len(data) // 23):
+                for v in range(4):
+                    i = q * 23 + v * 5
+                    data[i] = round(data[i] * across, 4)
+                    data[i + 1] = round(data[i + 1] * round_, 4)
+                    data[i + 2] = round(data[i + 2] * round_, 4)
+    return mesh
+
+
 # ------------------------------------------------------------------ main
 
-def main():
-    os.makedirs(ENTITY_TEX, exist_ok=True)
-    atlas = build_atlas()
+def golf(atlas):
     mesh = Mesh(atlas)
     front_bumpers(mesh)
     rear_bumpers(mesh)
@@ -1173,10 +1516,22 @@ def main():
     brakes(mesh)
     exhausts(mesh)
     neon(mesh)
+    return mesh
 
-    with open(MODEL, "w") as out:
-        json.dump({"texture": "golf_customs", "parts": mesh.parts, "anchors": {}}, out, separators=(",", ":"))
+
+def write(mesh, name, anchors):
+    with open(os.path.join(ASSETS, "models", "entity", name + ".json"), "w") as out:
+        json.dump({"texture": "golf_customs", "parts": mesh.parts, "anchors": anchors}, out, separators=(",", ":"))
         out.write("\n")
+    print("%s: %d parts, %d quads" % (name, len(mesh.parts), sum(len(v) // 23 for v in mesh.parts.values())))
+
+
+def main():
+    os.makedirs(ENTITY_TEX, exist_ok=True)
+    atlas = build_atlas()
+    write(golf(atlas), "golf_customs", {})
+    # The 944's parts go on beside its standard bumpers rather than in their place
+    write(coupe(atlas), "coupe_customs", {"additive": 1})
     save(atlas.image, "golf_customs.png")
     save(paint_shade(), "golf_customs_paint.png")
     save(flake(), "customs_flake.png")
@@ -1187,10 +1542,6 @@ def main():
     save(livery_side("rally"), "livery_3.png")
     save(livery_side("flames"), "livery_4.png")
     save(livery_roof(), "livery_5.png")
-    quads = sum(len(v) // 23 for v in mesh.parts.values())
-    print("golf_customs: %d parts, %d quads" % (len(mesh.parts), quads))
-    for name in sorted(mesh.parts):
-        print("  %-24s %4d" % (name, len(mesh.parts[name]) // 23))
 
 
 if __name__ == "__main__":

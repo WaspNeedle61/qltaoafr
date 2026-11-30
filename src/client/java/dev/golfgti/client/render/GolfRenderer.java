@@ -214,8 +214,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		int frontBumper = attached[1] && !frontGone ? Tuning.Slot.FRONT_BUMPER.of(mods) : 0;
 		int rearBumper = attached[2] && !rearGone ? Tuning.Slot.REAR_BUMPER.of(mods) : 0;
 		boolean[] stock = attached.clone();
-		stock[1] &= frontBumper == 0;
-		stock[2] &= rearBumper == 0;
+		stock[1] &= frontBumper == 0 || CarMesh.customsAdditive();
+		stock[2] &= rearBumper == 0 || CarMesh.customsAdditive();
 		this.fitted.clear();
 		this.fittedAt.clear();
 		if (mods != 0L) {
@@ -498,6 +498,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			VertexConsumerProvider vertexConsumers, int light) {
 		VertexConsumer consumer = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucentCull(texture));
 		CarMesh.drawOverlay("body_paint", body, consumer, light, NO_OVERLAY, kind, r, g, b, a);
+		if (this.pods != null && kind <= CarMesh.OVER_PEARL) {
+			CarMesh.drawOverlay("pod_paint", this.pods, consumer, light, NO_OVERLAY, kind, r, g, b, a);
+		}
 		for (int i = 0; i < PANELS.length; i++) {
 			// Artwork on the flanks stops short of the bumpers
 			if (stock[i] && (kind != CarMesh.OVER_SIDE || i != 1 && i != 2)) {
@@ -838,7 +841,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (lights == GolfEntity.LIGHTS_LOW) {
 			lamp("lt_low", body, glow, 1f, intact, bulb);
 			if (this.pods != null) {
-				lamp("pod_lt", this.pods, glow, 1f, intact);
+				lamp("pod_lt", this.pods, glow, 1f, intact, bulb);
 			}
 		}
 		if (car.isHighBeamOn()) {

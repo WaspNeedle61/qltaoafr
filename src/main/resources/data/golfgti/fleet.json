@@ -293,12 +293,12 @@
     0.156,
     -2.556
    ],
-   "nose": 2.632,
-   "tail": -2.626,
-   "half_width": 1.055,
+   "nose": 2.629,
+   "tail": -2.629,
+   "half_width": 1.059,
    "roll_pivot": 0.78,
    "headroom": 1.44,
-   "door_x": 1.805
+   "door_x": 1.809
   },
   {
    "id": "pickup",
