@@ -524,6 +524,41 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(SCRAPES, 0);
 	}
 
+	/**
+	 * What the workshop charges to put the vehicle right, in emeralds: dents, torn-off panels and sections, glass,
+	 * tyres, the engine and burnt paint; 0 if there is nothing to do. Reckoned from what clients know too.
+	 */
+	public int repairCost() {
+		int parts = getParts() & ~P_FIRE;
+		if (this.dataTracker.get(DAMAGE) == 0L && parts == 0 && getLoose() == 0 && getEngineHealth() >= 1f && getChar() <= 0f) {
+			// Sound, but perhaps due a service: scraped paint, worn tyres or pads
+			return this.dataTracker.get(SCRAPES) != 0 || getTyreWear() > 0.3f || getPadWear() > 0.3f ? 1 : 0;
+		}
+		float cost = 2f + 10f * getBodyDamage() + 8f * (1f - getEngineHealth()) + 0.5f * Integer.bitCount(parts) + 0.25f * Integer.bitCount(getLoose())
+				+ 4f * Integer.bitCount(parts & P_SHELL) + 12f * getChar();
+		return MathHelper.clamp(MathHelper.ceil(cost), 2, 48);
+	}
+
+	/** The workshop's repair: everything bent, broken, torn off, worn or burnt is made good, and the car is washed. */
+	public void workshopRepair() {
+		setZones(new float[ZONES]);
+		this.dataTracker.set(PARTS, 0);
+		this.dataTracker.set(LOOSE, 0);
+		this.dataTracker.set(ENGINE_HEALTH, 1f);
+		this.dataTracker.set(CHAR, 0f);
+		this.dataTracker.set(SCRAPES, 0);
+		this.fuse = -1;
+		this.fireAge = 0;
+		this.tyreWearExact = 0f;
+		this.padWearExact = 0f;
+		this.dirtExact = 0f;
+		this.tempExact = Math.min(this.tempExact, 0.4f);
+		this.dataTracker.set(TYRE_WEAR, 0f);
+		this.dataTracker.set(PAD_WEAR, 0f);
+		this.dataTracker.set(DIRT, 0f);
+		this.dataTracker.set(TEMP, Math.min(1f, this.tempExact));
+	}
+
 	/** Boost the turbocharger is making, 0 to 1. */
 	public float getBoost() {
 		return this.boost;
@@ -1204,9 +1239,9 @@ public class GolfEntity extends Entity {
 		this.surface = surface;
 		// Tracks and four-wheel drive find grip where road tyres do not
 		long mods = getMods();
-		double offroad = Math.min(1, this.spec.offroad + Tuning.offroad(mods));
+		double offroad = MathHelper.clamp(this.spec.offroad + Tuning.offroad(this.spec, mods), 0, 1);
 		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
-				* Tuning.grip(mods, Math.abs(vF)) : 0;
+				* Tuning.grip(this.spec, mods, Math.abs(vF)) : 0;
 		double drivenContact = this.spec.drive == VehicleSpec.DRIVE_FRONT ? contact(0, 2) : this.spec.drive == VehicleSpec.DRIVE_REAR ? contact(2, 4) : contact(0, 4);
 		// Hot brakes fade
 		// Hot brakes fade; worn pads never bite as they did
@@ -1221,8 +1256,8 @@ public class GolfEntity extends Entity {
 		double power = enginePower() * Tuning.enginePower(mods) * (1 + Tuning.boost(mods) * this.boost);
 		double pull = steeringPull();
 		double rolling = 0.013 * rollingDrag() * (1 + (surface.drag - 1) * (1 - 0.8 * offroad));
-		double airDrag = this.spec.drag * Tuning.drag(mods);
-		double cornering = Tuning.cornering(mods);
+		double airDrag = this.spec.drag * Tuning.drag(this.spec, mods);
+		double cornering = Tuning.cornering(this.spec, mods);
 		double r = this.rpm;
 		int flags = this.brake > 0.1f ? D_BRAKE : 0;
 
@@ -2927,7 +2962,7 @@ public class GolfEntity extends Entity {
 		this.animSpeed = this.speed;
 		float lateral = (float) -Math.toRadians(this.yawDelta * 20f) * this.speed;
 		// Stiffer springs hold the body flatter
-		float stiff = Tuning.bodyRoll(getMods());
+		float stiff = Tuning.bodyRoll(this.spec, getMods());
 		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) * stiff - this.bodyPitch) * 0.3f;
 		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) * stiff - this.bodyRoll) * 0.3f;
 
@@ -3418,7 +3453,8 @@ public class GolfEntity extends Entity {
 	@Override
 	protected Vec3d getPassengerAttachmentPos(Entity passenger, EntityDimensions dimensions, float scaleFactor) {
 		double[] seat = this.spec.seats[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, this.spec.seats.length - 1)];
-		double lift = Double.isNaN(this.visualY) ? 0 : this.visualY - getY();
+		// The occupants go up and down with a body that the workshop has lowered or lifted
+		double lift = (Double.isNaN(this.visualY) ? 0 : this.visualY - getY()) - Tuning.rideDrop(this.spec, getMods());
 		// Under a flattened roof the occupants are pressed down into their seats
 		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
 		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;
