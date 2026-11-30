@@ -3,7 +3,7 @@ package dev.golfgti.block;
 import com.mojang.serialization.MapCodec;
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
-import dev.golfgti.entity.VehicleSpec;
+import dev.golfgti.tuning.Tuning;
 import dev.golfgti.net.OpenCustomsPayload;
 import java.util.Comparator;
 import java.util.List;
@@ -28,7 +28,7 @@ import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 
 /**
- * The customs workshop's tool chest, with the diagnostic computer on top: using it takes in the Golf parked nearest
+ * The customs workshop's tool chest, with the diagnostic computer on top: using it takes in the Golf or Porsche 944 parked nearest
  * and opens its order sheet.
  */
 public class CustomsWorkbenchBlock extends HorizontalFacingBlock {
@@ -80,7 +80,7 @@ public class CustomsWorkbenchBlock extends HorizontalFacingBlock {
 			return ActionResult.SUCCESS;
 		}
 		List<GolfEntity> cars = world.getEntitiesByClass(GolfEntity.class, new Box(pos).expand(BAY), Entity::isAlive);
-		GolfEntity car = cars.stream().filter(candidate -> candidate.spec == VehicleSpec.GOLF)
+		GolfEntity car = cars.stream().filter(candidate -> Tuning.fits(candidate.spec))
 				.min(Comparator.comparingDouble(candidate -> candidate.squaredDistanceTo(pos.toCenterPos()))).orElse(null);
 		if (car == null) {
 			player.sendMessage(Text.translatable(cars.isEmpty() ? "golfgti.msg.customs_no_car" : "golfgti.msg.customs_golf_only"), true);
