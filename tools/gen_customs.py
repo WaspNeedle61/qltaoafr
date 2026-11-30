@@ -1865,13 +1865,265 @@ def fitted(atlas, vehicle, spoilers=None):
     return mesh
 
 
+# ------------------------------------------------------------------ the lorries
+
+def shifted(data, dx):
+    """A copy of a part moved along x."""
+    out = list(data)
+    for q in range(len(out) // 23):
+        for v in range(4):
+            out[q * 23 + v * 5] = round(out[q * 23 + v * 5] + dx, 4)
+    return out
+
+
+def lorry_rim(mesh, part, rr, hw, material, deep=False, offset=0.0, studs=8, cap="hub"):
+    """A lorry's wheel in bright metal: the front one stands out to its hub cap, the outer of a twin is dished in to the hub."""
+    x1 = offset + hw
+    mesh.begin(part, (offset, 0.0, 0.0))
+    kw = dict(part=part, segs=18, wrap="round")
+    mesh.tube((x1, 0, 0), (x1 - 0.3 * hw, 0, 0), rr, material, inward=True, radius_b=rr * 0.9, **kw)
+    if deep:
+        xh = x1 - 1.3 * hw
+        mesh.tube((x1 - 0.3 * hw, 0, 0), (xh, 0, 0), rr * 0.9, material, inward=True, radius_b=rr * 0.56, **kw)
+        mesh.tube((xh, 0, 0), (xh + 0.07, 0, 0), rr * 0.52, material, radius_b=rr * 0.40, **kw)
+        mesh.disc((xh + 0.071, 0, 0), (1, 0, 0), rr * 0.40, cap, part=part)
+        xs, rs = xh + 0.012, rr * 0.47
+    else:
+        xh = x1 + 0.03
+        mesh.tube((x1 - 0.3 * hw, 0, 0), (xh, 0, 0), rr * 0.9, material, radius_b=rr * 0.50, **kw)
+        mesh.tube((xh, 0, 0), (xh + 0.06, 0, 0), rr * 0.34, material, radius_b=rr * 0.26, **kw)
+        mesh.disc((xh + 0.061, 0, 0), (1, 0, 0), rr * 0.26, cap, part=part)
+        mesh.disc((xh + 0.001, 0, 0), (1, 0, 0), rr * 0.50, "back", part=part)
+        xs, rs = xh + 0.004, rr * 0.42
+    for k in range(studs):
+        a = 2 * math.pi * k / studs
+        y, z = rs * math.cos(a), rs * math.sin(a)
+        mesh.tube((xs, y, z), (xs + 0.03, y, z), rr * 0.045, "steel", segs=6, part=part)
+    mesh.tube((offset - hw * 0.9, 0, 0), (x1 - 0.3 * hw, 0, 0), rr * 0.9, "alloy_dark", segs=14, inward=True, part=part)
+
+
+def lorry_wheels(mesh, stock, radius):
+    """Bright trims, polished alloys and black steel for a lorry; twin rears get a pair of their own (rim_N_rear, tyre_rear)."""
+    for name in [n for n in mesh.parts if n.startswith("rim_")]:
+        del mesh.parts[name]
+    hw = stock.bounds(["tyre"])[1][0]
+    rr = stock.bounds(["wheel_bare"])[1][1]
+    twin = "wheel_rear" in stock.parts
+    inner = -(2 * hw + 0.048)
+    for k, (material, cap, studs) in enumerate((("chrome", "hub", 8), ("alloy", "hub", 10), ("alloy_dark", "back", 8)), 1):
+        lorry_rim(mesh, "rim_%d" % k, rr, hw, material, cap=cap, studs=studs)
+        if twin:
+            lorry_rim(mesh, "rim_%d_rear" % k, rr, hw, material, deep=True, cap=cap, studs=studs)
+            lorry_rim(mesh, "rim_%d_rear" % k, rr, hw, "alloy_dark", offset=inner, cap="back", studs=0)
+    if twin:
+        mesh.parts["tyre_rear"] = list(mesh.parts["tyre"]) + shifted(mesh.parts["tyre"], inner)
+
+
+def lorry_front(mesh, stock):
+    names = ["bumper_front", "bumper_front_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0] * 0.95
+    yb, yt = lo[1], hi[1]
+    line = outline(stock, names, yb, yt, 1, half)
+    zc = at(line, 0.0)
+    top = yt + 0.62
+    inside = (0.0, (yb + yt) / 2, zc - 0.3)
+    for part, lamps in (("bumper_front_1", False), ("bumper_front_2", True)):
+        # A chromed bull bar standing over the grille; the second carries four spot lamps
+        mesh.begin(part, inside)
+        zf = zc + 0.11
+        for side in (1, -1):
+            x = side * 0.48
+            mesh.tube((x, yb - 0.02, zc + 0.0), (x, yb + 0.08, zf), 0.038, "chrome", wrap="round")
+            mesh.tube((x, yb + 0.05, zf), (x, top + 0.035, zf), 0.038, "chrome", wrap="round")
+            mesh.box((min(x, x - side * 0.024), (yb + yt) / 2 - 0.05, zc - 0.02), (max(x, x - side * 0.024), (yb + yt) / 2 + 0.05, zf), "satin")
+            mesh.tube((x, top - 0.02, zf), (side * half, yt + 0.16, zc - 0.06), 0.03, "chrome", wrap="round")
+            mesh.tube((side * half, yt + 0.16, zc - 0.06), (side * half, yb + 0.04, zc - 0.02), 0.03, "chrome", wrap="round")
+        for y in (top, yt + 0.24, yb + 0.10):
+            mesh.tube((-0.52, y, zf), (0.52, y, zf), 0.038 if y == top else 0.03, "chrome", wrap="round")
+        if lamps:
+            for lx in (-0.36, -0.12, 0.12, 0.36):
+                rally_lamp(mesh, part, lx, top + 0.155, zf)
+    steel_bumper(mesh, "bumper_front_3", line, yb, yt, 1)
+
+
+def lorry_rear(mesh, stock):
+    names = ["bumper_rear", "bumper_rear_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0]
+    yb, yt = lo[1], hi[1]
+    zc = lo[2]
+    # 1: a drawbar coupling under the cross-member
+    mesh.begin("bumper_rear_1", (0.0, yb, zc + 0.3))
+    mesh.box((-0.10, yb - 0.02, zc + 0.02), (0.10, yb + 0.12, zc + 0.16), "satin")
+    mesh.box((-0.06, yb + 0.02, zc - 0.07), (0.06, yb + 0.10, zc + 0.02), "steel")
+    mesh.tube((0.0, yb - 0.01, zc - 0.035), (0.0, yb + 0.15, zc - 0.035), 0.016, "chrome", segs=8, wrap="round")
+    mesh.tube((0.0, yb + 0.15, zc - 0.035), (0.0, yb + 0.19, zc - 0.035), 0.03, "red", segs=8)
+    # 2: an underrun bar in red and white blocks, with a step on each end
+    mesh.begin("bumper_rear_2", (0.0, yb, zc + 0.3))
+    blocks = 10
+    for k in range(blocks):
+        xa, xb = -half + 2 * half * k / blocks, -half + 2 * half * (k + 1) / blocks
+        mesh.box((xa, yb - 0.02, zc - 0.035), (xb, yt + 0.02, zc + 0.0), "red" if k % 2 else "alloy", skip="n")
+    for side in (1, -1):
+        mesh.box((min(side * (half - 0.26), side * half), yt + 0.02, zc - 0.03), (max(side * (half - 0.26), side * half), yt + 0.04, zc + 0.10), "satin")
+
+
+def lorry_cab(mesh, stock):
+    """What goes on a cab roof: a visor with marker lamps, a bar of lamps, air horns; and the side guards under the body."""
+    lo, hi = stock.bounds(["body_paint"])
+    top = hi[1]
+    grid = stock.anchors["screen"]
+    zh = min(p[2] for p in grid)
+    yh = max(p[1] for p in grid)
+    zr = lo[2]
+    half = stock.side(["body_paint", "door_l_paint", "door_r_paint", "glass", "door_l_glass"], (zh + zr) / 2, top - 0.5, top - 0.12, 1.2)
+
+    def visor(part):
+        mesh.begin(part, (0.0, top - 0.3, zh - 0.3))
+        mesh.quad((-half + 0.03, yh - 0.02, zh + 0.03), (half - 0.03, yh - 0.02, zh + 0.03), (half - 0.03, yh - 0.20, zh + 0.34), (-half + 0.03, yh - 0.20, zh + 0.34), "plastic", inside=(0.0, yh - 0.6, zh))
+        mesh.quad((-half + 0.03, yh - 0.035, zh + 0.03), (half - 0.03, yh - 0.035, zh + 0.03), (half - 0.03, yh - 0.215, zh + 0.34), (-half + 0.03, yh - 0.215, zh + 0.34), "satin", inside=(0.0, yh + 0.6, zh + 0.6))
+        for side in (1, -1):
+            mesh.box((min(side * (half - 0.05), side * (half - 0.02)), yh - 0.2, zh + 0.0), (max(side * (half - 0.05), side * (half - 0.02)), yh - 0.0, zh + 0.34), "plastic")
+        for k in range(5):
+            x = (half - 0.22) * (k / 2.0 - 1)
+            mesh.box((x - 0.05, yh + 0.0, zh + 0.0), (x + 0.05, yh + 0.045, zh + 0.07), "amber")
+
+    def light_bar(part):
+        z = zh - 0.22
+        y = top + 0.10
+        mesh.begin(part, (0.0, top - 0.3, z))
+        mesh.tube((-half + 0.06, y, z), (half - 0.06, y, z), 0.03, "chrome", wrap="round")
+        for side in (1, -1):
+            mesh.tube((side * (half - 0.08), y, z), (side * (half - 0.08), top - 0.06, z), 0.026, "chrome", wrap="round")
+            mesh.box((side * (half - 0.08) - 0.05, top - 0.07, z - 0.05), (side * (half - 0.08) + 0.05, top - 0.04, z + 0.05), "satin")
+        for lx in (-0.57, -0.19, 0.19, 0.57):
+            rally_lamp(mesh, part, lx * half / 0.9, y + 0.148, z)
+
+    visor("spoiler_1")
+    light_bar("spoiler_2")
+    visor("spoiler_3")
+    light_bar("spoiler_3")
+    # Air horns: two chromed trumpets on the roof, the longer one inboard
+    mesh.begin("bonnet_1", (0.0, top - 0.3, zh - 0.5))
+    for x, length in ((0.30, 0.62), (0.44, 0.48)):
+        z = zh - 0.50
+        y = top + 0.085
+        mesh.tube((x, y, z - length * 0.5), (x, y, z + length * 0.2), 0.022, "chrome", wrap="round")
+        mesh.tube((x, y, z + length * 0.2), (x, y, z + length * 0.5), 0.022, "chrome", radius_b=0.07, wrap="round")
+        mesh.tube((x, y, z - length * 0.5), (x, y, z - length * 0.5 - 0.06), 0.04, "satin")
+        mesh.disc((x, y, z + length * 0.5 - 0.004), (0, 0, 1), 0.068, "back")
+        for zz in (z - length * 0.3, z + length * 0.1):
+            mesh.box((x - 0.012, top - 0.04, zz - 0.02), (x + 0.012, y, zz + 0.02), "satin")
+    return top, zh, zr, half
+
+
+def lorry_stacks(mesh, stock, top, zr, xs):
+    """Exhaust stacks behind the cab in place of the pipe under the frame: one, two, and two cut straight and taller."""
+    for name in [n for n in mesh.parts if n.startswith("exhaust_")]:
+        del mesh.parts[name]
+    floor = stock.anchors["wheel_radius"] * 2 + 0.1
+    for part, pipes, high, radius, tip in (("exhaust_1", xs[:1], 0.22, 0.058, True), ("exhaust_2", xs, 0.22, 0.058, True), ("exhaust_3", xs, 0.42, 0.07, False)):
+        mesh.begin(part, (0.0, top - 0.5, zr))
+        for x in pipes:
+            z = zr - 0.075
+            mesh.tube((x, floor, z), (x, floor + 0.6, z), radius + 0.025, "satin", segs=12)
+            mesh.tube((x, floor + 0.6, z), (x, top + high, z), radius, "chrome", segs=14, wrap="round")
+            if tip:
+                mesh.tube((x, top + high, z), (x, top + high + 0.13, z - 0.07), radius, "chrome", segs=14, wrap="round")
+                mesh.disc((x, top + high + 0.131, z - 0.0705), (0, 1, -0.5), radius, "tip", up=(0, 0, 1))
+            else:
+                mesh.disc((x, top + high + 0.001, z), (0, 1, 0), radius, "tip", up=(0, 0, 1))
+            mesh.box((x - radius - 0.03, top - 0.35, z - 0.02), (x + radius + 0.03, top - 0.31, z + 0.06), "satin")
+
+
+def lorry_sides(mesh, stock, wheels, radius, half):
+    """Side guards between the axles, and the neon tubes under the frame."""
+    z1 = wheels[0][2] - radius - 0.25
+    z0 = wheels[2][2] + radius + 0.25
+    for side in (1, -1):
+        x = side * half
+        mesh.begin("skirts_1", (side * (half - 0.4), radius, (z0 + z1) / 2))
+        mesh.box((min(x, x - side * 0.03), radius * 0.95, z0), (max(x, x - side * 0.03), radius * 2.05, z1), "satin")
+        for k in range(1, 4):
+            zk = z0 + (z1 - z0) * k / 4
+            mesh.box((min(x + side * 0.004, x - side * 0.05), radius * 0.9, zk - 0.02), (max(x + side * 0.004, x - side * 0.05), radius * 2.1, zk + 0.02), "alloy")
+        mesh.box((min(x + side * 0.006, x), radius * 1.02, z0 + 0.05), (max(x + side * 0.006, x), radius * 1.14, z1 - 0.05), "red")
+    y = radius * 1.25
+    mesh.begin("neon", (0.0, y + 0.3, 0.0))
+    for side in (1, -1):
+        mesh.box((side * half * 0.5 - 0.014, y - 0.014, wheels[-1][2]), (side * half * 0.5 + 0.014, y + 0.014, wheels[0][2]), "neon")
+    for z in (wheels[0][2] + radius, wheels[-1][2] - radius * 0.5):
+        mesh.box((-half * 0.5, y - 0.014, z - 0.014), (half * 0.5, y + 0.014, z + 0.014), "neon")
+
+
+def lorry_livery(mesh, x, y0, y1, z0, z1, rear=True):
+    """Liveries that are parts: a haulier's stripe, hazard blocks, carbon panels, on the two sides and the back of a body."""
+    def band(part, ya, yb, material, proud=0.012):
+        for side in (1, -1):
+            xa, xb = sorted((side * x, side * (x + proud)))
+            mesh.box((xa, ya, z0), (xb, yb, z1), material, part=part, skip="rl"[side < 0])
+        if rear:
+            mesh.box((-x, ya, z0 - proud), (x, yb, z0), material, part=part, skip="n")
+
+    h = y1 - y0
+    mesh.begin("livery_1", (0.0, (y0 + y1) / 2, (z0 + z1) / 2))
+    band("livery_1", y0 + h * 0.30, y0 + h * 0.48, "red")
+    band("livery_1", y0 + h * 0.22, y0 + h * 0.27, "alloy")
+    mesh.begin("livery_2", (0.0, (y0 + y1) / 2, (z0 + z1) / 2))
+    n = max(6, int((z1 - z0) / 0.3))
+    for k in range(n):
+        za, zb = z0 + (z1 - z0) * k / n, z0 + (z1 - z0) * (k + 1) / n
+        for side in (1, -1):
+            xa, xb = sorted((side * x, side * (x + 0.012)))
+            mesh.box((xa, y0 + h * 0.04, za), (xb, y0 + h * 0.16, zb), "red" if k % 2 else "alloy", skip="rl"[side < 0])
+    if rear:
+        for k in range(8):
+            xa, xb = -x + 2 * x * k / 8, -x + 2 * x * (k + 1) / 8
+            mesh.box((xa, y0 + h * 0.04, z0 - 0.012), (xb, y0 + h * 0.16, z0), "alloy" if k % 2 else "red", skip="n")
+    mesh.begin("livery_3", (0.0, (y0 + y1) / 2, (z0 + z1) / 2))
+    band("livery_3", y0 + h * 0.03, y0 + h * 0.42, "carbon")
+    band("livery_3", y0 + h * 0.42, y0 + h * 0.45, "red", proud=0.016)
+
+
+def lorry(atlas, vehicle):
+    stock = Stock(vehicle)
+    mesh = Mesh(atlas)
+    wheel_at = stock.anchors["wheels"]
+    radius = stock.anchors["wheel_radius"]
+    lorry_front(mesh, stock)
+    lorry_rear(mesh, stock)
+    top, zh, zr, half = lorry_cab(mesh, stock)
+    wheels(mesh, "tread_mud")
+    brakes(mesh)
+    size_wheels(mesh, stock, radius)
+    lorry_wheels(mesh, stock, radius)
+    if "tool_paint" in stock.parts:
+        # A tipper: stacks outside the cab guard, the livery along the top rail of the body, which tips
+        lo, hi = stock.bounds(["tool_paint"])
+        lorry_stacks(mesh, stock, top, zr, (hi[0] - 0.03, -hi[0] + 0.03))
+        lorry_sides(mesh, stock, wheel_at, radius, hi[0] - 0.12)
+        rail = hi[1] - 0.41
+        lorry_livery(mesh, hi[0] - 0.01, rail - 0.86, rail, lo[2] + 1.25, zr - 0.27, rear=False)
+    else:
+        # A box body: its sides, top and tail are the widest, highest and last of the body
+        lo, hi = stock.bounds(["body"])
+        x = hi[0] - 0.014
+        lorry_stacks(mesh, stock, top, zr, (half - 0.02, half - 0.19))
+        lorry_sides(mesh, stock, wheel_at, radius, x)
+        lorry_livery(mesh, x + 0.012, radius * 2 + 0.40, hi[1] - 0.1, lo[2] + 0.02, zr - 0.2)
+    return mesh
+
+
 # ------------------------------------------------------------------ main
 
 # Fleet vehicles the workshop takes in besides the Golf: the Porsche 944, the Mercedes-Benz 190 E, and the Dodge Ram
 # with its off-road parts. "bed" has what is in the spoiler slot drawn on the body: in a load bed, or on an estate's roof.
 FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}), "pickup": (fitted_offroad, {"additive": 1, "bed": 1}),
           "estate": (lambda atlas, vehicle: fitted(atlas, vehicle, estate_roof), {"additive": 1, "bed": 1}),
-          "crew_pickup": (defender, {"additive": 1, "bed": 1})}
+          "crew_pickup": (defender, {"additive": 1, "bed": 1}),
+          # "tool_livery": the livery's parts ride on the tipper body; "tool_front": the front slot's parts on the blade
+          "box_truck": (lorry, {"additive": 1, "bed": 1}), "dump_truck": (lorry, {"additive": 1, "bed": 1, "tool_livery": 1})}
 
 
 def golf(atlas):
