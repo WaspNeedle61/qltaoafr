@@ -1738,7 +1738,76 @@ def size_wheels(mesh, stock, radius):
                     data[i + 2] = round(data[i + 2] * round_, 4)
 
 
-def fitted(atlas, vehicle):
+def roof_span(stock, x=0.3):
+    """Top of the roof and where it runs from and to along the car at this x."""
+    lo, hi = stock.bounds(["body_paint"])
+    top = hi[1]
+    zs = [z / 20.0 for z in range(int(lo[2] * 20), int(hi[2] * 20) + 1) if (stock.height(["body_paint"], x, z / 20.0) or 0) > top - 0.09]
+    return top, max(zs), min(zs)
+
+
+def roof_bars(mesh, part, stock, stations, half, lift=0.085, material="satin"):
+    """Cross bars on feet that stand on the roof; returns the height of their tops."""
+    top = stock.bounds(["body_paint"])[1][1]
+    high = 0.0
+    for z in stations:
+        y0 = stock.height(["body_paint"], half, z, top)
+        y = stock.height(["body_paint"], 0.0, z, top) + lift
+        high = max(high, y + 0.018)
+        mesh.box((-half - 0.05, y - 0.018, z - 0.03), (half + 0.05, y + 0.018, z + 0.03), material, part=part)
+        for side in (1, -1):
+            mesh.box((side * half - 0.035, y0 - 0.02, z - 0.045), (side * half + 0.035, y - 0.018, z + 0.045), "plastic", part=part)
+    return high
+
+
+def estate_roof(mesh, stock):
+    """An estate carries its extras on the roof: a spoiler over the tailgate, a rack, a roof box in the car's colour."""
+    top, zf, zr = roof_span(stock)
+    half = stock.side(["body_paint"], (zf + zr) / 2, top - 0.12, top + 0.1, 0.8) - 0.07
+    h = lambda x, z: stock.height(["body_paint"], x, z, top)
+
+    # 1: a spoiler on the trailing edge of the roof
+    mesh.begin("spoiler_1", (0.0, top - 0.3, zr + 0.3), paint_range=(top - 0.08, top + 0.12))
+    sections = []
+    for k in range(9):
+        x = (half + 0.02) * (k / 4.0 - 1)
+        y = h(x, zr + 0.08)
+        sections.append([(x, y - 0.012, zr + 0.2), (x, y + 0.06, zr - 0.085), (x, y + 0.03, zr - 0.13), (x, y - 0.03, zr - 0.02)])
+    mesh.loft(sections, "paint", closed=True, caps="paint")
+
+    # 2: a rack: three bars under a basket of tubes
+    mesh.begin("spoiler_2", (0.0, top - 0.3, (zf + zr) / 2))
+    za, zb = zf - 0.45, zr + 0.3
+    y = roof_bars(mesh, "spoiler_2", stock, (za, (za + zb) / 2, zb), half)
+    for side in (1, -1):
+        x = side * (half - 0.02)
+        mesh.tube((x, y + 0.012, za + 0.12), (x, y + 0.012, zb - 0.12), 0.014, "satin")
+        mesh.tube((x, y + 0.11, za + 0.12), (x, y + 0.11, zb - 0.12), 0.016, "satin")
+        for k in range(5):
+            zk = za + 0.12 + (zb - za - 0.24) * k / 4
+            mesh.tube((x, y + 0.012, zk), (x, y + 0.11, zk), 0.01, "satin", segs=6)
+    for zk in (za + 0.12, zb - 0.12):
+        mesh.tube((-half + 0.02, y + 0.11, zk), (half - 0.02, y + 0.11, zk), 0.016, "satin")
+    for k in range(1, 8):
+        zk = za + 0.12 + (zb - za - 0.24) * k / 8
+        mesh.tube((-half + 0.02, y + 0.012, zk), (half - 0.02, y + 0.012, zk), 0.009, "satin", segs=6)
+
+    # 3: a roof box on two bars, its lid in the car's colour
+    za, zb = zf - 0.55, zr + 0.75
+    y = roof_bars(mesh, "spoiler_3", stock, (za, zb), half)
+    z0, z1 = zb - 0.42, za + 0.5
+    mesh.begin("spoiler_3", (0.0, y + 0.15, (z0 + z1) / 2), paint_range=(y + 0.1, y + 0.36))
+    plan = [(z1, 0.16, 0.10), (z1 - 0.12, 0.30, 0.20), (z1 - 0.5, 0.40, 0.29), ((z0 + z1) / 2, 0.42, 0.31), (z0 + 0.12, 0.40, 0.29), (z0, 0.34, 0.20)]
+    lower, lid = [], []
+    for z, w, hgt in plan:
+        lower.append([(-w, y + 0.15, z), (-w * 0.82, y + 0.012, z), (w * 0.82, y + 0.012, z), (w, y + 0.15, z)])
+        lid.append([(-w, y + 0.15, z), (-w * 0.78, y + 0.05 + hgt, z), (w * 0.78, y + 0.05 + hgt, z), (w, y + 0.15, z)])
+    mesh.loft(lower, "plastic", caps="plastic")
+    mesh.loft(lid, "paint", caps="paint")
+    mesh.box((-0.04, y + 0.13, z0 - 0.012), (0.04, y + 0.17, z0 + 0.004), "chrome")
+
+
+def fitted(atlas, vehicle, spoilers=None):
     stock = Stock(vehicle)
     mesh = Mesh(atlas)
     wheel_at = stock.anchors["wheels"]
@@ -1746,7 +1815,7 @@ def fitted(atlas, vehicle):
     coupe_front(mesh, stock)
     coupe_rear(mesh, stock)
     coupe_skirts(mesh, stock, wheel_at, radius)
-    coupe_spoilers(mesh, stock)
+    (spoilers or coupe_spoilers)(mesh, stock)
     coupe_bonnets(mesh, stock)
     coupe_exhausts(mesh, stock)
     coupe_neon(mesh, stock, wheel_at, radius)
@@ -1759,8 +1828,9 @@ def fitted(atlas, vehicle):
 # ------------------------------------------------------------------ main
 
 # Fleet vehicles the workshop takes in besides the Golf: the Porsche 944, the Mercedes-Benz 190 E, and the Dodge Ram
-# with its off-road parts. "bed" has what is in the spoiler slot drawn on the body, where the load bed is.
-FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}), "pickup": (fitted_offroad, {"additive": 1, "bed": 1})}
+# with its off-road parts. "bed" has what is in the spoiler slot drawn on the body: in a load bed, or on an estate's roof.
+FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}), "pickup": (fitted_offroad, {"additive": 1, "bed": 1}),
+          "estate": (lambda atlas, vehicle: fitted(atlas, vehicle, estate_roof), {"additive": 1, "bed": 1})}
 
 
 def golf(atlas):

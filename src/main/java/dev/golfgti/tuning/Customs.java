@@ -40,7 +40,7 @@ public final class Customs {
 			price = Tuning.PAINT_PRICE;
 		} else if (order.slot() >= 0 && order.slot() < Tuning.Slot.ALL.length) {
 			slot = Tuning.Slot.ALL[order.slot()];
-			if (order.option() < 0 || order.option() >= slot.options() || slot.of(car.getFittedMods()) == order.option()) {
+			if (order.option() < 0 || order.option() >= Tuning.options(car.spec, slot) || slot.of(car.getFittedMods()) == order.option()) {
 				return;
 			}
 			price = slot.price(order.option());

@@ -94,6 +94,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private final List<MatrixStack.Entry> fittedAt = new ArrayList<>();
 	/** Where pop-up headlamps are this frame, or null if the car has none. */
 	private MatrixStack.Entry pods;
+	private MatrixStack.Entry toolAt;
 
 	/** Panels that a crash can tear off, and the entity flags that say so. */
 	static final String[] PANELS = {"bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"};
@@ -238,6 +239,19 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (CarMesh.has("tool")) {
 			float raised = MathHelper.lerp(cabin.tool, CarMesh.anchor("tool_rest")[0], CarMesh.anchor("tool_active")[0]);
 			tool = hinged(matrices, CarMesh.anchor("tool_pivot"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-raised));
+		}
+		this.toolAt = tool;
+		// A lorry's livery is a part of its own on the box or the tipper body; a blade's fittings move with the blade
+		int partLivery = Tuning.Slot.LIVERY.of(mods);
+		if (partLivery != 0 && CarMesh.has("mod_livery_" + partLivery)) {
+			fit("mod_livery_", partLivery, tool != null && CarMesh.customsToolLivery() ? tool : body);
+		}
+		if (tool != null && CarMesh.customsToolFront()) {
+			for (int i = 0; i < this.fitted.size(); i++) {
+				if (this.fitted.get(i).startsWith("mod_bumper_front_")) {
+					this.fittedAt.set(i, tool);
+				}
+			}
 		}
 
 		this.pods = CarMesh.has("pod") ? hinged(matrices, CarMesh.anchor("pod_hinge"), 0, 0, 0,
@@ -494,7 +508,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		int livery = Tuning.Slot.LIVERY.of(mods);
-		if (livery != 0) {
+		if (livery != 0 && !CarMesh.has("mod_livery_" + livery)) {
 			// White on a dark car, black on a pale one; the flames keep their own colours
 			float ink = livery == 4 || 0.3f * red + 0.59f * green + 0.11f * blue < 0.62f ? 0.96f : 0.07f;
 			overlay(LIVERIES[livery], LIVERY_KINDS[livery], ink, ink, ink, 1f, body, at, stock, vertexConsumers, light);
@@ -507,6 +521,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.drawOverlay("body_paint", body, consumer, light, NO_OVERLAY, kind, r, g, b, a);
 		if (this.pods != null && kind <= CarMesh.OVER_PEARL) {
 			CarMesh.drawOverlay("pod_paint", this.pods, consumer, light, NO_OVERLAY, kind, r, g, b, a);
+		}
+		if (this.toolAt != null && kind <= CarMesh.OVER_PEARL) {
+			// The finish covers a tipper's body and a blade's back as it does the cab
+			CarMesh.drawOverlay("tool_paint", this.toolAt, consumer, light, NO_OVERLAY, kind, r, g, b, a);
 		}
 		for (int i = 0; i < PANELS.length; i++) {
 			// Artwork on the flanks stops short of the bumpers
@@ -618,8 +636,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				// The brake stays put behind the spokes while the wheel turns
 				CarMesh.draw("mod_brake_" + Tuning.Slot.BRAKES.of(mods), matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
 				matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(turn));
-				CarMesh.draw("mod_rim_" + rims, matrices.peek(), consumer, light, NO_OVERLAY, rimR, rimG, rimB, 1f);
-				CarMesh.draw("mod_tyre", matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
+				// Twin rear wheels, and those of a second rear axle, have a pair of their own: the outer one dished, the inner beside it
+				String pair = axle >= 2 && CarMesh.has("wheel_rear") && CarMesh.has("mod_tyre_rear") ? "_rear" : "";
+				CarMesh.draw("mod_rim_" + rims + pair, matrices.peek(), consumer, light, NO_OVERLAY, rimR, rimG, rimB, 1f);
+				CarMesh.draw("mod_tyre" + pair, matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);
 			} else if (car.isWheelLost(i)) {
 				// Only the brake disc is left on the hub
 				CarMesh.draw("brake", matrices.peek(), consumer, light, NO_OVERLAY, dull, dull, dull, 1f);

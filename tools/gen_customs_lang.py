@@ -67,6 +67,55 @@ SLOTS = OrderedDict([
 # Names a slot's options go by on other vehicles: <slot>_<variant>, as dev.golfgti.tuning.Tuning.variant has it. A name
 # of its own for the slot comes first where the truck has one.
 VARIANTS = OrderedDict([
+    ("engine_estate", (None, [
+        ("Standard 2.3 B230F", "Стандартный 2.3 B230F"), ("Stage 1: Chip & Cam", "Ступень 1: чип и распредвал"), ("Stage 2: Ported Head & Manifold", "Ступень 2: доработанная головка и коллектор"),
+        ("Stage 3: 2.5 Stroker 16V", "Ступень 3: 2.5 строкер 16V"), ("Stage 4: Race Build", "Ступень 4: гоночный")])),
+    ("engine_crew_pickup", (None, [
+        ("Standard 2.5 200Tdi", "Стандартный 2.5 200Tdi"), ("Stage 1: Pump Tune & Intercooler", "Ступень 1: настройка ТНВД и интеркулер"), ("Stage 2: Hybrid Turbo", "Ступень 2: гибридная турбина"),
+        ("Stage 3: 2.8 Stroker", "Ступень 3: 2.8 строкер"), ("Stage 4: Competition Diesel", "Ступень 4: спортивный дизель")])),
+    ("engine_box_truck", (None, [
+        ("Standard 4.0 OM 364 A", "Стандартный 4.0 OM 364 A"), ("Stage 1: Pump Tune", "Ступень 1: настройка ТНВД"), ("Stage 2: Charge Cooler", "Ступень 2: охладитель наддува"),
+        ("Stage 3: 6.0 OM 366 LA", "Ступень 3: 6.0 OM 366 LA"), ("Stage 4: Race Truck Build", "Ступень 4: гоночный грузовик")])),
+    ("engine_dump_truck", (None, [
+        ("Standard 14.9 YaMZ-238", "Стандартный 14.9 ЯМЗ-238"), ("Stage 1: Pump Tune", "Ступень 1: настройка ТНВД"), ("Stage 2: Free-Flow Intake & Exhaust", "Ступень 2: впуск и выпуск"),
+        ("Stage 3: YaMZ-238 Turbo", "Ступень 3: ЯМЗ-238 с турбонаддувом"), ("Stage 4: Rally-Raid Build", "Ступень 4: для ралли-рейдов")])),
+    ("engine_bulldozer", (None, [
+        ("Standard 10.5 Cat 3306", "Стандартный 10.5 Cat 3306"), ("Stage 1: Rack Tune", "Ступень 1: настройка рейки"), ("Stage 2: Bigger Injectors", "Ступень 2: форсунки большей подачи"),
+        ("Stage 3: Aftercooled 3306 DITA", "Ступень 3: 3306 DITA с охлаждением наддува"), ("Stage 4: Pulling Build", "Ступень 4: для трактор-пуллинга")])),
+    ("spoiler_estate", (("Roof", "Крыша"), [
+        ("Bare", "Без оснащения"), ("Roof Spoiler", "Спойлер над дверью багажника"), ("Roof Rack", "Багажник-корзина"), ("Roof Box", "Бокс на крыше")])),
+    ("front_bumper_truck", (None, [
+        ("Standard", "Стандартный"), ("Chrome Bull Bar", "Хромированный кенгурятник"), ("Bull Bar with Spot Lamps", "Кенгурятник с прожекторами"), ("Steel Bumper", "Стальной бампер")])),
+    ("rear_bumper_truck", (None, [
+        ("Standard", "Стандартный"), ("Tow Coupling", "Тягово-сцепное устройство"), ("Chevron Underrun Bar", "Противоподкатный брус с шевронами")])),
+    ("skirts_truck", (("Side Guards", "Боковая защита"), [
+        ("None", "Нет"), ("Side Underrun Rails", "Боковые противоподкатные брусья")])),
+    ("spoiler_truck", (("Cab Roof", "Крыша кабины"), [
+        ("Bare", "Без оснащения"), ("Sun Visor with Marker Lamps", "Козырёк с габаритными огнями"), ("Roof Light Bar", "Люстра на крыше"), ("Visor and Light Bar", "Козырёк и люстра")])),
+    ("bonnet_truck", (("Air Horns", "Пневмосигналы"), [
+        ("None", "Нет"), ("Twin Chrome Air Horns", "Два хромированных горна")])),
+    ("wheels_truck", (None, [
+        ("Standard Steel", "Стандартные стальные"), ("Chrome Wheel Trims", "Хромированные колпаки"), ("Polished Alloys", "Полированные литые"), ("Black Steel", "Чёрные стальные")])),
+    ("exhaust_truck", (None, [
+        ("Standard", "Стандартный"), ("Chrome Stack", "Хромированная труба за кабиной"), ("Twin Chrome Stacks", "Две хромированные трубы"), ("Straight-Through Stacks", "Прямоточные трубы")])),
+    ("livery_truck", (("Body Livery", "Оформление кузова"), [
+        ("None", "Нет"), ("Haulage Stripe", "Полоса перевозчика"), ("Hazard Chevrons", "Сигнальные шевроны"), ("Carbon Panels", "Карбоновые панели")])),
+    ("suspension_truck", (None, [
+        ("Standard", "Стандартная"), ("Heavy-Duty Springs", "Усиленные рессоры"), ("Raised Chassis", "Поднятое шасси")])),
+    ("tyres_truck", (None, [
+        ("Standard", "Стандартные"), ("All-Terrain", "Вездеходные"), ("Mud-Terrain", "Грязевые")])),
+    ("front_bumper_dozer", (("Blade", "Отвал"), [
+        ("Straight Blade", "Прямой отвал"), ("Semi-U Blade", "Полусферический отвал"), ("Rock Guard", "Козырёк для камня"), ("U Blade with Rock Guard", "Сферический отвал с козырьком")])),
+    ("rear_bumper_dozer", (("Ripper", "Рыхлитель"), [
+        ("Drawbar", "Тяговый брус"), ("Three-Shank Ripper", "Трёхзубый рыхлитель")])),
+    ("spoiler_dozer", (("Cab Guard", "Защита кабины"), [
+        ("Open Canopy", "Открытый навес"), ("Forestry Sweeps and Screens", "Лесные отбойники и решётки")])),
+    ("bonnet_dozer", (("Work Lamps", "Рабочие фары"), [
+        ("Standard", "Стандартные"), ("Canopy Lamp Bar", "Балка с фарами на навесе")])),
+    ("exhaust_dozer", (None, [
+        ("Standard Stack", "Стандартная труба"), ("Tall Chrome Stack", "Высокая хромированная труба")])),
+    ("livery_dozer", (("Livery", "Оформление"), [
+        ("None", "Нет"), ("Black Hood", "Чёрный капот"), ("Hazard Chevrons", "Сигнальные шевроны"), ("Contractor Stripes", "Полосы подрядчика")])),
     ("engine_coupe", (None, [
         ("Standard 3.0 16V", "Стандартный 3.0 16V"), ("Stage 1: Chip & Exhaust", "Ступень 1: чип и выпуск"), ("Stage 2: Ported Head & Cams", "Ступень 2: головка и распредвалы"),
         ("Stage 3: 3.2 Stroker", "Ступень 3: 3.2 строкер"), ("Stage 4: Race Build", "Ступень 4: гоночный")])),

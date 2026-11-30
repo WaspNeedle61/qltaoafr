@@ -19,9 +19,12 @@ public final class Tuning {
 		BODY, PERFORMANCE
 	}
 
-	/** The workshop takes in what it has parts for: the Golf, the Porsche 944, the Mercedes-Benz 190 E and the Dodge Ram. */
+	/** The workshop takes in what it has parts for: the Golf and every vehicle of the fleet. */
 	public static boolean fits(VehicleSpec spec) {
-		return spec == VehicleSpec.GOLF || spec.id.equals("coupe") || spec.id.equals("saloon") || offroader(spec);
+		return spec == VehicleSpec.GOLF || switch (spec.id) {
+			case "coupe", "saloon", "estate" -> true;
+			default -> offroader(spec) || truck(spec) || dozer(spec);
+		};
 	}
 
 	/**
@@ -29,7 +32,59 @@ public final class Tuning {
 	 * for a spoiler, lift kits where a car is lowered, and tyres for mud rather than for the track.
 	 */
 	public static boolean offroader(VehicleSpec spec) {
-		return spec.id.equals("pickup");
+		return spec.id.equals("pickup") || spec.id.equals("crew_pickup");
+	}
+
+	/** A lorry: bull bar, sun visor and lamps over the cab, stacks, trims on its wheels, a livery on its body. */
+	public static boolean truck(VehicleSpec spec) {
+		return spec.id.equals("box_truck") || spec.id.equals("dump_truck");
+	}
+
+	/** The crawler has blades, a ripper and guards of its own, and no wheels to dress. */
+	public static boolean dozer(VehicleSpec spec) {
+		return spec.tracked;
+	}
+
+	/** Whether the workshop offers this slot for the vehicle at all: a crawler has no wheels, tyres, springs or sills. */
+	public static boolean applies(VehicleSpec spec, Slot slot) {
+		if (dozer(spec)) {
+			return switch (slot) {
+				case WHEELS, RIM_COLOR, TYRES, SUSPENSION, SKIRTS -> false;
+				default -> true;
+			};
+		}
+		if (truck(spec)) {
+			return slot != Slot.RIM_COLOR;
+		}
+		return true;
+	}
+
+	/** The slots offered for this vehicle, in the order of the sheet. */
+	public static Slot[] slots(VehicleSpec spec) {
+		return java.util.Arrays.stream(Slot.ALL).filter(slot -> applies(spec, slot)).toArray(Slot[]::new);
+	}
+
+	/** How many options, the standard one included, a slot has on this vehicle. */
+	public static int options(VehicleSpec spec, Slot slot) {
+		if (!applies(spec, slot)) {
+			return 1;
+		}
+		if (truck(spec)) {
+			return switch (slot) {
+				case SKIRTS, BONNET -> 2;
+				case WHEELS, LIVERY -> 4;
+				case SUSPENSION, TYRES -> 3;
+				default -> slot.options();
+			};
+		}
+		if (dozer(spec)) {
+			return switch (slot) {
+				case REAR_BUMPER, SPOILER, BONNET, EXHAUST -> 2;
+				case LIVERY -> 4;
+				default -> slot.options();
+			};
+		}
+		return slot.options();
 	}
 
 	/** Which set of names a slot's options go by on this vehicle: "" for the Golf's. */
@@ -43,11 +98,32 @@ public final class Tuning {
 				default -> "";
 			};
 		}
-		return "";
+		if (truck(spec)) {
+			return switch (slot) {
+				case FRONT_BUMPER, REAR_BUMPER, SKIRTS, SPOILER, BONNET, WHEELS, EXHAUST, LIVERY, SUSPENSION, TYRES -> "truck";
+				default -> "";
+			};
+		}
+		if (dozer(spec)) {
+			return switch (slot) {
+				case FRONT_BUMPER, REAR_BUMPER, SPOILER, BONNET, EXHAUST, LIVERY -> "dozer";
+				default -> "";
+			};
+		}
+		return spec.id.equals("estate") && slot == Slot.SPOILER ? "estate" : "";
 	}
 
+	/** The slot's own name, where a vehicle's set of parts changes what the slot holds. */
 	public static String nameKey(VehicleSpec spec, Slot slot) {
-		return offroader(spec) && (slot == Slot.SKIRTS || slot == Slot.SPOILER) ? slot.nameKey() + "_offroad" : slot.nameKey();
+		String variant = variant(spec, slot);
+		boolean renamed = switch (variant) {
+			case "offroad" -> slot == Slot.SKIRTS || slot == Slot.SPOILER;
+			case "estate" -> true;
+			case "truck" -> slot == Slot.SKIRTS || slot == Slot.SPOILER || slot == Slot.BONNET || slot == Slot.LIVERY;
+			case "dozer" -> slot == Slot.FRONT_BUMPER || slot == Slot.REAR_BUMPER || slot == Slot.SPOILER || slot == Slot.BONNET;
+			default -> false;
+		};
+		return renamed ? slot.nameKey() + "_" + variant : slot.nameKey();
 	}
 
 	public static String optionKey(VehicleSpec spec, Slot slot, int option) {
@@ -209,24 +285,33 @@ public final class Tuning {
 	/** How far the body sits below its standard ride height, in metres. */
 	/** Negative for a truck on a lift kit. */
 	public static float rideDrop(VehicleSpec spec, long mods) {
-		return offroader(spec) ? -LIFT[Slot.SUSPENSION.of(mods)] : RIDE_DROP[Slot.SUSPENSION.of(mods)];
+		return lifted(spec) ? -LIFT[Slot.SUSPENSION.of(mods)] : RIDE_DROP[Slot.SUSPENSION.of(mods)];
 	}
 
 	public static double cornering(VehicleSpec spec, long mods) {
-		return offroader(spec) ? LIFT_CORNERING[Slot.SUSPENSION.of(mods)] : CORNERING[Slot.SUSPENSION.of(mods)];
+		return lifted(spec) ? LIFT_CORNERING[Slot.SUSPENSION.of(mods)] : CORNERING[Slot.SUSPENSION.of(mods)];
 	}
 
 	public static float bodyRoll(VehicleSpec spec, long mods) {
-		return offroader(spec) ? LIFT_ROLL[Slot.SUSPENSION.of(mods)] : BODY_ROLL[Slot.SUSPENSION.of(mods)];
+		return lifted(spec) ? LIFT_ROLL[Slot.SUSPENSION.of(mods)] : BODY_ROLL[Slot.SUSPENSION.of(mods)];
 	}
 
 	private static double tyreGrip(VehicleSpec spec, long mods) {
-		return offroader(spec) ? MUD_GRIP[Slot.TYRES.of(mods)] : TYRE_GRIP[Slot.TYRES.of(mods)];
+		return lifted(spec) ? MUD_GRIP[Slot.TYRES.of(mods)] : TYRE_GRIP[Slot.TYRES.of(mods)];
 	}
 
 	/** What a wing presses out of the air; a truck carries gear in its bed instead. */
 	private static double wing(VehicleSpec spec, long mods) {
-		return offroader(spec) ? 0 : WING_GRIP[Slot.SPOILER.of(mods)];
+		if (lifted(spec) || dozer(spec)) {
+			return 0;
+		}
+		// An estate's rack and roof box press nothing down; only its roof spoiler does
+		return spec.id.equals("estate") ? (Slot.SPOILER.of(mods) == 1 ? WING_GRIP[1] : 0) : WING_GRIP[Slot.SPOILER.of(mods)];
+	}
+
+	/** Vehicles whose suspension slot holds lift kits and whose tyres are chosen for mud: off-road trucks and lorries. */
+	private static boolean lifted(VehicleSpec spec) {
+		return offroader(spec) || truck(spec);
 	}
 
 	/** Tyre grip, with what a wing presses out of the air at this speed in m/s. */
@@ -236,11 +321,21 @@ public final class Tuning {
 
 	/** What the fittings add to the vehicle's own way with soft ground. */
 	public static double offroad(VehicleSpec spec, long mods) {
-		return offroader(spec) ? MUD_OFFROAD[Slot.TYRES.of(mods)] + LIFT_OFFROAD[Slot.SUSPENSION.of(mods)] : TYRE_OFFROAD[Slot.TYRES.of(mods)];
+		if (dozer(spec)) {
+			return 0;
+		}
+		return lifted(spec) ? MUD_OFFROAD[Slot.TYRES.of(mods)] + LIFT_OFFROAD[Slot.SUSPENSION.of(mods)] : TYRE_OFFROAD[Slot.TYRES.of(mods)];
 	}
 
 	public static double drag(VehicleSpec spec, long mods) {
-		return 1 + (offroader(spec) ? 0.25 * LIFT[Slot.SUSPENSION.of(mods)] : WING_DRAG[Slot.SPOILER.of(mods)]);
+		if (lifted(spec)) {
+			return 1 + 0.25 * LIFT[Slot.SUSPENSION.of(mods)];
+		}
+		if (spec.id.equals("estate")) {
+			// A rack or a box on the roof stands in the wind
+			return 1 + new double[] {0, 0, 0.03, 0.05}[Slot.SPOILER.of(mods)];
+		}
+		return dozer(spec) ? 1 : 1 + WING_DRAG[Slot.SPOILER.of(mods)];
 	}
 
 	public static float armour(long mods) {
@@ -267,6 +362,11 @@ public final class Tuning {
 			case "coupe" -> new float[] {0.16f, 0.14f, 0.08f, 0.10f};
 			case "saloon" -> new float[] {0.03f, -0.03f, 0.03f, 0.02f};
 			case "pickup" -> new float[] {-0.02f, -0.02f, -0.06f, -0.14f};
+			case "estate" -> new float[] {-0.04f, -0.07f, 0.0f, -0.03f};
+			case "crew_pickup" -> new float[] {-0.16f, -0.14f, -0.08f, -0.18f};
+			case "box_truck" -> new float[] {-0.24f, -0.22f, -0.14f, -0.24f};
+			case "dump_truck" -> new float[] {-0.30f, -0.26f, -0.20f, -0.30f};
+			case "bulldozer" -> new float[] {-0.46f, -0.30f, 0.10f, -0.20f};
 			default -> new float[4];
 		};
 		double tyres = tyreGrip(spec, mods);
@@ -276,7 +376,7 @@ public final class Tuning {
 		float acceleration = clamp(start[1] + 0.40 + 0.34 * (pull - 1) + 1.4 * (finalDrive(mods) - 1) + 0.07 * (1 - shiftTime(mods)) + 0.5 * (tyres - 1));
 		float braking = clamp(start[2] + 0.45 + 1.3 * (brakes(mods) - 1) + 0.8 * (tyres - 1) + 0.1 * (1 - brakeHeat(mods)));
 		float handling = clamp(start[3] + 0.45 + 2.2 * (cornering(spec, mods) - 1) + 1.2 * (tyres - 1) + 2.0 * wing(spec, mods));
-		if (!offroader(spec)) {
+		if (!lifted(spec) && !dozer(spec)) {
 			return new float[] {speed, acceleration, braking, handling};
 		}
 		return new float[] {speed, acceleration, braking, handling, clamp(0.2 + 0.8 * Math.min(1, spec.offroad + offroad(spec, mods)))};

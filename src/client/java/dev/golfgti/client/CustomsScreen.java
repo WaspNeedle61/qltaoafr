@@ -43,6 +43,8 @@ public class CustomsScreen extends Screen {
 	private static final int GREY = 0xFF9A9CA2;
 
 	private final GolfEntity car;
+	/** The slots the workshop offers for this vehicle: a crawler's sheet has no wheels or tyres on it. */
+	private final Tuning.Slot[] slots;
 	/** The slot whose options are listed, if any; otherwise the paint chart, or the list of slots. */
 	private Tuning.Slot slot;
 	private boolean paints;
@@ -65,6 +67,7 @@ public class CustomsScreen extends Screen {
 	public CustomsScreen(GolfEntity car) {
 		super(Text.translatable("golfgti.customs.title"));
 		this.car = car;
+		this.slots = Tuning.slots(car.spec);
 	}
 
 	@Override
@@ -98,7 +101,7 @@ public class CustomsScreen extends Screen {
 	}
 
 	private int rows() {
-		return this.paints ? Tuning.PAINTS.length : this.slot != null ? this.slot.options() : 2 + Tuning.Slot.ALL.length;
+		return this.paints ? Tuning.PAINTS.length : this.slot != null ? Tuning.options(this.car.spec, this.slot) : 2 + this.slots.length;
 	}
 
 	private boolean atTop() {
@@ -147,7 +150,7 @@ public class CustomsScreen extends Screen {
 				this.paints = true;
 				this.selected = Math.max(0, fittedPaint());
 			} else {
-				this.slot = Tuning.Slot.ALL[this.selected - 2];
+				this.slot = this.slots[this.selected - 2];
 				this.selected = this.slot.of(this.car.getFittedMods());
 			}
 			this.scroll = 0;
@@ -427,7 +430,7 @@ public class CustomsScreen extends Screen {
 		if (this.slot != null) {
 			return Text.translatable(Tuning.optionKey(this.car.spec, this.slot, row));
 		}
-		return Text.translatable(row == 0 ? "golfgti.customs.slot.repair" : row == 1 ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, Tuning.Slot.ALL[row - 2]));
+		return Text.translatable(row == 0 ? "golfgti.customs.slot.repair" : row == 1 ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, this.slots[row - 2]));
 	}
 
 	private void drawList(DrawContext context, int panel) {
@@ -463,7 +466,7 @@ public class CustomsScreen extends Screen {
 			int ink = picked ? 0xFF141416 : WHITE;
 			int textX = x + 8;
 			if (atTop()) {
-				icon(context, row == 0 ? ICON_REPAIR : row - 1, x + 4, y + 2, 16);
+				icon(context, row == 0 ? ICON_REPAIR : row == 1 ? ICON_PAINT : 1 + this.slots[row - 2].ordinal(), x + 4, y + 2, 16);
 				textX = x + 25;
 			} else if (this.paints) {
 				context.fill(x + 6, y + 4, x + 18, y + 16, 0xFF000000 | Tuning.PAINTS[row]);
