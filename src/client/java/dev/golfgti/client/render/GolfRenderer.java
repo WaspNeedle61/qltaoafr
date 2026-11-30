@@ -475,11 +475,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private void drawPaintwork(long mods, MatrixStack.Entry body, MatrixStack.Entry[] at, boolean[] stock, VertexConsumerProvider vertexConsumers, int light,
 			float red, float green, float blue) {
 		switch (Tuning.Slot.FINISH.of(mods)) {
-			case 1 -> overlay(FLAKE, CarMesh.OVER_FLAKE, 1f, 1f, 1f, 0.6f, body, at, stock, vertexConsumers, light);
+			case 1 -> overlay(FLAKE, CarMesh.OVER_FLAKE, 1f, 1f, 1f, 0.42f, body, at, stock, vertexConsumers, light);
 			case 2 -> {
 				// Pearl throws back another colour where the light falls across it
 				overlay(WHITE, CarMesh.OVER_PEARL, 0.35f + 0.65f * green, 0.35f + 0.65f * blue, 0.35f + 0.65f * red, 0.42f, body, at, stock, vertexConsumers, light);
-				overlay(FLAKE, CarMesh.OVER_FLAKE, 1f, 1f, 1f, 0.3f, body, at, stock, vertexConsumers, light);
+				overlay(FLAKE, CarMesh.OVER_FLAKE, 1f, 1f, 1f, 0.22f, body, at, stock, vertexConsumers, light);
 			}
 			case 3 -> overlay(WHITE, CarMesh.OVER_FLAT, red * 0.8f, green * 0.8f, blue * 0.8f, 0.75f, body, at, stock, vertexConsumers, light);
 			case 4 -> overlay(CHROME, CarMesh.OVER_CHROME, 0.5f + 0.5f * red, 0.5f + 0.5f * green, 0.5f + 0.5f * blue, 0.9f, body, at, stock, vertexConsumers, light);

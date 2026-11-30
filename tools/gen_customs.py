@@ -327,13 +327,13 @@ def t_sidewall(size):
     # Lettering set round the wall, a character at a time
     text = "GOLF CUSTOMS  \u2022  195/50 R15 82V  \u2022  SPORT RADIAL  \u2022  "
     radius = (inner + 0.985) / 2 * (size / 2)
-    glyph = font(int(size * 0.052))
+    glyph = font(int(size * 0.04))
     for i, ch in enumerate(text):
         if ch == " ":
             continue
         ang = i / len(text) * 360
         stamp = Image.new("RGBA", (int(size * 0.09),) * 2, (0, 0, 0, 0))
-        ImageDraw.Draw(stamp).text((stamp.width / 2, stamp.height / 2), ch, font=glyph, fill=(205, 205, 200, 255), anchor="mm")
+        ImageDraw.Draw(stamp).text((stamp.width / 2, stamp.height / 2), ch, font=glyph, fill=(96, 96, 94, 255), anchor="mm")
         stamp = stamp.rotate(-ang, resample=Image.BICUBIC)
         px = size / 2 + radius * math.sin(math.radians(ang)) - stamp.width / 2
         py = size / 2 - radius * math.cos(math.radians(ang)) - stamp.height / 2
@@ -761,8 +761,8 @@ def rear_bumpers(mesh):
 
 def skirt(mesh, part, depth, flare):
     for side in (1, -1):
-        mesh.begin(part, (side * 0.7, 0.3, 0.0), (0.16, 0.46))
-        profile = [(1.0, 0.44), (1.0 + flare, 0.40), (1.012 + flare, 0.27), (1.0 + flare, 0.24 - depth), (0.93, 0.235 - depth)]
+        mesh.begin(part, (side * 0.7, 0.27, 0.0), (0.16, 0.36))
+        profile = [(1.0, 0.345), (1.0 + flare, 0.325), (1.01 + flare, 0.26), (0.995 + flare, 0.24 - depth), (0.93, 0.235 - depth)]
         sections = []
         for z, squeeze in ((SILL_FROM - 0.012, 0.0), (SILL_FROM + 0.05, 1.0), (SILL_TO - 0.05, 1.0), (SILL_TO + 0.012, 0.0)):
             sections.append([(side * (0.955 + (x - 0.955) * (0.35 + 0.65 * squeeze)), y, z) for x, y in profile])
@@ -1116,12 +1116,11 @@ def livery_side(kind):
     draw = ImageDraw.Draw(image)
     lettering = None
     if kind == "rally":
-        # Three bars sweeping up from the sill behind the front wheel to the waist at the tail
-        for k, (thick, gap) in enumerate(((34, 0), (16, 46), (8, 72))):
-            y0 = 196 - gap
-            pts = [(40, y0 - 74), (700, y0), (860, y0), (860, y0 - thick), (700, y0 - thick), (40, y0 - 74 - thick)]
+        # A broad band and a pinstripe along the doors, stepping up over the rear wheel arch to the tail
+        for pts in ([(716, 198), (716, 174), (300, 174), (244, 130), (30, 130), (30, 154), (230, 154), (286, 198)],
+                    [(716, 166), (716, 160), (306, 160), (250, 116), (30, 116), (30, 122), (246, 122), (302, 166)]):
             draw.polygon([(x * scale, y * scale) for x, y in pts], fill=(255, 255, 255, 255))
-        lettering = ("GTI 16V", 300, 222, 34)
+        lettering = ("GTI 16V", 520, 141, 26)
     else:
         # Flames licking back from the front wheel arch
         rng = np.random.RandomState(11)
@@ -1165,8 +1164,8 @@ def main():
     mesh = Mesh(atlas)
     front_bumpers(mesh)
     rear_bumpers(mesh)
-    skirt(mesh, "skirts_1", 0.045, 0.03)
-    skirt(mesh, "skirts_2", 0.06, 0.055)
+    skirt(mesh, "skirts_1", 0.04, 0.028)
+    skirt(mesh, "skirts_2", 0.055, 0.05)
     arches(mesh, "skirts_2")
     spoilers(mesh)
     bonnets(mesh)

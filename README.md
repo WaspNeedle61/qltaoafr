@@ -12,6 +12,49 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 - **Everything else**: horn, wipers, handbrake lever, four seats, a 27-slot boot, respray with any dye, running mobs over.
 - **Visuals and sound**: custom 3D model with interior, tartan seats, turning wheels and steering wheel, body roll, squat and dive, exhaust and tyre smoke, an instrument cluster HUD, and synthesised engine, starter, horn, indicator, tyre and crash sounds.
 
+## Golf Customs: the tuning workshop
+
+Since 1.8.0 the Golf can be taken to a workshop and rebuilt, the way cars are in the customs shops of Los Santos.
+Place a **Customs Workbench** (the red tool chest with the diagnostic laptop), park a Golf within seven blocks of it
+and use the workbench: the order sheet opens, with the car turning on the workshop floor. Whatever is picked out in
+the list is shown on the car at once, and the four bars underneath show what it would do to top speed, acceleration,
+braking and handling, in green for a gain and red for a loss. Nothing is fitted until it is bought; prices are in
+emeralds, and creative players are served on the house. Only the Golf is taken in.
+
+![The order sheet](docs/customs_menu.png)
+
+| | Options |
+| --- | --- |
+| **Respray** | twenty colours, from Mars Red to Acid Green (dyes still work as before) |
+| **Paint finish** | gloss, metallic, pearlescent, matte, chrome |
+| **Livery** | twin racing stripes, offset stripe, rally side stripes with GTI 16V lettering, flames, chequered roof |
+| **Front bumper** | standard, chin spoiler, one-piece sport bumper with fog lamps and carbon splitter, rally bar with four lamps that light with the main beam |
+| **Rear bumper** | standard, sport valance, painted bumper over a finned carbon diffuser |
+| **Side skirts** | none, sport skirts, wide-arch kit |
+| **Spoiler** | none, roof spoiler, ducktail, carbon GT wing (more grip at speed, a little more drag) |
+| **Bonnet** | standard, louvred vents, ram-air scoop |
+| **Wheels** | standard alloys and five designs on low-profile tyres, in eight colours; big brakes show behind the spokes |
+| **Window tint** | three depths of film |
+| **Neon underglow** | seven colours, with their pool of light on the road |
+| **Headlights** | halogen, xenon, rally yellow |
+| **Engine** | four stages, up to +55 % torque |
+| **Turbo** | two kits; boost needs revs and an open throttle, whistles as it spools and sneezes when you lift |
+| **Exhaust** | sport, twin pipe, straight-through titanium (louder, and it pops and spits flame on the overrun) |
+| **Transmission** | short shifter, sport and race gearboxes: faster shifts, shorter final drive |
+| **Brakes** | three upgrades: more bite, less fade |
+| **Suspension** | four set-ups: lower, flatter, more cornering grip |
+| **Tyres** | sport, semi-slick, all-terrain |
+| **Reinforcement** | braces and roll cages: the shell crushes less in a crash |
+| **Horn** | sport air horn, truck horn, classic klaxon |
+
+![Four Golfs out of the workshop](docs/customs_cars.png)
+
+The workshop comes with two more blocks to build it from: the **Workshop Bay Floor** tread plate and the lit
+**Customs Neon Sign**. Everything fitted is saved with the car. Parts take the car's colour where they are painted,
+bend with it in a crash, and go with the panel they are bolted to.
+
+![The workbench](docs/customs_workbench.png)
+
 ## The fleet
 
 Since 1.4.0 the Golf has company, and since 1.5.0 each of the others is modelled on a real vehicle of the same years:

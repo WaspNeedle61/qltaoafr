@@ -467,8 +467,8 @@ public final class CarMesh {
 				float w = 0.5f;
 				switch (kind) {
 					case OVER_FLAKE -> {
-						u = (flank ? z : x) * 1.7f;
-						w = (flank || az >= ay ? -y : z) * 1.7f;
+						u = (flank ? z : x) * 3.1f;
+						w = (flank || az >= ay ? -y : z) * 3.1f;
 					}
 					case OVER_CHROME -> {
 						// Faces that look up show the sky, flanks the horizon and the road under it

@@ -1329,7 +1329,7 @@ def concrete(size, seed, base=(112, 110, 106), amt=14, pits=40):
 
 def floor():
     S = 8
-    # top: tread plate in a hazard border
+    # top: tread plate, plain to the edge so that a floor of them reads as one sheet with seams
     size = 32
     N = size * S
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / S
@@ -1340,9 +1340,9 @@ def floor():
     hi = Image.new("L", (N, N), 0)
     sh = Image.new("L", (N, N), 0)
     dlo, dhi, dsh = ImageDraw.Draw(lo), ImageDraw.Draw(hi), ImageDraw.Draw(sh)
-    x0 = 4.5
-    cell = 5.0
-    ncell = 5
+    x0 = -1.25
+    cell = 32.0 / 6
+    ncell = 6
     for j in range(ncell):
         for i in range(ncell):
             cx, cy = x0 + 1.25 + i * cell + cell / 2 - 0.0, x0 + 1.25 + j * cell + cell / 2
@@ -1378,12 +1378,12 @@ def floor():
     plate = plate * (1 - scm * 0.6) + np.array((190, 194, 200), np.float32) * scm * 0.6
     # hazard border
     dist = np.minimum(np.minimum(xx, size - xx), np.minimum(yy, size - yy))
-    band = dist < 4
+    band = dist < 0
     stripe = stripes_mask(size, size, 8, S)
     hz = np.where(stripe[..., None], np.array((236, 190, 24), np.float32), np.array((22, 22, 24), np.float32))
     hz = hz * (0.92 + 0.08 * fbm(N, N, 62, 20, 2)[..., None])
     # inner dark groove + bevel
-    groove = (dist >= 4) & (dist < 4.8)
+    groove = dist < 0.5
     out = np.where(band[..., None], hz, plate)
     out = np.where(groove[..., None], out * 0.35, out)
     edge = dist < 0.6

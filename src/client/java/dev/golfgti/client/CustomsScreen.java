@@ -353,16 +353,19 @@ public class CustomsScreen extends Screen {
 
 		int panel = panelWidth();
 		float room = this.width - panel - 16;
-		float scale = Math.min(room / 6.4f, this.height / 3.9f);
-		drawCar(context, 8 + panel + 8 + room * 0.5f, this.height * 0.745f, scale, delta);
+		float scale = Math.min(room / 5.8f, this.height / 3.9f);
+		drawCar(context, 8 + panel + 8 + room * 0.5f, this.height * 0.76f, scale, delta);
 
 		MatrixStack matrices = context.getMatrices();
 		matrices.push();
 		// Over the car, whichever way it is turned
 		matrices.translate(0f, 0f, 600f);
 		drawList(context, panel);
-		drawSheet(context);
-		context.drawCenteredTextWithShadow(this.textRenderer, Text.translatable("golfgti.customs.hint"), 8 + panel + 8 + (int) (room / 2), 6, GREY);
+		drawSheet(context, 8 + panel + 8);
+		Text hint = Text.translatable("golfgti.customs.hint");
+		if (this.width >= 560 && this.textRenderer.getWidth(hint) < room - 8) {
+			context.drawCenteredTextWithShadow(this.textRenderer, hint, 8 + panel + 8 + (int) (room / 2), this.height - 48, GREY);
+		}
 		matrices.pop();
 	}
 
@@ -375,7 +378,7 @@ public class CustomsScreen extends Screen {
 		matrices.translate(x, y, 300f);
 		matrices.scale(scale, scale, -scale);
 		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180f));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-9f));
+		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-7f));
 		// The renderer turns the car to its heading in the world; turn it back, then to where the floor has it
 		float yaw = MathHelper.lerpAngleDegrees(delta, this.car.prevYaw, this.car.getYaw());
 		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(MathHelper.lerp(delta, this.prevSpin, this.spin) + yaw));
@@ -488,31 +491,38 @@ public class CustomsScreen extends Screen {
 		}
 	}
 
-	/** How the car would do on the road as it stands in the workshop, against how it does now. */
-	private void drawSheet(DrawContext context) {
+	/** How the car would do on the road as it stands in the workshop, against how it does now: a strip along the floor. */
+	private void drawSheet(DrawContext context, int left) {
 		long now = this.car.getFittedMods();
 		long then = this.car.previewMods;
 		float[] have = {Tuning.statSpeed(now), Tuning.statAcceleration(now), Tuning.statBraking(now), Tuning.statHandling(now)};
 		float[] get = {Tuning.statSpeed(then), Tuning.statAcceleration(then), Tuning.statBraking(then), Tuning.statHandling(then)};
 		String[] names = {"speed", "acceleration", "braking", "handling"};
-		int w = 150;
-		int h = 12 + names.length * 14 + 4;
-		int x = this.width - w - 8;
-		int y = this.height - h - 8;
+		int w = this.width - left - 8;
+		int h = 28;
+		int y = this.height - h - 6;
 		RenderSystem.enableBlend();
-		context.drawTexture(SKIN, x, y, w, h, 0f, 160f, 128, 96, 256, 256);
-		context.fill(x, y, x + w, y + 1, ORANGE);
-		int barX = x + 74;
-		int barW = w - 74 - 8;
+		context.drawTexture(SKIN, left, y, w, h, 0f, 160f, 128, 96, 256, 256);
+		context.fill(left, y, left + w, y + 1, ORANGE);
+		int cell = (w - 6) / names.length;
 		for (int i = 0; i < names.length; i++) {
-			int rowY = y + 8 + i * 14;
-			context.drawText(this.textRenderer, Text.translatable("golfgti.customs.stat." + names[i]), x + 8, rowY, WHITE, true);
-			context.drawTexture(SKIN, barX, rowY + 1, barW, 6, 0f, 112f, 120, 8, 256, 256);
+			int x = left + 6 + i * cell;
+			int barW = cell - 6;
+			// Long words in some languages are set a little smaller rather than run into the next bar
+			Text name = Text.translatable("golfgti.customs.stat." + names[i]);
+			float fit = Math.min(1f, (float) barW / Math.max(1, this.textRenderer.getWidth(name)));
+			MatrixStack matrices = context.getMatrices();
+			matrices.push();
+			matrices.translate(x, y + 6 + (1f - fit) * 4f, 0f);
+			matrices.scale(fit, fit, 1f);
+			context.drawText(this.textRenderer, name, 0, 0, WHITE, true);
+			matrices.pop();
+			context.drawTexture(SKIN, x, y + 18, barW, 6, 0f, 112f, 120, 8, 256, 256);
 			float low = Math.min(have[i], get[i]);
 			float high = Math.max(have[i], get[i]);
-			bar(context, barX, rowY + 1, barW, 0f, low, 120f);
+			bar(context, x, y + 18, barW, 0f, low, 120f);
 			if (high - low > 0.004f) {
-				bar(context, barX, rowY + 1, barW, low, high, get[i] > have[i] ? 128f : 136f);
+				bar(context, x, y + 18, barW, low, high, get[i] > have[i] ? 128f : 136f);
 			}
 		}
 		RenderSystem.disableBlend();

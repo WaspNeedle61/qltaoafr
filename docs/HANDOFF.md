@@ -214,3 +214,25 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
 - Client: `CarMesh` splits `body_paint`, `body` and `glass` quads at the two planes on load and classifies every quad by section; `setCut(mask)` leaves sections out for the car, `setOnly(section)` draws one for wreckage (`DebrisRenderer.drawShell`). Anything drawn outside `GolfRenderer.render` must leave both at 0.
 - Checked in-game: each section missing alone and all together; a wall at about 120 km/h (front clip off, crumpled, car on fire) and at 180 km/h (all three sections as wreckage); TNT behind the car (rear clip); a pickaxe on the side (glass, mirror, dents, door off); a sword (tyre); an iron block (roof back). Not checked: the roof peeling in a rollover, a broadside, lightning, mobs, arrows, saved worlds reloading torn cars, a second client.
 - Known limits: the rear clip keeps the stretch of roof above it, so a car that has lost only its roof still has a hoop over the back seat; door window frames stay on the doors; the hitbox and mass do not shrink with the car.
+
+## 1.8.0: Golf Customs
+
+- `tuning/Tuning.java` is the whole catalogue: slots, options, prices and what each does to the physics. A car carries
+  it as one long (`Mods` in NBT, three bits a slot); `GolfEntity.getMods()` is read by `simulate()`, the renderer and
+  the sounds. `tuning/Customs.java` is the server-side till; `block/CustomsWorkbenchBlock` opens the sheet
+  (`OpenCustomsPayload`), `client/CustomsScreen` is the sheet and sends `TunePayload` orders.
+- While the sheet is open the client sets `previewing`/`previewMods`/`previewColor` on the car, so the car in the
+  world wears the preview too; `getFittedMods()` is what is really there.
+- Parts: `tools/gen_customs.py` writes `models/entity/golf_customs.json` and its atlas; `CarMesh.loadCustoms` adds
+  them to the Golf's parts as `mod_<part>`. They are drawn with `CarMesh.CUSTOMS` / `CUSTOMS_PAINT` after everything
+  that uses the Golf's own atlas (one buffer at a time: see the order in `GolfRenderer.render`). Finishes and liveries
+  are overlays mapped by position in `CarMesh.drawOverlay`.
+- Art, block models, recipes: `tools/gen_customs_art.py`. Sounds: `tools/gen_customs_sounds.py`. Language and
+  `sounds.json` entries: `tools/gen_customs_lang.py`.
+- Checked in-game under Xvfb (dev server and client): every body part, wheel, finish, livery, neon and tint renders;
+  the sheet opens from the workbench, previews, buys with emeralds in survival (and refuses when short), is free in
+  creative; the captured audio shows the workshop sounds playing. Not checked: how the performance parts feel on the
+  road (the multipliers are applied in `simulate()` but nobody has driven them), the turbo and exhaust sounds while
+  driving, the three horns, custom parts on a crashed or torn car, a second client, and the sounds by ear.
+- Known gaps: wreckage of a torn-off custom bumper is drawn as the standard one; rim colour on the standard alloys
+  tints the whole rim; the order sheet is laid out for GUI scales 2 and 3 at 16:9.
