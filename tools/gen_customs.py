@@ -4,13 +4,14 @@ Parts and paintwork of the customs workshop: bumpers, skirts, spoilers, bonnet s
 exhausts and underglow tubes, with the texture atlas they share, and the overlays that give the paint its finishes
 and liveries.
 
-Writes models/entity/golf_customs.json and coupe_customs.json in the format of the car meshes (CarMesh loads a
+Writes models/entity/golf_customs.json and <vehicle>_customs.json in the format of the car meshes (CarMesh loads a
 car's parts beside its own, named mod_<part>), textures/entity/golf_customs.png and golf_customs_paint.png, and the
 customs_*.png and livery_*.png overlays. Coordinates are the car's: metres, +x left, +y up, +z forward, wheels in
 their own frame with the axle along x and the outer face on +x.
 
-The Golf's parts are drawn to its known dimensions and take the place of its standard bumpers. The Porsche 944's
-are fitted to its mesh as tools/gen_fleet.py wrote it, and go on beside what it has: run this after gen_fleet.py.
+The Golf's parts are drawn to its known dimensions and take the place of its standard bumpers. Those of the
+Porsche 944 and the Mercedes-Benz 190 E are fitted to their meshes as tools/gen_fleet.py wrote them, and go on
+beside what they have: run this after gen_fleet.py.
 
 Run from the repository root: python3 tools/gen_customs.py   (needs numpy and Pillow)
 """
@@ -1159,7 +1160,7 @@ def livery_side(kind):
     return both
 
 
-# ------------------------------------------------------------------ the Porsche 944, fitted to its own mesh
+# ------------------------------------------------------------------ fleet cars, fitted to their own meshes
 
 class Stock:
     """A fleet vehicle's mesh as tools/gen_fleet.py wrote it, to measure and fit parts to."""
@@ -1349,11 +1350,13 @@ def coupe_spoilers(mesh, stock):
     def h(x, z):
         return stock.height(top, x, z, deck)
 
-    # 1: a lip carrying the roof line out over the top of the glass
+    # 1: a lip carrying the roof line out over the top of the rear glass, be it a hatch's or a saloon's
     pts = [p for quad, _ in stock.quads(["hatch_glass"]) for p in quad]
+    if not pts:
+        pts = [p for quad, _ in stock.quads(["glass"]) for p in quad if p[2] < -0.3 and abs(p[0]) < 0.5]
     crest = max(pts, key=lambda p: p[1])
     zt = crest[2]
-    hw = stock.side(["body_paint", "hatch_glass", "hatch"], zt, crest[1] - 0.08, crest[1] + 0.05, 0.7) * 0.88
+    hw = stock.side(["body_paint", "hatch_glass", "hatch", "glass"], zt, crest[1] - 0.08, crest[1] + 0.05, 0.7) * 0.88
     ya = h(0.0, zt + 0.05)
     mesh.begin("spoiler_1", (0.0, ya - 0.08, zt - 0.05), (ya - 0.06, ya + 0.03))
     sections = []
@@ -1473,8 +1476,8 @@ def coupe_neon(mesh, stock, wheels, radius):
     mesh.box((-wide + 0.14, y - 0.014, back - 0.028), (wide - 0.14, y + 0.014, back), "neon")
 
 
-def coupe(atlas):
-    stock = Stock("coupe")
+def fitted(atlas, vehicle):
+    stock = Stock(vehicle)
     mesh = Mesh(atlas)
     wheel_at = stock.anchors["wheels"]
     radius = stock.anchors["wheel_radius"]
@@ -1485,7 +1488,7 @@ def coupe(atlas):
     coupe_bonnets(mesh, stock)
     coupe_exhausts(mesh, stock)
     coupe_neon(mesh, stock, wheel_at, radius)
-    # The alloys, tyres and brakes are the Golf's, made to the size of the 944's wheels
+    # The alloys, tyres and brakes are the Golf's, made to the size of this car's wheels
     wheels(mesh)
     brakes(mesh)
     across = stock.bounds(["tyre"])[1][0] / TYRE_HALF
@@ -1502,6 +1505,10 @@ def coupe(atlas):
 
 
 # ------------------------------------------------------------------ main
+
+# Fleet cars the workshop takes in besides the Golf: the Porsche 944 and the Mercedes-Benz 190 E
+FITTED = ("coupe", "saloon")
+
 
 def golf(atlas):
     mesh = Mesh(atlas)
@@ -1530,8 +1537,9 @@ def main():
     os.makedirs(ENTITY_TEX, exist_ok=True)
     atlas = build_atlas()
     write(golf(atlas), "golf_customs", {})
-    # The 944's parts go on beside its standard bumpers rather than in their place
-    write(coupe(atlas), "coupe_customs", {"additive": 1})
+    # A fleet car's parts go on beside its standard bumpers rather than in their place
+    for vehicle in FITTED:
+        write(fitted(atlas, vehicle), vehicle + "_customs", {"additive": 1})
     save(atlas.image, "golf_customs.png")
     save(paint_shade(), "golf_customs_paint.png")
     save(flake(), "customs_flake.png")
