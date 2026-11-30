@@ -198,11 +198,11 @@
     -3.018
    ],
    "nose": 2.938,
-   "tail": -3.179,
-   "half_width": 1.041,
+   "tail": -3.181,
+   "half_width": 1.044,
    "roll_pivot": 0.899,
    "headroom": 1.668,
-   "door_x": 1.791
+   "door_x": 1.794
   },
   {
    "id": "coupe",
