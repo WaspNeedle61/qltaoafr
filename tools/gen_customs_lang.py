@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Adds the customs workshop's entries to the language files and to sounds.json. Existing keys are left as they are, so
-it is safe to run again after adding an option to dev.golfgti.tuning.Tuning.
+Writes the customs workshop's entries into the language files, and adds its sounds to sounds.json. Safe to run
+again after adding an option to dev.golfgti.tuning.Tuning; other keys in the language files are left alone.
 
 Run from the repository root: python3 tools/gen_customs_lang.py
 """
@@ -12,6 +12,7 @@ from collections import OrderedDict
 ASSETS = os.path.join("src", "main", "resources", "assets", "golfgti")
 
 SLOTS = OrderedDict([
+    ("repair", ("Repair", "Ремонт", None)),
     ("paint", ("Respray", "Покраска", None)),
     ("finish", ("Paint Finish", "Тип покрытия", [
         ("Gloss", "Глянец"), ("Metallic", "Металлик"), ("Pearlescent", "Перламутр"), ("Matte", "Матовое"), ("Chrome", "Хром")])),
@@ -63,6 +64,40 @@ SLOTS = OrderedDict([
         ("Standard", "Стандартный"), ("Sport Air Horn", "Спортивный пневмосигнал"), ("Truck Horn", "Гудок грузовика"), ("Classic Klaxon", "Классический клаксон")])),
 ])
 
+# Names a slot's options go by on other vehicles: <slot>_<variant>, as dev.golfgti.tuning.Tuning.variant has it. A name
+# of its own for the slot comes first where the truck has one.
+VARIANTS = OrderedDict([
+    ("engine_coupe", (None, [
+        ("Standard 3.0 16V", "Стандартный 3.0 16V"), ("Stage 1: Chip & Exhaust", "Ступень 1: чип и выпуск"), ("Stage 2: Ported Head & Cams", "Ступень 2: головка и распредвалы"),
+        ("Stage 3: 3.2 Stroker", "Ступень 3: 3.2 строкер"), ("Stage 4: Race Build", "Ступень 4: гоночный")])),
+    ("engine_saloon", (None, [
+        ("Standard 2.0 8V", "Стандартный 2.0 8V"), ("Stage 1: Chip & Cam", "Ступень 1: чип и распредвал"), ("Stage 2: 2.3-16 Head", "Ступень 2: головка 2.3-16"),
+        ("Stage 3: 2.5-16 Evolution", "Ступень 3: 2.5-16 Evolution"), ("Stage 4: Race Build", "Ступень 4: гоночный")])),
+    ("engine_pickup", (None, [
+        ("Standard 5.9 Magnum V8", "Стандартный 5.9 Magnum V8"), ("Stage 1: Intake & Tune", "Ступень 1: впуск и настройка"), ("Stage 2: Headers & Cam", "Ступень 2: коллекторы и распредвал"),
+        ("Stage 3: 6.6 Stroker", "Ступень 3: 6.6 строкер"), ("Stage 4: Race Build", "Ступень 4: гоночный")])),
+    ("front_bumper_offroad", (None, [
+        ("Standard", "Стандартный"), ("Bull Bar", "Кенгурятник"), ("Winch Bumper", "Силовой бампер с лебёдкой"), ("Pre-Runner Bar & Lamps", "Дуга с фарами")])),
+    ("rear_bumper_offroad", (None, [
+        ("Standard", "Стандартный"), ("Tow Hitch & Step Bar", "Фаркоп и подножка"), ("Steel Recovery Bumper", "Силовой задний бампер")])),
+    ("skirts_offroad", (("Side Steps", "Подножки"), [
+        ("None", "Нет"), ("Chrome Nerf Bars", "Хромированные трубы"), ("Rock Sliders & Fender Flares", "Силовые пороги и расширители")])),
+    ("spoiler_offroad", (("Bed", "Кузов"), [
+        ("Empty", "Пустой"), ("Roll Bar & Lamps", "Дуга с фарами"), ("Tonneau Cover", "Крышка кузова"), ("Expedition Rack & Spare", "Экспедиционная рама с запаской")])),
+    ("wheels_offroad", (None, [
+        ("Standard Alloys", "Стандартные"), ("Trail 5-Spoke", "Trail, 5 спиц"), ("Wire Mesh", "Сетчатые"),
+        ("Deep-Dish Steel", "Стальные с полкой"), ("Turbine", "Турбина"), ("Desert 8-Spoke", "Desert, 8 спиц")])),
+    ("exhaust_offroad", (None, [
+        ("Standard", "Стандартный"), ("Cat-Back Sport", "Спортивный глушитель"), ("Twin Tailpipes", "Двойной выхлоп"), ("Chrome Bed Stacks", "Хромированные трубы в кузове")])),
+    ("suspension_offroad", (None, [
+        ("Standard", "Стандартная"), ("Levelling Kit", "Выравнивающий комплект"), ("3-inch Lift", "Лифт 3 дюйма"),
+        ("5-inch Lift", "Лифт 5 дюймов"), ("Long-Travel Desert Kit", "Длинноходная подвеска")])),
+    ("tyres_offroad", (None, [
+        ("Standard", "Стандартные"), ("All-Terrain", "Вездеходные"), ("Mud-Terrain", "Грязевые"), ("Street", "Шоссейные")])),
+    ("armour_offroad", (None, [
+        ("None", "Нет"), ("Skid Plates", "Защита днища"), ("Frame Braces", "Усиление рамы"), ("Roll Cage", "Каркас безопасности")])),
+])
+
 PAINTS = OrderedDict([
     ("mars_red", ("Mars Red", "Красный «Марс»")), ("alpine_white", ("Alpine White", "Альпийский белый")), ("black", ("Black", "Чёрный")),
     ("diamond_silver", ("Diamond Silver", "Серебристый")), ("graphite", ("Graphite", "Графит")), ("royal_blue", ("Royal Blue", "Королевский синий")),
@@ -85,9 +120,10 @@ MISC = OrderedDict([
     ("golfgti.customs.stat.acceleration", ("Acceleration", "Разгон")),
     ("golfgti.customs.stat.braking", ("Braking", "Тормоза")),
     ("golfgti.customs.stat.handling", ("Handling", "Управляемость")),
-    ("golfgti.msg.customs_no_car", ("Park a Golf, a Porsche 944 or a Mercedes 190 E within reach of the workbench", "Поставьте Golf, Porsche 944 или Mercedes 190 E рядом с верстаком")),
+    ("golfgti.customs.stat.offroad", ("Off-Road", "Бездорожье")),
+    ("golfgti.msg.customs_no_car", ("Park a vehicle the workshop takes in within reach of the workbench", "Поставьте рядом с верстаком машину, которую принимает ателье")),
     ("golfgti.msg.customs_golf_only", ("The workshop has no parts for this vehicle", "Для этой машины в ателье нет деталей")),
-    ("golfgti.msg.customs_wreck", ("Put the car right before it comes in", "Сначала приведите машину в порядок")),
+    ("golfgti.msg.customs_wreck", ("Put out the fire and set it on its wheels first", "Сначала потушите машину и поставьте её на колёса")),
     ("golfgti.msg.customs_moving", ("Stop the car first", "Сначала остановите машину")),
     ("golfgti.msg.customs_short", ("That takes %s emeralds", "Нужно изумрудов: %s")),
     ("subtitles.golfgti.customs_ui", ("Workshop menu", "Меню ателье")),
@@ -116,6 +152,11 @@ def entries(lang):
         out["golfgti.customs.slot." + slot] = (en, ru)[lang]
         for i, option in enumerate(options or ()):
             out["golfgti.customs.%s.%d" % (slot, i)] = option[lang]
+    for key, (name, options) in VARIANTS.items():
+        if name:
+            out["golfgti.customs.slot." + key] = name[lang]
+        for i, option in enumerate(options):
+            out["golfgti.customs.%s.%d" % (key, i)] = option[lang]
     for key, names in PAINTS.items():
         out["golfgti.customs.paint." + key] = names[lang]
     return out
@@ -127,7 +168,7 @@ def main():
         with open(path, encoding="utf-8") as src:
             table = json.load(src, object_pairs_hook=OrderedDict)
         for key, value in entries(lang).items():
-            table.setdefault(key, value)
+            table[key] = value
         with open(path, "w", encoding="utf-8") as out:
             json.dump(table, out, ensure_ascii=False, indent=2)
             out.write("\n")
