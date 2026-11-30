@@ -495,8 +495,8 @@ public class CustomsScreen extends Screen {
 	private void drawSheet(DrawContext context, int left) {
 		long now = this.car.getFittedMods();
 		long then = this.car.previewMods;
-		float[] have = {Tuning.statSpeed(now), Tuning.statAcceleration(now), Tuning.statBraking(now), Tuning.statHandling(now)};
-		float[] get = {Tuning.statSpeed(then), Tuning.statAcceleration(then), Tuning.statBraking(then), Tuning.statHandling(then)};
+		float[] have = Tuning.stats(this.car.spec, now);
+		float[] get = Tuning.stats(this.car.spec, then);
 		String[] names = {"speed", "acceleration", "braking", "handling"};
 		int w = this.width - left - 8;
 		int h = 28;

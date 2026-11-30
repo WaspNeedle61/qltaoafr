@@ -40,6 +40,10 @@ public final class CarMesh {
 		float width;
 		/** Where the shell parts (front, rear, roof skin, roof lining), or null if it does not. */
 		float[] cuts;
+		/** Height of the roof. */
+		float top;
+		/** The workshop's bumpers go on beside the standard ones rather than in their place. */
+		boolean customsAdditive;
 		/** Per part, the section of the shell each quad belongs to. */
 		final Map<String, byte[]> sections = new HashMap<>();
 		/** Per section: its middle, and the height of its lowest point. */
@@ -138,17 +142,30 @@ public final class CarMesh {
 	public static final Identifier CUSTOMS = GolfGti.id("textures/entity/golf_customs.png");
 	public static final Identifier CUSTOMS_PAINT = GolfGti.id("textures/entity/golf_customs_paint.png");
 
-	/** The workshop's parts (tools/gen_customs.py) join the Golf's own, as mod_<part>; they are drawn with their own atlas. */
+	/**
+	 * The workshop's parts (tools/gen_customs.py) join a car's own, as mod_<part>; they are drawn with their own atlas.
+	 * The Golf's are in golf_customs.json, any other car's in <id>_customs.json.
+	 */
 	private static void loadCustoms(ResourceManager manager) {
-		Model golf = MODELS.get(VehicleSpec.GOLF.id);
-		Identifier location = GolfGti.id("models/entity/golf_customs.json");
-		try (Reader reader = manager.openAsReader(location)) {
-			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-			for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("parts").entrySet()) {
-				golf.parts.put("mod_" + entry.getKey(), floats(entry.getValue().getAsJsonArray()));
+		for (VehicleSpec spec : VehicleSpec.all()) {
+			Model model = MODELS.get(spec.id);
+			float[] shell = model.parts.get("body_paint");
+			for (int i = 1; shell != null && i < shell.length; i += i % QUAD_FLOATS == 16 ? 8 : 5) {
+				model.top = Math.max(model.top, shell[i]);
 			}
-		} catch (Exception e) {
-			LOGGER.error("Could not load car mesh {}", location, e);
+			Identifier location = GolfGti.id("models/entity/" + (spec == VehicleSpec.GOLF ? "golf" : spec.id) + "_customs.json");
+			if (manager.getResource(location).isEmpty()) {
+				continue;
+			}
+			try (Reader reader = manager.openAsReader(location)) {
+				JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+				for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("parts").entrySet()) {
+					model.parts.put("mod_" + entry.getKey(), floats(entry.getValue().getAsJsonArray()));
+				}
+				model.customsAdditive = root.has("anchors") && root.getAsJsonObject("anchors").has("additive");
+			} catch (Exception e) {
+				LOGGER.error("Could not load car mesh {}", location, e);
+			}
 		}
 	}
 
@@ -292,6 +309,10 @@ public final class CarMesh {
 			}
 			return new float[] {0f, (lo[1] + hi[1]) / 2f, (lo[2] + hi[2]) / 2f, lo[1]};
 		});
+	}
+
+	public static boolean customsAdditive() {
+		return current.customsAdditive;
 	}
 
 	public static Identifier texture() {
@@ -487,7 +508,7 @@ public final class CarMesh {
 						w = (x > 0f ? 0.5f : 0f) + 0.5f * Math.min(0.998f, Math.max(0.002f, down));
 					}
 					case OVER_ROOF -> {
-						skip |= y < 1.6f;
+						skip |= y < current.top - 0.09f;
 						u = x * 0.75f;
 						w = z * 0.75f;
 					}

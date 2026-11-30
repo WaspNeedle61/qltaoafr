@@ -1,7 +1,9 @@
 package dev.golfgti.tuning;
 
+import dev.golfgti.entity.VehicleSpec;
+
 /**
- * What the customs workshop can fit to a Golf. Every slot holds the number of the option fitted, 0 being the car as
+ * What the customs workshop can fit to a car it takes in. Every slot holds the number of the option fitted, 0 being the car as
  * it left the factory; all of them pack into one long, three bits a slot, which is what the car carries and saves.
  */
 public final class Tuning {
@@ -15,6 +17,11 @@ public final class Tuning {
 
 	public enum Group {
 		BODY, PERFORMANCE
+	}
+
+	/** The workshop takes in the cars it has parts for: the Golf and the Porsche 944. */
+	public static boolean fits(VehicleSpec spec) {
+		return spec == VehicleSpec.GOLF || spec.id.equals("coupe");
 	}
 
 	public enum Slot {
@@ -201,6 +208,13 @@ public final class Tuning {
 	}
 
 	// The four bars of the workshop's sheet, 0 to 1
+
+	/** Speed, acceleration, braking and handling of a car with these fittings; a standard Golf is the yardstick. */
+	public static float[] stats(VehicleSpec spec, long mods) {
+		boolean golf = spec == VehicleSpec.GOLF;
+		return new float[] {clamp(statSpeed(mods) + (golf ? 0 : 0.16)), clamp(statAcceleration(mods) + (golf ? 0 : 0.14)),
+				clamp(statBraking(mods) + (golf ? 0 : 0.08)), clamp(statHandling(mods) + (golf ? 0 : 0.10))};
+	}
 
 	public static float statSpeed(long mods) {
 		double power = enginePower(mods) * (1 + boost(mods));
