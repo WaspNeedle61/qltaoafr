@@ -105,6 +105,16 @@ public final class VehicleSpec {
 	public final double[] probes;
 	public final double probeHalf;
 
+	/** Whether the shell can be torn into sections, and where it parts. */
+	public final boolean tears;
+	/** Ahead of this the front clip: wings, engine bay and nose. */
+	public final double cutFront;
+	/** Behind this the rear clip: back seat, boot and tail. */
+	public final double cutRear;
+	/** Above this the roof with its pillars and glass, and above the second height the trim inside it. */
+	public final double cutRoof;
+	public final double cutLining;
+
 	private EntityType<GolfEntity> type;
 	private Item item;
 
@@ -174,6 +184,12 @@ public final class VehicleSpec {
 		this.rollPivot = json.get("roll_pivot").getAsFloat();
 		this.headroom = json.get("headroom").getAsFloat();
 		this.doorX = json.get("door_x").getAsDouble();
+		double[] cuts = json.has("cuts") ? doubles(json.getAsJsonArray("cuts")) : null;
+		this.tears = cuts != null;
+		this.cutFront = cuts != null ? cuts[0] : Double.NaN;
+		this.cutRear = cuts != null ? cuts[1] : Double.NaN;
+		this.cutRoof = cuts != null ? cuts[2] : Double.NaN;
+		this.cutLining = cuts != null ? cuts[3] : Double.NaN;
 		this.probeHalf = Math.max(0.7, this.halfWidth - 0.3);
 		// One probe at each end, and more along whatever length is left outside the hitbox
 		List<Double> at = new ArrayList<>();
@@ -206,7 +222,8 @@ public final class VehicleSpec {
 				 "front_axle": 1.428, "rear_axle": -1.542, "track": 0.858, "wheel_radius": 0.348,
 				 "seats": [[0.456, 0.33, -0.18], [-0.456, 0.33, -0.18], [0.432, 0.36, -1.26], [-0.432, 0.36, -1.26]],
 				 "exhaust": [-0.54, 0.29, -2.46], "nose": 2.36, "tail": -2.37, "half_width": 1.0,
-				 "roll_pivot": 0.85, "headroom": 1.59, "door_x": 1.75}
+				 "roll_pivot": 0.85, "headroom": 1.59, "door_x": 1.75,
+				 "cuts": [1.10, -0.75, 1.13, 1.50]}
 				""").getAsJsonObject());
 	}
 

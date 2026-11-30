@@ -32,12 +32,18 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.MovementType;
 import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LightningEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.DyeItem;
+import net.minecraft.item.MaceItem;
+import net.minecraft.item.MiningToolItem;
+import net.minecraft.item.SwordItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -191,6 +197,13 @@ public class GolfEntity extends Entity {
 	private static final int P_WHEELS = P_WHEEL * 15;
 	private static final int P_PANELS = P_BONNET | P_BUMPER_F | P_BUMPER_R | P_DOOR_L | P_DOOR_R | P_HATCH;
 	private static final int P_GLASS = P_HEAD_L | P_HEAD_R | P_TAIL_L | P_TAIL_R | P_WINDSCREEN | P_REAR_GLASS | P_GLASS_L | P_GLASS_R;
+	// The shell itself comes apart in three sections: ahead of the bulkhead, behind the doors, and the roof
+	public static final int P_FRONT_CLIP = 1 << 25;
+	public static final int P_REAR_CLIP = 1 << 26;
+	public static final int P_ROOF = 1 << 27;
+	public static final int P_SHELL = P_FRONT_CLIP | P_REAR_CLIP | P_ROOF;
+	private static final int P_WITH_FRONT = P_BONNET | P_BUMPER_F | P_WHEEL | P_WHEEL << 1 | P_HEAD_L | P_HEAD_R | P_RADIATOR;
+	private static final int P_WITH_REAR = P_HATCH | P_BUMPER_R | P_WHEEL << 2 | P_WHEEL << 3 | P_TAIL_L | P_TAIL_R | P_REAR_GLASS;
 
 	/** Above this speed (m/s) a block-high ledge is no longer climbed: it launches the car. */
 	private static final float VAULT_SPEED = 12f;
@@ -339,6 +352,8 @@ public class GolfEntity extends Entity {
 	private int fireAge;
 	// Exact values behind the coarsely synced trackers
 	private float tempExact;
+	/** Set while a blow from a tool or a mob is applied, which shoves no other car about. */
+	private boolean vandal;
 	private float tyreWearExact;
 	private float padWearExact;
 	/** The player the car was first locked by; nobody else can have a key cut for it. */
@@ -2020,6 +2035,32 @@ public class GolfEntity extends Entity {
 		if (ignites) {
 			parts |= P_FIRE;
 		}
+		// A hit that is hard enough takes a whole section of the shell with it
+		int torn = 0;
+		if (solid && this.spec.tears && !this.vandal && severity >= MIN_IMPACT) {
+			float[] before = zones();
+			boolean weakNose = Math.max(before[Z_FRONT_L], before[Z_FRONT_R]) >= 0.95f;
+			boolean weakTail = Math.max(before[Z_REAR_L], before[Z_REAR_R]) >= 0.95f;
+			// Head-on at about 100 km/h, or at half that into a nose that is already a write-off
+			if (contactF > 0.75f && (severity > 27f || weakNose && severity > 15f)) {
+				torn |= P_FRONT_CLIP;
+			}
+			if (contactF < -0.75f && (severity > 27f || weakTail && severity > 15f)) {
+				torn |= P_REAR_CLIP;
+			}
+			// Broadside into something that does not give, the shell breaks its back behind the doors
+			if (Math.abs(contactL) > 0.75f && severity > 19f) {
+				torn |= P_REAR_CLIP;
+			}
+			// Beyond 160 km/h nothing holds together
+			if (severity > 44f) {
+				torn |= P_SHELL;
+			}
+		}
+		// A roof that is already flat is peeled off by the next blow
+		if (solid && this.spec.tears && roof > 0f && zones[Z_ROOF] >= 1f && (roof > 0.3f || this.random.nextFloat() < 0.4f)) {
+			torn |= P_ROOF;
+		}
 		int broke = parts & ~getParts();
 		if ((broke & P_FIRE) != 0) {
 			this.fireAge = 0;
@@ -2052,6 +2093,11 @@ public class GolfEntity extends Entity {
 		float force = MathHelper.clamp(Math.max(severity / 30f, roof * 3f), 0.3f, 1.6f);
 		spawnDebris(broke, thrown, force, getChar());
 		shed(shedNow, thrown, force);
+		for (int section : new int[] {P_FRONT_CLIP, P_REAR_CLIP, P_ROOF}) {
+			if ((torn & section) != 0) {
+				tearShell(section, thrown, force);
+			}
+		}
 		if (solid && (severity >= MIN_IMPACT || roof > 0f)) {
 			Vec3d at = roof > 0f && severity < MIN_IMPACT ? getPos().add(0, 0.3, 0) : toWorld(contactL * 0.9 * this.spec.halfWidth, 0.8, contactF * 0.9 * (contactF > 0 ? this.spec.nose : -this.spec.tail));
 			int kinds = FX_METAL | FX_SPARKS | ((broke & P_GLASS) != 0 ? FX_GLASS : 0);
@@ -2074,7 +2120,7 @@ public class GolfEntity extends Entity {
 				}
 			}
 		}
-		if (severity >= MIN_IMPACT && solid) {
+		if (severity >= MIN_IMPACT && solid && !this.vandal) {
 			shuntOtherCars(forward, lateral, contactF, contactL);
 		}
 	}
@@ -2264,6 +2310,216 @@ public class GolfEntity extends Entity {
 		playSound(GolfGti.CRASH, 0.5f, 1.3f);
 	}
 
+	/**
+	 * Tears a whole section off the shell: the front clip, everything behind the doors, or the roof. It takes with it
+	 * what is bolted to it, and what the car cannot do without: the engine at one end, the fuel tank at the other.
+	 */
+	private void tearShell(int section, Vec3d thrown, float force) {
+		if (!this.spec.tears || !(getWorld() instanceof ServerWorld world) || (this.dataTracker.get(PARTS) & section) != 0) {
+			return;
+		}
+		int parts = this.dataTracker.get(PARTS);
+		int loose = getLoose();
+		int record = parts | (isLoose(L_EXHAUST_LOST) ? DebrisEntity.NO_EXHAUST : 0);
+		long crush = this.dataTracker.get(DAMAGE);
+		int kind;
+		double along;
+		double height;
+		if (section == P_FRONT_CLIP) {
+			kind = DebrisEntity.FRONT_CLIP;
+			along = (this.spec.cutFront + this.spec.nose) / 2;
+			height = 0.25;
+			parts |= P_FRONT_CLIP | P_WITH_FRONT;
+			loose &= ~(L_BONNET | L_BUMPER_F);
+			this.dataTracker.set(ENGINE_HEALTH, 0f);
+			this.dataTracker.set(ENGINE, ENGINE_OFF);
+			if (getFuel() > 0.5f) {
+				// The fuel line is pulled apart
+				parts |= P_FUEL_LEAK;
+			}
+		} else if (section == P_REAR_CLIP) {
+			kind = DebrisEntity.REAR_CLIP;
+			along = (this.spec.cutRear + this.spec.tail) / 2;
+			height = 0.25;
+			parts = (parts | P_REAR_CLIP | P_WITH_REAR) & ~P_FUEL_LEAK;
+			loose = loose & ~(L_HATCH | L_BUMPER_R | L_EXHAUST_HANGING) | L_EXHAUST_LOST;
+			// The tank goes with it
+			this.dataTracker.set(FUEL, 0f);
+		} else {
+			kind = DebrisEntity.ROOF;
+			along = (this.spec.cutFront + this.spec.cutRear) / 2;
+			height = this.spec.cutRoof;
+			parts |= P_ROOF | P_WINDSCREEN | P_GLASS_L | P_GLASS_R;
+			float[] zones = zones();
+			zones[Z_ROOF] = 0f;
+			setZones(zones);
+		}
+		this.dataTracker.set(PARTS, parts);
+		this.dataTracker.set(LOOSE, loose);
+
+		Vec3d at = toWorld(0, height, along);
+		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
+		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
+		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, world);
+		debris.setup(kind, getColor(), getChar(), this.spec);
+		debris.setShell(record, crush);
+		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw(), 0f);
+		debris.setVelocity(thrown.x * 0.8 + out.x * 0.14 * force, (section == P_ROOF ? 0.42 : 0.14) * force, thrown.z * 0.8 + out.z * 0.14 * force);
+		world.spawnEntity(debris);
+
+		if (section == P_REAR_CLIP) {
+			// Whoever sat in the back goes with it, and so does the luggage
+			List<Entity> riders = List.copyOf(getPassengerList());
+			for (int seat = riders.size() - 1; seat >= 0; seat--) {
+				if (this.spec.seats[Math.min(seat, this.spec.seats.length - 1)][2] < this.spec.cutRear) {
+					Entity passenger = riders.get(seat);
+					passenger.stopRiding();
+					passenger.requestTeleport(at.x, at.y + 0.8, at.z);
+					passenger.damage(getDamageSources().flyIntoWall(), 4f);
+				}
+			}
+			ItemScatterer.spawn(world, BlockPos.ofFloored(at), this.trunk);
+			this.trunk.clear();
+		}
+		playSound(GolfGti.CRASH, 1.3f, 0.5f + this.random.nextFloat() * 0.15f);
+		sendFx(at.add(0, 0.6, 0), thrown, 40f, FX_METAL | FX_SPARKS | (section == P_ROOF ? FX_GLASS : 0));
+	}
+
+	/** Seats that are still there to be sat in. */
+	private int seatCount() {
+		if (!isBroken(P_REAR_CLIP)) {
+			return this.spec.seats.length;
+		}
+		int count = 0;
+		for (double[] seat : this.spec.seats) {
+			if (seat[2] >= this.spec.cutRear) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/** An iron block replaces one missing section of the shell with everything that belongs on it. */
+	private void refit() {
+		int parts = this.dataTracker.get(PARTS);
+		float[] zones = zones();
+		if ((parts & P_FRONT_CLIP) != 0) {
+			parts &= ~(P_FRONT_CLIP | P_WITH_FRONT | P_TYRE | P_TYRE << 1 | P_FUEL_LEAK);
+			zones[Z_FRONT_L] = zones[Z_FRONT_R] = 0f;
+			this.dataTracker.set(ENGINE_HEALTH, Math.max(getEngineHealth(), 0.6f));
+		} else if ((parts & P_REAR_CLIP) != 0) {
+			parts &= ~(P_REAR_CLIP | P_WITH_REAR | P_TYRE << 2 | P_TYRE << 3);
+			zones[Z_REAR_L] = zones[Z_REAR_R] = 0f;
+			this.dataTracker.set(LOOSE, getLoose() & ~(L_EXHAUST_LOST | L_EXHAUST_HANGING));
+		} else {
+			parts &= ~(P_ROOF | P_WINDSCREEN | P_GLASS_L | P_GLASS_R);
+			zones[Z_ROOF] = 0f;
+		}
+		setZones(zones);
+		this.dataTracker.set(PARTS, parts);
+	}
+
+	/** Where something stands relative to the car: forward and to the left, as a direction. */
+	private float[] bearing(Vec3d from) {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double dx = from.x - getX();
+		double dz = from.z - getZ();
+		double forward = dx * fx + dz * fz;
+		double left = dx * fz - dz * fx;
+		double length = Math.max(1.0e-3, Math.sqrt(forward * forward + left * left));
+		return new float[] {(float) (forward / length), (float) (left / length), (float) forward, (float) left};
+	}
+
+	/** A blow from outside, such as a mob's or a hammer's: it dents the side it lands on. */
+	private void batter(Vec3d from, float severity) {
+		float[] dir = bearing(from);
+		this.vandal = true;
+		applyImpact(-dir[0] * severity, -dir[1] * severity, 0, 0, true);
+		this.vandal = false;
+	}
+
+	private void breakGlass(int pane, Vec3d from) {
+		this.dataTracker.set(PARTS, this.dataTracker.get(PARTS) | pane);
+		playSound(SoundEvents.BLOCK_GLASS_BREAK, 0.9f, 0.9f + this.random.nextFloat() * 0.2f);
+		Vec3d at = getPos().add(from.subtract(getPos()).multiply(0.4)).add(0, 1.0, 0);
+		sendFx(at, Vec3d.ZERO, 8f, FX_GLASS);
+	}
+
+	/**
+	 * A pickaxe, axe, shovel, hoe or mace taken to the car. Lamps and glass on the side the blows land go first; after
+	 * that each blow dents the metal, and a panel that has been beaten far enough comes away.
+	 */
+	private void smash(PlayerEntity player, ItemStack tool) {
+		float[] dir = bearing(player.getPos());
+		boolean front = dir[2] > this.spec.nose * 0.55;
+		boolean rear = dir[2] < this.spec.tail * 0.55;
+		boolean left = dir[1] > 0;
+		boolean above = player.getY() > getY() + 1.2;
+		tool.damage(1, player, EquipmentSlot.MAINHAND);
+		int[] fragile = above ? new int[] {P_WINDSCREEN, P_REAR_GLASS}
+				: front ? new int[] {left ? P_HEAD_L : P_HEAD_R, left ? P_HEAD_R : P_HEAD_L, P_WINDSCREEN}
+				: rear ? new int[] {left ? P_TAIL_L : P_TAIL_R, left ? P_TAIL_R : P_TAIL_L, P_REAR_GLASS}
+				: new int[] {left ? P_GLASS_L : P_GLASS_R};
+		for (int pane : fragile) {
+			if (!isBroken(pane)) {
+				breakGlass(pane, player.getPos());
+				return;
+			}
+		}
+		if (above) {
+			this.vandal = true;
+			applyImpact(0, 0, 0, 0.12f, true);
+			this.vandal = false;
+			return;
+		}
+		batter(player.getPos(), 7.5f);
+		Vec3d away = getPos().subtract(player.getPos()).multiply(1, 0, 1);
+		Vec3d thrown = away.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : away.normalize().multiply(-0.12);
+		if (front && Math.max(getZoneDamage(Z_FRONT_L), getZoneDamage(Z_FRONT_R)) > 0.8f) {
+			tearOff(isBroken(P_BUMPER_F) ? P_BONNET : P_BUMPER_F, thrown, 0.5f);
+		} else if (rear && Math.max(getZoneDamage(Z_REAR_L), getZoneDamage(Z_REAR_R)) > 0.8f) {
+			tearOff(isBroken(P_BUMPER_R) ? P_HATCH : P_BUMPER_R, thrown, 0.5f);
+		} else if (!front && !rear) {
+			int mirror = left ? L_MIRROR_L : L_MIRROR_R;
+			if (!isLoose(mirror) && !isBroken(left ? P_DOOR_L : P_DOOR_R)) {
+				this.dataTracker.set(LOOSE, getLoose() | mirror);
+				shed(mirror, thrown, 0.5f);
+			}
+			if (getZoneDamage(left ? Z_SIDE_L : Z_SIDE_R) > 0.8f) {
+				tearOff(left ? P_DOOR_L : P_DOOR_R, thrown, 0.5f);
+			}
+		}
+	}
+
+	/** A sword or shears let the air out of the nearest tyre. */
+	private void slash(PlayerEntity player, ItemStack blade) {
+		float[] dir = bearing(player.getPos());
+		int wheel = (dir[2] > 0 ? 0 : 2) + (dir[1] > 0 ? 0 : 1);
+		if (this.spec.tracked || isTyreFlat(wheel) || isWheelLost(wheel)) {
+			playSound(SoundEvents.ENTITY_IRON_GOLEM_DAMAGE, 0.5f, 1.6f);
+			return;
+		}
+		blade.damage(1, player, EquipmentSlot.MAINHAND);
+		this.dataTracker.set(PARTS, this.dataTracker.get(PARTS) | P_TYRE << wheel);
+		playSound(GolfGti.BURST, 0.8f, 1.1f + this.random.nextFloat() * 0.2f);
+	}
+
+	/** Lightning burns out the electrics, scorches the paint and sets light to whatever fuel there is. */
+	@Override
+	public void onStruckByLightning(ServerWorld world, LightningEntity lightning) {
+		this.dataTracker.set(LIGHTS, LIGHTS_OFF);
+		this.dataTracker.set(RADIO_TRACK, "");
+		this.dataTracker.set(ENGINE, ENGINE_OFF);
+		this.dataTracker.set(ENGINE_HEALTH, Math.min(getEngineHealth(), 0.5f));
+		this.dataTracker.set(CHAR, Math.min(1f, getChar() + 0.2f));
+		this.dataTracker.set(PARTS, this.dataTracker.get(PARTS) | P_HEAD_L | P_HEAD_R | P_TAIL_L | P_TAIL_R);
+		if (getFuel() > 0.5f) {
+			ignite(40 + this.random.nextInt(120));
+		}
+	}
+
 	/** The loose flags that stop meaning anything once the given panels are gone. */
 	private static int looseBitsOf(int parts) {
 		return ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
@@ -2373,6 +2629,12 @@ public class GolfEntity extends Entity {
 		// The shell keeps burning for a while
 		this.fireAge = 300;
 		spawnDebris(parts & ~before, new Vec3d((this.random.nextFloat() - 0.5f) * 0.3, 0, (this.random.nextFloat() - 0.5f) * 0.3), 1.8f, 1f);
+		// The blast opens the shell up: more often than not the roof goes, and as often as not an end with it
+		for (int section : new int[] {P_ROOF, P_FRONT_CLIP, P_REAR_CLIP}) {
+			if (this.random.nextFloat() < (section == P_ROOF ? 0.8f : 0.5f)) {
+				tearShell(section, new Vec3d((this.random.nextFloat() - 0.5f) * 0.4, 0, (this.random.nextFloat() - 0.5f) * 0.4), 1.7f);
+			}
+		}
 		sendFx(getPos().add(0, 0.8, 0), Vec3d.ZERO, 60f, FX_METAL | FX_GLASS | FX_SPARKS | FX_BLAST);
 		// With nobody left inside, the server simulates the shell being thrown into the air
 		upset((this.random.nextFloat() - 0.5f) * 50f, (this.random.nextFloat() - 0.5f) * 20f, 0.55 + this.random.nextFloat() * 0.25);
@@ -2398,6 +2660,17 @@ public class GolfEntity extends Entity {
 				keep |= parts & (P_WHEEL << wheel);
 			}
 		}
+		// Ingots beat out dents; a section that was torn off has to be replaced whole
+		keep |= parts & P_SHELL;
+		if ((parts & P_FRONT_CLIP) != 0) {
+			keep |= parts & P_WITH_FRONT;
+		}
+		if ((parts & P_REAR_CLIP) != 0) {
+			keep |= parts & P_WITH_REAR;
+		}
+		if ((parts & P_ROOF) != 0) {
+			keep |= parts & P_WINDSCREEN;
+		}
 		setZones(zones);
 		// Catches, mirrors and the exhaust are refitted along with the corner they belong to
 		int loose = getLoose();
@@ -2408,7 +2681,12 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(SCRAPES, Math.max(0, (scrapes & 0xFF) - 64) | Math.max(0, (scrapes >> 8 & 0xFF) - 64) << 8 | Math.max(0, (scrapes >> 16 & 0xFF) - 64) << 16);
 		this.tyreWearExact = Math.max(0f, this.tyreWearExact - 0.5f);
 		this.dataTracker.set(PARTS, parts & keep);
-		this.dataTracker.set(ENGINE_HEALTH, Math.min(1f, getEngineHealth() + 0.25f));
+		if ((parts & P_REAR_CLIP) != 0) {
+			this.dataTracker.set(LOOSE, getLoose() | L_EXHAUST_LOST);
+		}
+		if ((parts & P_FRONT_CLIP) == 0) {
+			this.dataTracker.set(ENGINE_HEALTH, Math.min(1f, getEngineHealth() + 0.25f));
+		}
 		this.dataTracker.set(CHAR, Math.max(0f, getChar() - 0.25f));
 		this.fuse = -1;
 	}
@@ -2416,7 +2694,7 @@ public class GolfEntity extends Entity {
 	/** Keeps invisible light blocks where the headlights land so the road ahead is really lit. */
 	private void updateGlow() {
 		Set<BlockPos> wanted = new HashSet<>();
-		if (getLights() == LIGHTS_LOW && !isRemoved() && !(isBroken(P_HEAD_L) && isBroken(P_HEAD_R))) {
+		if (getLights() == LIGHTS_LOW && !isRemoved() && !(isBroken(P_HEAD_L) && isBroken(P_HEAD_R)) && !isBroken(P_FRONT_CLIP)) {
 			World world = getWorld();
 			double yaw = Math.toRadians(getYaw());
 			double fx = -Math.sin(yaw);
@@ -2829,6 +3107,17 @@ public class GolfEntity extends Entity {
 			}
 			return ActionResult.success(world.isClient);
 		}
+		if (stack.isOf(Items.IRON_BLOCK) && isBroken(P_SHELL) && !isBroken(P_FIRE)) {
+			if (!world.isClient) {
+				refit();
+				if (!player.getAbilities().creativeMode) {
+					stack.decrement(1);
+				}
+				playSound(SoundEvents.BLOCK_ANVIL_USE, 0.8f, 0.8f);
+				player.sendMessage(Text.translatable("golfgti.msg.refit"), true);
+			}
+			return ActionResult.success(world.isClient);
+		}
 		if (stack.isOf(Items.IRON_INGOT) && isDamaged() && !isBroken(P_FIRE)) {
 			if (!world.isClient) {
 				repair();
@@ -2872,7 +3161,7 @@ public class GolfEntity extends Entity {
 			}
 			return ActionResult.success(world.isClient);
 		}
-		if (player.shouldCancelInteraction()) {
+		if (player.shouldCancelInteraction() && !isBroken(P_REAR_CLIP)) {
 			if (!world.isClient) {
 				player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
 						(syncId, inventory, p) -> new GenericContainerScreenHandler(TRUNK_SCREENS.get(this.spec.trunkRows - 1), syncId, inventory, this.trunk, this.spec.trunkRows),
@@ -2905,6 +3194,11 @@ public class GolfEntity extends Entity {
 			double fz = Math.cos(yaw);
 			float force = Math.min(30f, amount * 1.2f);
 			applyImpact((float) (away.x * fx + away.z * fz) * force, (float) (away.x * fz - away.z * fx) * force, 0, 0, false);
+			if (this.spec.tears && amount > 16f) {
+				// Close by, the blast takes off whatever faces it, or lifts the roof
+				double along = away.x * fx + away.z * fz;
+				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(0.25), 1.4f);
+			}
 			if (amount > 8f && getFuel() > 0.5f && this.random.nextFloat() < 0.5f) {
 				ignite(100 + this.random.nextInt(200));
 			}
@@ -2916,6 +3210,31 @@ public class GolfEntity extends Entity {
 			}
 			return false;
 		}
+		if (source.getSource() instanceof ProjectileEntity projectile) {
+			// An arrow or a trident goes through the glass on the side it comes from
+			float[] dir = bearing(projectile.getPos());
+			int pane = Math.abs(dir[0]) > 0.75f ? dir[0] > 0 ? P_WINDSCREEN : P_REAR_GLASS : dir[1] > 0 ? P_GLASS_L : P_GLASS_R;
+			if (!isBroken(pane)) {
+				breakGlass(pane, projectile.getPos());
+			}
+			return true;
+		}
+		if (source.getAttacker() instanceof LivingEntity mob && !(mob instanceof PlayerEntity)) {
+			// A golem or a ravager leaves dents; it does not pack the car up
+			batter(mob.getPos(), Math.min(14f, 3f + amount));
+			return true;
+		}
+		if (source.getAttacker() instanceof PlayerEntity vandalising && !vandalising.getAbilities().creativeMode) {
+			ItemStack held = vandalising.getMainHandStack();
+			if (held.getItem() instanceof MiningToolItem || held.getItem() instanceof MaceItem) {
+				smash(vandalising, held);
+				return true;
+			}
+			if (held.getItem() instanceof SwordItem || held.isOf(Items.SHEARS)) {
+				slash(vandalising, held);
+				return true;
+			}
+		}
 		this.damageTaken += amount * 10f;
 		emitGameEvent(GameEvent.ENTITY_DAMAGE, source.getAttacker());
 		boolean creative = source.getAttacker() instanceof PlayerEntity player && player.getAbilities().creativeMode;
@@ -2925,7 +3244,7 @@ public class GolfEntity extends Entity {
 				if (getChar() > 0.9f) {
 					dropStack(new ItemStack(Items.IRON_INGOT, 3));
 				} else {
-					dropItem(GolfGti.GOLF_ITEM);
+					dropItem(this.spec.item());
 				}
 			}
 			ItemScatterer.spawn(getWorld(), this, this.trunk);
@@ -2944,7 +3263,8 @@ public class GolfEntity extends Entity {
 	/** Wreckage in the road is run over and knocked aside, not crashed into. */
 	@Override
 	public boolean collidesWith(Entity other) {
-		return !(other instanceof DebrisEntity) && super.collidesWith(other);
+		// Panels in the road are run over; half a car is an obstacle
+		return !(other instanceof DebrisEntity debris && !debris.isShell()) && super.collidesWith(other);
 	}
 
 	@Override
@@ -2972,7 +3292,7 @@ public class GolfEntity extends Entity {
 
 	@Override
 	protected boolean canAddPassenger(Entity passenger) {
-		return getPassengerList().size() < this.spec.seats.length;
+		return getPassengerList().size() < seatCount();
 	}
 
 	@Nullable

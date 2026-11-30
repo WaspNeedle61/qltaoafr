@@ -205,3 +205,12 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
 - Wheels have a set-back face with cut-out openings and a brake disc behind; glass has rubbers; bonnets and boot lids have shut lines; cars have a scuttle panel.
 - About 4,000 to 5,000 quads per vehicle now (Golf: 9,000).
 - Checked in-game beside the Golf at eye level, front and rear, all nine; the 944's lamps still rise; a cockpit view; the tipper. Assets can be hot-reloaded in a dev client by copying them into `build/resources/main` and pressing F3+T.
+
+## Shell tearing (v1.7.0, Golf only)
+
+- `PARTS` gained `P_FRONT_CLIP`, `P_REAR_CLIP`, `P_ROOF` (bits 25 to 27). `VehicleSpec` has `tears` and the planes `cutFront`, `cutRear`, `cutRoof`, `cutLining` (`"cuts"` in the Golf's spec; the fleet has none and never tears).
+- Server: `GolfEntity.tearShell(section, thrown, force)` spawns a `DebrisEntity` of kind `FRONT_CLIP` / `REAR_CLIP` / `ROOF` carrying the car's parts mask and crush (`setShell`), marks what went with it as lost, and applies the consequences (engine dead, tank gone, rear passengers and boot thrown out). Triggers sit at the end of `applyImpact`, in `explode()` and in the explosion branch of `damage()`. `repair()` keeps torn sections torn; `refit()` (iron block) restores one.
+- `damage()` also routes projectiles (glass), mobs (`batter`), tools (`smash`) and blades (`slash`) into damage instead of the pick-up counter. `onStruckByLightning` is overridden.
+- Client: `CarMesh` splits `body_paint`, `body` and `glass` quads at the two planes on load and classifies every quad by section; `setCut(mask)` leaves sections out for the car, `setOnly(section)` draws one for wreckage (`DebrisRenderer.drawShell`). Anything drawn outside `GolfRenderer.render` must leave both at 0.
+- Checked in-game: each section missing alone and all together; a wall at about 120 km/h (front clip off, crumpled, car on fire) and at 180 km/h (all three sections as wreckage); TNT behind the car (rear clip); a pickaxe on the side (glass, mirror, dents, door off); a sword (tyre); an iron block (roof back). Not checked: the roof peeling in a rollover, a broadside, lightning, mobs, arrows, saved worlds reloading torn cars, a second client.
+- Known limits: the rear clip keeps the stretch of roof above it, so a car that has lost only its roof still has a hoop over the back seat; door window frames stay on the doors; the hitbox and mass do not shrink with the car.

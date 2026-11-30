@@ -155,6 +155,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		// Everything fixed to the shell is bent by crash damage; wheels and controls keep their shape
 		CrashDeform crash = this.deform.set(car) ? this.deform : null;
 		CarMesh.setDeform(crash);
+		// Sections that have been torn off the shell are left out of everything fixed to it
+		int torn = (car.isBroken(GolfEntity.P_FRONT_CLIP) ? CarMesh.SECTION_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_CLIP) ? CarMesh.SECTION_REAR : 0)
+				| (car.isBroken(GolfEntity.P_ROOF) ? CarMesh.SECTION_ROOF : 0);
+		CarMesh.setCut(torn);
 
 		// Panels are fixed, hanging loose on their hinges, or gone
 		boolean[] attached = new boolean[PANELS.length];
@@ -286,9 +290,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		CarMesh.setDeform(null);
+		CarMesh.setCut(0);
 		drawWheels(car, tickDelta, matrices, solid, light, dull, heave);
 		drawCabinParts(car, tickDelta, matrices, solid, light);
 		CarMesh.setDeform(crash);
+		CarMesh.setCut(torn);
 
 		// Glass cracks first; crushed far enough, or in a fire, the pane is gone altogether
 		float nose = Math.max(car.getZoneDamage(GolfEntity.Z_FRONT_L), car.getZoneDamage(GolfEntity.Z_FRONT_R));
@@ -297,6 +303,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		int present = (burnt || nose > 0.9f || top > 0.5f ? 0 : CarMesh.PANE_FRONT) | (burnt || tail > 0.9f || top > 0.5f ? 0 : CarMesh.PANE_REAR)
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_L) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_LEFT)
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_R) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_RIGHT);
+		if (car.isBroken(GolfEntity.P_ROOF)) {
+			present &= ~CarMesh.PANE_FRONT;
+		}
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		// Wound down, a door glass sinks into its door
@@ -333,8 +342,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R)) {
 			drawMirror(car, 1, body, at[4], vertexConsumers, light, dull);
 		}
-		drawMirror(car, 2, body, body, vertexConsumers, light, dull);
+		if (!car.isBroken(GolfEntity.P_ROOF)) {
+			drawMirror(car, 2, body, body, vertexConsumers, light, dull);
+		}
 		CarMesh.setDeform(null);
+		CarMesh.setCut(0);
 		matrices.pop();
 		super.render(car, yaw, tickDelta, matrices, vertexConsumers, light);
 	}
@@ -406,6 +418,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			// The wheels of a second rear axle share the fate of the ones in front of them
 			int i = axle < 4 ? axle : 2 + axle % 2;
 			String whole = axle >= 2 && CarMesh.has("wheel_rear") ? "wheel_rear" : "wheel";
+			if (car.isBroken(axle < 2 ? GolfEntity.P_FRONT_CLIP : GolfEntity.P_REAR_CLIP)) {
+				// The hubs went with that end of the car
+				continue;
+			}
 			float[] at = CarMesh.anchor("wheels." + axle);
 			boolean left = at[0] > 0;
 			boolean flat = !bare && car.isTyreFlat(i) && !car.isWheelLost(i) && CarMesh.has("tyre");
@@ -509,7 +525,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		// Parked flat along the scuttle; one sweep goes up and back
 		float phase = MathHelper.lerp(tickDelta, car.prevWiperPhase, car.wiperPhase);
 		float angle = WindscreenRain.wiperAngle(phase);
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 2 && !car.isBroken(GolfEntity.P_FRONT_CLIP | GolfEntity.P_ROOF); i++) {
 			float[] pivot = CarMesh.anchor("wipers." + i);
 			matrices.push();
 			matrices.translate(pivot[0], pivot[1], pivot[2]);

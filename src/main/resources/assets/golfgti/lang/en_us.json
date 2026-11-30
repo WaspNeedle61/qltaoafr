@@ -118,5 +118,6 @@
   "item.golfgti.dump_truck.tooltip.1": "14.9 l V8 diesel · 240 hp · 6x4, 12 t rock body",
   "entity.golfgti.bulldozer": "Caterpillar D7G",
   "item.golfgti.bulldozer": "Caterpillar D7G",
-  "item.golfgti.bulldozer.tooltip.1": "10.5 l diesel · 200 hp · 20 t crawler, lower the blade to cut earth"
+  "item.golfgti.bulldozer.tooltip.1": "10.5 l diesel · 200 hp · 20 t crawler, lower the blade to cut earth",
+  "golfgti.msg.refit": "A new body section is welded on"
 }

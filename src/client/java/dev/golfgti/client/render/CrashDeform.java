@@ -58,6 +58,18 @@ public final class CrashDeform {
 		return this.frontLeft + this.frontRight + this.rearLeft + this.rearRight + this.sideLeft + this.sideRight + this.roof > 0f;
 	}
 
+	/** Reads the crush a piece of wreckage carried away with it, packed as the car keeps it. */
+	public boolean set(long packed) {
+		this.frontLeft = (packed >> GolfEntity.Z_FRONT_L * 8 & 255) / 255f;
+		this.frontRight = (packed >> GolfEntity.Z_FRONT_R * 8 & 255) / 255f;
+		this.rearLeft = (packed >> GolfEntity.Z_REAR_L * 8 & 255) / 255f;
+		this.rearRight = (packed >> GolfEntity.Z_REAR_R * 8 & 255) / 255f;
+		this.sideLeft = (packed >> GolfEntity.Z_SIDE_L * 8 & 255) / 255f;
+		this.sideRight = (packed >> GolfEntity.Z_SIDE_R * 8 & 255) / 255f;
+		this.roof = (packed >> GolfEntity.Z_ROOF * 8 & 255) / 255f;
+		return packed != 0L;
+	}
+
 	private static float smooth(float t) {
 		t = MathHelper.clamp(t, 0f, 1f);
 		return t * t * (3f - 2f * t);

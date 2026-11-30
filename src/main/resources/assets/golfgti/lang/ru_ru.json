@@ -118,5 +118,6 @@
   "item.golfgti.dump_truck.tooltip.1": "14,9 л V8 дизель · 240 л.с. · 6x4, самосвал на 12 т",
   "entity.golfgti.bulldozer": "Caterpillar D7G",
   "item.golfgti.bulldozer": "Caterpillar D7G",
-  "item.golfgti.bulldozer.tooltip.1": "10,5 л дизель · 200 л.с. · 20 т, опустите отвал, чтобы срезать грунт"
+  "item.golfgti.bulldozer.tooltip.1": "10,5 л дизель · 200 л.с. · 20 т, опустите отвал, чтобы срезать грунт",
+  "golfgti.msg.refit": "Приварена новая секция кузова"
 }

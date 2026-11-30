@@ -103,6 +103,43 @@ A crash is measured by the speed the collision takes out of the car and by where
 - **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension, flat tyres and missing wheels pull the car to one side, add drag and cost grip. An overturned car stalls.
 - **Other cars and blasts**: a parked car that is hit takes the opposite damage and is shunted away, and an explosion nearby (TNT, a creeper, another car) batters the side facing it.
 
+## Torn apart
+
+Since 1.7.0 the Golf's shell itself comes apart, in three sections: the **front clip** (wings, engine bay and nose,
+ahead of the bulkhead), the **rear clip** (back seat, boot and tail, behind the doors) and the **roof** with its
+pillars and windscreen. A section that tears off takes with it whatever is still bolted to it (bonnet, bumper, hatch,
+wheels, exhaust), keeps the crush it had, flies on as wreckage, and lies in the road as an obstacle that other cars
+hit or shove along. What is left can lose all three and be nothing but a floor, two doors and the front seats.
+
+![The sections the Golf can lose](docs/torn_sections.png)
+
+| What happens | What it takes |
+| --- | --- |
+| Front clip torn off | a head-on hit at about 100 km/h, or at 55 km/h into a nose that is already a write-off |
+| Rear clip torn off | the same from behind, or a broadside at about 70 km/h into something solid, which breaks the car's back |
+| Roof peeled off | another blow to a roof that is already flat, in a rollover or under a hammer |
+| Everything at once | any hit above 160 km/h |
+| A section blown off | TNT or a creeper close by takes the end facing it or lifts the roof; the car's own fuel explosion usually opens it up |
+
+![A front clip torn off against a wall](docs/torn_front.png)
+
+Without its front the car has no engine and will not start again; without its rear it has no fuel tank, no boot and
+no back seat, and whoever sat there is thrown out with the luggage. Iron ingots still beat out dents but cannot bring
+a section back: an **iron block** welds on one missing section at a time, front first, with everything that belongs
+on it.
+
+More ways to wreck it:
+
+- **Tools.** In survival, a pickaxe, axe, shovel, hoe or mace is a hammer: on the side where the blows land, lamps and
+  glass go first, then each blow dents the metal, the mirror is knocked off, and a panel beaten far enough comes away.
+  From on top of the car the blows flatten the roof. A sword or shears let the air out of the nearest tyre. Bare
+  hands still pack the car up as before.
+- **Mobs** that attack the car dent the side they hit instead of wearing it down to an item.
+- **Arrows and tridents** go through the glass on the side they come from.
+- **Lightning** burns out the electrics and the lamps, scorches the paint and sets light to the fuel.
+
+The tearing applies to the Golf only; the other vehicles keep their panels, wheels and glass as before.
+
 ## Wear, weather and seat belts
 
 - **Seat belts**: every occupant fastens their own belt with **O**; a red lamp above the dials shows while yours is undone, and the fastened belt is drawn across the seat. In a heavy crash or a roll, unbelted occupants take the full injury and are usually thrown out of the car; belted ones stay in their seats, also upside down, and take about a third of it. Belts are saved with the car.
