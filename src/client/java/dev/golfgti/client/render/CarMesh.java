@@ -44,6 +44,8 @@ public final class CarMesh {
 		float top;
 		/** The workshop's bumpers go on beside the standard ones rather than in their place. */
 		boolean customsAdditive;
+		/** What goes in the spoiler slot stands in a load bed, on the body, rather than on the tailgate. */
+		boolean customsBed;
 		/** Per part, the section of the shell each quad belongs to. */
 		final Map<String, byte[]> sections = new HashMap<>();
 		/** Per section: its middle, and the height of its lowest point. */
@@ -163,6 +165,7 @@ public final class CarMesh {
 					model.parts.put("mod_" + entry.getKey(), floats(entry.getValue().getAsJsonArray()));
 				}
 				model.customsAdditive = root.has("anchors") && root.getAsJsonObject("anchors").has("additive");
+				model.customsBed = root.has("anchors") && root.getAsJsonObject("anchors").has("bed");
 			} catch (Exception e) {
 				LOGGER.error("Could not load car mesh {}", location, e);
 			}
@@ -313,6 +316,10 @@ public final class CarMesh {
 
 	public static boolean customsAdditive() {
 		return current.customsAdditive;
+	}
+
+	public static boolean customsBed() {
+		return current.customsBed;
 	}
 
 	public static Identifier texture() {

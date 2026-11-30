@@ -88,6 +88,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 
 	private final CrashDeform deform = new CrashDeform();
 	private boolean frontBumperLost;
+	private float wheelScale = 1f;
 	/** Parts the customs workshop has bolted to the shell this frame, and what each hangs on. */
 	private final List<String> fitted = new ArrayList<>();
 	private final List<MatrixStack.Entry> fittedAt = new ArrayList<>();
@@ -164,7 +165,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float heave = applyBodyFrame(car, tickDelta, matrices);
 		// Lowered springs let the shell down over the wheels
 		long mods = car.getMods();
-		float drop = Tuning.rideDrop(mods);
+		float drop = Tuning.rideDrop(car.spec, mods);
 		matrices.translate(0f, -drop, 0f);
 		boolean burnt = car.getChar() > 0.5f;
 		MatrixStack.Entry body = matrices.peek();
@@ -222,7 +223,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			fit("mod_bumper_front_", frontBumper, at[1]);
 			fit("mod_bumper_rear_", rearBumper, at[2]);
 			fit("mod_skirts_", Tuning.Slot.SKIRTS.of(mods), body);
-			fit("mod_spoiler_", attached[5] && !rearGone ? Tuning.Slot.SPOILER.of(mods) : 0, at[5]);
+			if (CarMesh.customsBed()) {
+				fit("mod_spoiler_", rearGone ? 0 : Tuning.Slot.SPOILER.of(mods), body);
+			} else {
+				fit("mod_spoiler_", attached[5] && !rearGone ? Tuning.Slot.SPOILER.of(mods) : 0, at[5]);
+			}
 			fit("mod_bonnet_", attached[0] && !frontGone ? Tuning.Slot.BONNET.of(mods) : 0, at[0]);
 		}
 
@@ -340,6 +345,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 		CarMesh.setDeform(null);
 		CarMesh.setCut(0);
+		// A lift kit comes with taller tyres: half of the lift is theirs
+		this.wheelScale = drop < 0f ? 1f - 0.5f * drop / CarMesh.anchor("wheel_radius")[0] : 1f;
 		drawWheels(car, tickDelta, matrices, solid, light, dull, heave - drop, mods, false);
 		drawCabinParts(car, tickDelta, matrices, solid, light);
 		// The workshop's parts have an atlas of their own, and so come after everything on the car's
@@ -595,7 +602,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			// Each wheel rides the ground under it while the body moves on its springs
 			float travel = MathHelper.lerp(tickDelta, car.prevWheelTravel[i], car.wheelTravel[i]) - heave;
 			matrices.push();
-			matrices.translate(at[0], at[1] + travel - sag, at[2]);
+			matrices.translate(at[0], at[1] * this.wheelScale + travel - sag, at[2]);
+			if (this.wheelScale != 1f) {
+				matrices.scale(this.wheelScale, this.wheelScale, this.wheelScale);
+			}
 			if (axle < 2) {
 				matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(steer));
 			}
