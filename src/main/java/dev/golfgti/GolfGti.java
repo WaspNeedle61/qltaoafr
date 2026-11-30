@@ -6,6 +6,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.sound.BlockSoundGroup;
 import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
 import dev.golfgti.net.CarImpactPayload;
@@ -16,6 +17,8 @@ import dev.golfgti.net.SmashPayload;
 import dev.golfgti.net.TrackChunkPayload;
 import dev.golfgti.net.TrackRequestPayload;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -71,7 +74,9 @@ public class GolfGti implements ModInitializer {
 					.pistonBehavior(PistonBehavior.DESTROY)
 					.luminance(state -> 15)));
 
-	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(new Item.Settings().maxCount(1)));
+	public static final Item GOLF_ITEM = Registry.register(Registries.ITEM, id("golf_gti"), new GolfItem(VehicleSpec.GOLF, new Item.Settings().maxCount(1)));
+	/** The rest of the fleet: the items that park them, in the order of data/golfgti/fleet.json. */
+	public static final List<Item> FLEET_ITEMS = registerFleet();
 	public static final Item FUEL_CANISTER = Registry.register(Registries.ITEM, id("fuel_canister"), new Item(new Item.Settings().maxCount(16)));
 	/** Cut to a car by using it on one; after that it locks and unlocks that car. */
 	public static final Item CAR_KEY = Registry.register(Registries.ITEM, id("car_key"), new Item(new Item.Settings().maxCount(1)));
@@ -121,6 +126,7 @@ public class GolfGti implements ModInitializer {
 			.icon(() -> new ItemStack(GOLF_ITEM))
 			.entries((context, entries) -> {
 				entries.add(GOLF_ITEM);
+				FLEET_ITEMS.forEach(entries::add);
 				entries.add(FUEL_CANISTER);
 				entries.add(FUEL_PUMP_ITEM);
 				entries.add(CAR_KEY);
@@ -131,6 +137,26 @@ public class GolfGti implements ModInitializer {
 				entries.add(COOLANT);
 			})
 			.build());
+
+	private static List<Item> registerFleet() {
+		VehicleSpec.GOLF.bind(GOLF, GOLF_ITEM);
+		List<Item> items = new ArrayList<>();
+		for (VehicleSpec spec : VehicleSpec.all()) {
+			if (spec == VehicleSpec.GOLF) {
+				continue;
+			}
+			EntityType<GolfEntity> type = Registry.register(Registries.ENTITY_TYPE, id(spec.id),
+					EntityType.Builder.<GolfEntity>create(GolfEntity::new, SpawnGroup.MISC)
+							.dimensions(spec.width, spec.height)
+							.maxTrackingRange(10)
+							.trackingTickInterval(2)
+							.build(spec.id));
+			Item item = Registry.register(Registries.ITEM, id(spec.id), new GolfItem(spec, new Item.Settings().maxCount(1)));
+			spec.bind(type, item);
+			items.add(item);
+		}
+		return List.copyOf(items);
+	}
 
 	private static SoundEvent sound(String name) {
 		Identifier id = id(name);

@@ -5,6 +5,7 @@ import dev.golfgti.client.render.CarMesh;
 import dev.golfgti.client.render.GolfRenderer;
 import dev.golfgti.client.render.SmokeParticle;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
 import dev.golfgti.net.CrashFxPayload;
@@ -31,7 +32,9 @@ import net.minecraft.util.Identifier;
 public class GolfGtiClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
-		EntityRendererRegistry.register(GolfGti.GOLF, GolfRenderer::new);
+		for (VehicleSpec spec : VehicleSpec.all()) {
+			EntityRendererRegistry.register(spec.type(), GolfRenderer::new);
+		}
 		EntityRendererRegistry.register(GolfGti.DEBRIS, DebrisRenderer::new);
 		ParticleFactoryRegistry.getInstance().register(GolfGti.SHARD, ShardParticle.Factory::new);
 		ClientPlayNetworking.registerGlobalReceiver(CrashFxPayload.ID, (payload, context) -> CrashFx.spawn(context.client().world, payload));

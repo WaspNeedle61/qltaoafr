@@ -178,3 +178,39 @@ Generated assets (never edit the outputs by hand)
 
 More cars (16V, base model, Mk1), customisation (plates, wheels, lowering, sunroof), ownership (keys, fuel pump
 block, jack and spare wheel, workbench), head unit playlists, seek bar and streaming tracks to other players.
+
+## Fleet (v1.4.0)
+
+- Eight more vehicles (saloon, estate, coupe, pickup, crew_pickup, box_truck, dump_truck, bulldozer), all `GolfEntity` with a different `VehicleSpec` (`entity/VehicleSpec.java`). The Golf's spec is written out in Java; the rest are read from `data/golfgti/fleet.json`.
+- `tools/gen_fleet.py` owns the fleet's meshes, atlas (`fleet.png`, `fleet_paint.png`), icons, item models, recipes, lang entries and `fleet.json`. Its meshes are far simpler than the Golf's (about 1,500 quads against 9,000).
+- `CarMesh` holds one mesh per vehicle; `CarMesh.select(car)` picks the one drawn from. Anything that reads anchors outside `GolfRenderer.render` must select first.
+- Mesh additions: `wheel_rear` (twin wheels), `wheels.4+` (second rear axle, shares the state of wheels 2 and 3), `tool` / `tool_paint` with `tool_pivot`, `tool_rest`, `tool_active`, `track_pad` with `track` and `track_pitch`, and the anchors `pane_split`, `crumple`, `bumper_lamp_z`.
+- `F_TOOL` switch (key R, `CarActionPayload.TOOL`): dozer blade down (cuts `shovel_mineable` blocks through the existing smash path) or tipper body up (empties the load behind).
+- Checked in-game under Xvfb with a dev server and client: all nine render, lorry and coupe drive, the dozer cuts a two-high dirt bank and drops the dirt, the tipper raises and empties. Not checked: crash damage, debris, mirrors, rain, wipers and belts on the new vehicles; the dozer slewing; multiplayer with a second client.
+- Known limits: only the cab hitbox of long vehicles collides with entities; rear doors are not separate panels; the tracks do not counter-rotate when slewing.
+
+## Real counterparts (v1.5.0)
+
+- The eight fleet vehicles are now modelled on real ones: saloon = Mercedes-Benz 190 E 2.0 (W201), estate = Volvo 240 estate (B230F), coupe = Porsche 944 S2, pickup = Toyota Hilux N50 2WD (22R), crew_pickup = Land Rover Defender 130 crew cab (200Tdi), box_truck = Mercedes-Benz 814 (LK), dump_truck = KrAZ-256B, bulldozer = Caterpillar D7G. Registry ids are unchanged; only names, shapes and figures changed.
+- `FLEET` in `tools/gen_fleet.py` holds the real figures: dimensions in metres, `spec` with mass, idle, red line, a torque curve in N·m drawn through the factory's peak torque and peak power, gear ratios, final drive, tyre radius, drag area, turning radius, tank, engine size and fuel. `spec_of` turns them into `fleet.json`.
+- `VehicleSpec` gained an own torque curve (`curve`, `idle`, `redline`), `topGear` (the D7G has three), `fuelIdle` / `fuelPower`, and `rpm()` now maps the Golf's engine speeds onto each engine's idle-to-red-line range (`rpmSpan()` for differences).
+- Mesh additions: `pod`, `pod_paint`, `pod_lt` with `pod_hinge` and `pod_angle` (the 944's pop-up lamps, raised while the dipped beam is on), and `kmh_max` / `rpm_max` for the dial scales.
+- Sources and confidence: power, torque, weights, tanks, top speeds and the car gearboxes were checked against published figures. The gear ratios and axle ratio of the 814, the Hilux gearbox and final drive, and several overhangs and heights are from memory or estimated, as are the D7G ratios, which are derived from its travel speeds (3.7 / 6.5 / 10 km/h at 2,000 rpm). The 814's torque is taken as 402 N·m; one source gives a higher figure.
+- Checked in-game: all nine render; the 944's lamps rise at night; the 190 E reached about 140 km/h in 20 s and fifth gear; the KrAZ settled at about 62 km/h in fifth; the D7G stays in three gears and slews; the KrAZ body raises. Not checked: the D7G's top speed, fuel use, crash damage and debris on the new shapes, a second client.
+
+## Fleet bodywork (v1.6.0)
+
+- `tools/gen_fleet.py` `loft` now builds each section from a dense profile (rolled-under sill, crease, rounded shoulder, glass, cant rail, crowned top), and `warp` bows and rakes nose and tail afterwards. `ring(z)` still returns the four key points; `B.skin(z, y)` follows the real surface and is what details should be placed with.
+- Paint is shaded per vertex: `paint(..., bright=)` picks a brightness along the ramp in `fleet_paint.png` (`shade_of`). The art is drawn at `K = 2` pixels per unit into a 2048 px atlas.
+- Wheels have a set-back face with cut-out openings and a brake disc behind; glass has rubbers; bonnets and boot lids have shut lines; cars have a scuttle panel.
+- About 4,000 to 5,000 quads per vehicle now (Golf: 9,000).
+- Checked in-game beside the Golf at eye level, front and rear, all nine; the 944's lamps still rise; a cockpit view; the tipper. Assets can be hot-reloaded in a dev client by copying them into `build/resources/main` and pressing F3+T.
+
+## Shell tearing (v1.7.0, Golf only)
+
+- `PARTS` gained `P_FRONT_CLIP`, `P_REAR_CLIP`, `P_ROOF` (bits 25 to 27). `VehicleSpec` has `tears` and the planes `cutFront`, `cutRear`, `cutRoof`, `cutLining` (`"cuts"` in the Golf's spec; the fleet has none and never tears).
+- Server: `GolfEntity.tearShell(section, thrown, force)` spawns a `DebrisEntity` of kind `FRONT_CLIP` / `REAR_CLIP` / `ROOF` carrying the car's parts mask and crush (`setShell`), marks what went with it as lost, and applies the consequences (engine dead, tank gone, rear passengers and boot thrown out). Triggers sit at the end of `applyImpact`, in `explode()` and in the explosion branch of `damage()`. `repair()` keeps torn sections torn; `refit()` (iron block) restores one.
+- `damage()` also routes projectiles (glass), mobs (`batter`), tools (`smash`) and blades (`slash`) into damage instead of the pick-up counter. `onStruckByLightning` is overridden.
+- Client: `CarMesh` splits `body_paint`, `body` and `glass` quads at the two planes on load and classifies every quad by section; `setCut(mask)` leaves sections out for the car, `setOnly(section)` draws one for wreckage (`DebrisRenderer.drawShell`). Anything drawn outside `GolfRenderer.render` must leave both at 0.
+- Checked in-game: each section missing alone and all together; a wall at about 120 km/h (front clip off, crumpled, car on fire) and at 180 km/h (all three sections as wreckage); TNT behind the car (rear clip); a pickaxe on the side (glass, mirror, dents, door off); a sword (tyre); an iron block (roof back). Not checked: the roof peeling in a rollover, a broadside, lightning, mobs, arrows, saved worlds reloading torn cars, a second client.
+- Known limits: the rear clip keeps the stretch of roof above it, so a car that has lost only its roof still has a hoop over the back seat; door window frames stay on the doors; the hitbox and mass do not shrink with the car.

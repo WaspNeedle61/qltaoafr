@@ -35,17 +35,28 @@ public class DebrisEntity extends Entity {
 	public static final int MIRROR_L = 7;
 	public static final int MIRROR_R = 8;
 	public static final int EXHAUST = 9;
+	// Whole sections of the shell
+	public static final int FRONT_CLIP = 10;
+	public static final int REAR_CLIP = 11;
+	public static final int ROOF = 12;
+	/** In a section's record of what was still on it: the exhaust had already gone. */
+	public static final int NO_EXHAUST = 1 << 30;
 	/** Mesh part names, by kind. */
-	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust"};
+	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof"};
 	private static final int LIFETIME = 24000;
 	/** Width and height of each kind lying on the ground. */
-	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}};
+	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}};
 	/** Iron nuggets of scrap in each kind. */
-	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2};
+	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2, 18, 22, 9};
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> COLOR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Which vehicle it came off, and so which mesh it is drawn from. */
+	private static final TrackedData<String> MODEL = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.STRING);
 	private static final TrackedData<Float> CHARRED = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.FLOAT);
+	/** For a section of the shell: the car's broken parts when it tore off, and how the car was crushed. */
+	private static final TrackedData<Integer> SHELL_PARTS = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Long> CRUSH = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.LONG);
 
 	private int lerpSteps;
 	private double lerpX;
@@ -62,7 +73,8 @@ public class DebrisEntity extends Entity {
 		super(type, world);
 	}
 
-	public void setup(int kind, int color, float charred) {
+	public void setup(int kind, int color, float charred, VehicleSpec from) {
+		this.dataTracker.set(MODEL, from.id);
 		this.dataTracker.set(KIND, kind);
 		this.dataTracker.set(COLOR, color);
 		this.dataTracker.set(CHARRED, charred);
@@ -71,8 +83,11 @@ public class DebrisEntity extends Entity {
 	@Override
 	protected void initDataTracker(DataTracker.Builder builder) {
 		builder.add(KIND, WHEEL);
-		builder.add(COLOR, GolfEntity.DEFAULT_COLOR);
+		builder.add(COLOR, VehicleSpec.GOLF.color);
+		builder.add(MODEL, VehicleSpec.GOLF.id);
 		builder.add(CHARRED, 0f);
+		builder.add(SHELL_PARTS, 0);
+		builder.add(CRUSH, 0L);
 	}
 
 	@Override
@@ -118,6 +133,28 @@ public class DebrisEntity extends Entity {
 		return ActionResult.CONSUME;
 	}
 
+	public void setShell(int parts, long crush) {
+		this.dataTracker.set(SHELL_PARTS, parts);
+		this.dataTracker.set(CRUSH, crush);
+	}
+
+	/** A whole section of the body rather than a panel. */
+	public boolean isShell() {
+		return getKind() >= FRONT_CLIP;
+	}
+
+	public int getShellParts() {
+		return this.dataTracker.get(SHELL_PARTS);
+	}
+
+	public long getCrush() {
+		return this.dataTracker.get(CRUSH);
+	}
+
+	public String getModel() {
+		return this.dataTracker.get(MODEL);
+	}
+
 	public int getKind() {
 		return MathHelper.clamp(this.dataTracker.get(KIND), 0, PART_NAMES.length - 1);
 	}
@@ -151,7 +188,8 @@ public class DebrisEntity extends Entity {
 			this.prevLay = this.lay;
 			if (moved > 0.02f) {
 				// A wheel rolls at the speed it travels; a panel just flails
-				this.tumble += getKind() == WHEEL ? moved / GolfEntity.WHEEL_RADIUS * MathHelper.DEGREES_PER_RADIAN : 12f + moved * 40f;
+				this.tumble += getKind() == WHEEL ? moved / VehicleSpec.byId(getModel()).wheelRadius * MathHelper.DEGREES_PER_RADIAN
+						: isShell() ? 3f + moved * 14f : 12f + moved * 40f;
 				this.lay = Math.max(0f, this.lay - 0.3f);
 			} else {
 				this.lay = Math.min(1f, this.lay + 0.12f);
@@ -164,6 +202,11 @@ public class DebrisEntity extends Entity {
 			double carX = car.getX() - car.prevX;
 			double carZ = car.getZ() - car.prevZ;
 			if (carX * carX + carZ * carZ > 0.01) {
+				if (isShell()) {
+					// Half a car is shoved along, not flicked aside
+					setVelocity(carX * 0.85, getVelocity().y, carZ * 0.85);
+					continue;
+				}
 				setVelocity(carX * 1.15 + (this.random.nextDouble() - 0.5) * 0.1, 0.22, carZ * 1.15 + (this.random.nextDouble() - 0.5) * 0.1);
 			}
 		}
@@ -215,6 +258,9 @@ public class DebrisEntity extends Entity {
 	@Override
 	protected void writeCustomDataToNbt(NbtCompound nbt) {
 		nbt.putInt("Kind", getKind());
+		nbt.putString("Model", getModel());
+		nbt.putInt("ShellParts", getShellParts());
+		nbt.putLong("Crush", getCrush());
 		nbt.putInt("Color", getColor());
 		nbt.putFloat("Charred", getCharred());
 		nbt.putInt("Age", this.age);
@@ -222,7 +268,8 @@ public class DebrisEntity extends Entity {
 
 	@Override
 	protected void readCustomDataFromNbt(NbtCompound nbt) {
-		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"));
+		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"), VehicleSpec.byId(nbt.getString("Model")));
+		setShell(nbt.getInt("ShellParts"), nbt.getLong("Crush"));
 		this.age = nbt.getInt("Age");
 	}
 }

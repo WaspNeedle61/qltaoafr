@@ -1,7 +1,7 @@
 package dev.golfgti.item;
 
-import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.VehicleSpec;
 import java.util.List;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -15,9 +15,13 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.event.GameEvent;
 
+/** Parks one vehicle of the fleet where it is used. */
 public class GolfItem extends Item {
-	public GolfItem(Settings settings) {
+	private final VehicleSpec spec;
+
+	public GolfItem(VehicleSpec spec, Settings settings) {
 		super(settings);
+		this.spec = spec;
 	}
 
 	@Override
@@ -27,7 +31,7 @@ public class GolfItem extends Item {
 			return ActionResult.SUCCESS;
 		}
 		Vec3d pos = context.getHitPos();
-		GolfEntity car = new GolfEntity(GolfGti.GOLF, world);
+		GolfEntity car = new GolfEntity(this.spec.type(), world);
 		car.refreshPositionAndAngles(pos.x, pos.y, pos.z, context.getPlayerYaw(), 0.0f);
 		if (!world.isSpaceEmpty(car, car.getBoundingBox())) {
 			return ActionResult.FAIL;
@@ -42,7 +46,7 @@ public class GolfItem extends Item {
 
 	@Override
 	public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.translatable("item.golfgti.golf_gti.tooltip.1").formatted(Formatting.GRAY));
+		tooltip.add(Text.translatable("item.golfgti." + this.spec.id + ".tooltip.1").formatted(Formatting.GRAY));
 		tooltip.add(Text.translatable("item.golfgti.golf_gti.tooltip.2").formatted(Formatting.DARK_GRAY));
 	}
 }

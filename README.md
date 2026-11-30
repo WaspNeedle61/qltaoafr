@@ -12,6 +12,41 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 - **Everything else**: horn, wipers, handbrake lever, four seats, a 27-slot boot, respray with any dye, running mobs over.
 - **Visuals and sound**: custom 3D model with interior, tartan seats, turning wheels and steering wheel, body roll, squat and dive, exhaust and tyre smoke, an instrument cluster HUD, and synthesised engine, starter, horn, indicator, tyre and crash sounds.
 
+## The fleet
+
+Since 1.4.0 the Golf has company, and since 1.5.0 each of the others is modelled on a real vehicle of the same years:
+its length, width, height, wheelbase and track, its weight, its engine's torque curve, idle and red line, its gear
+ratios, final drive, tyre size, tank and turning circle, and the details that make it recognisable. Every vehicle is
+driven the same way and has the same ignition, gearbox, lights, fuel, damage, keys and head unit.
+
+![The fleet](docs/fleet.png)
+
+| Vehicle | Engine | Drive | Seats | Load slots | Recognisable by |
+| --- | --- | --- | --- | --- | --- |
+| Volkswagen Golf GTI Mk2 | 1.8 l, 112 PS | front | 4 | 27 | the original, and still the only one modelled in full detail |
+| Mercedes-Benz 190 E | 2.0 l, 122 PS | rear | 4 | 27 | chrome radiator shell and star, ribbed tail lamps, grey lower cladding |
+| Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails |
+| Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
+| Toyota Hilux | 2.4 l, 103 PS | rear | 2 | 36 | lettered grille and tailgate, chrome bumpers, side stripes, white steel wheels |
+| Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed |
+| Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter |
+| KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load |
+| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks |
+
+![Tipper body raised](docs/tipper.png)
+
+What follows from the real figures: the 190 E and the Volvo are rear-wheel drive now, the KrAZ tops out a little
+above 60 km/h and takes a wide circle, the bulldozer has three gears and does 10 km/h flat out, and the diesels idle
+low, pull from low revs and use less fuel for their work. Rev counters and speedometers are scaled to each vehicle.
+
+Since 1.6.0 their bodies are built the way the Golf's is: rounded sections with a shoulder and a crowned roof, noses and
+tails bowed in plan, paint shaded per vertex, black rubbers round the glass, shut lines, and wheels with real depth
+through which the brakes show.
+
+Each has its own item and recipe. The lorries and the bulldozer are longer than their hitbox: you get in and hit them
+at the cab, and only the cab stops other entities, as with the Golf's nose and tail. The blade obeys `mobGriefing`
+and the driver's permission to change blocks, like everything else the cars knock down.
+
 ## Controls
 
 | Action | Default key |
@@ -67,6 +102,43 @@ A crash is measured by the speed the collision takes out of the car and by where
 - **Fire and explosion**: the harder the hit, the likelier the engine bay catches fire. The fire spreads over the whole car, blackens the paint, burns the occupants and anybody standing next to it, and after a while reaches the fuel tank: the car explodes, throws its panels and wheels clear and is left as a burnt-out shell worth three iron ingots. An empty tank cannot explode. Water, rain eventually, or a water bucket puts the fire out. The blast breaks blocks only if the `mobGriefing` game rule allows it and never starts block fires.
 - **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension, flat tyres and missing wheels pull the car to one side, add drag and cost grip. An overturned car stalls.
 - **Other cars and blasts**: a parked car that is hit takes the opposite damage and is shunted away, and an explosion nearby (TNT, a creeper, another car) batters the side facing it.
+
+## Torn apart
+
+Since 1.7.0 the Golf's shell itself comes apart, in three sections: the **front clip** (wings, engine bay and nose,
+ahead of the bulkhead), the **rear clip** (back seat, boot and tail, behind the doors) and the **roof** with its
+pillars and windscreen. A section that tears off takes with it whatever is still bolted to it (bonnet, bumper, hatch,
+wheels, exhaust), keeps the crush it had, flies on as wreckage, and lies in the road as an obstacle that other cars
+hit or shove along. What is left can lose all three and be nothing but a floor, two doors and the front seats.
+
+![The sections the Golf can lose](docs/torn_sections.png)
+
+| What happens | What it takes |
+| --- | --- |
+| Front clip torn off | a head-on hit at about 100 km/h, or at 55 km/h into a nose that is already a write-off |
+| Rear clip torn off | the same from behind, or a broadside at about 70 km/h into something solid, which breaks the car's back |
+| Roof peeled off | another blow to a roof that is already flat, in a rollover or under a hammer |
+| Everything at once | any hit above 160 km/h |
+| A section blown off | TNT or a creeper close by takes the end facing it or lifts the roof; the car's own fuel explosion usually opens it up |
+
+![A front clip torn off against a wall](docs/torn_front.png)
+
+Without its front the car has no engine and will not start again; without its rear it has no fuel tank, no boot and
+no back seat, and whoever sat there is thrown out with the luggage. Iron ingots still beat out dents but cannot bring
+a section back: an **iron block** welds on one missing section at a time, front first, with everything that belongs
+on it.
+
+More ways to wreck it:
+
+- **Tools.** In survival, a pickaxe, axe, shovel, hoe or mace is a hammer: on the side where the blows land, lamps and
+  glass go first, then each blow dents the metal, the mirror is knocked off, and a panel beaten far enough comes away.
+  From on top of the car the blows flatten the roof. A sword or shears let the air out of the nearest tyre. Bare
+  hands still pack the car up as before.
+- **Mobs** that attack the car dent the side they hit instead of wearing it down to an item.
+- **Arrows and tridents** go through the glass on the side they come from.
+- **Lightning** burns out the electrics and the lamps, scorches the paint and sets light to the fuel.
+
+The tearing applies to the Golf only; the other vehicles keep their panels, wheels and glass as before.
 
 ## Wear, weather and seat belts
 
@@ -130,6 +202,10 @@ python3 tools/gen_damage.py   # shattered-glass overlay (needs pillow)
 python3 tools/gen_sounds.py   # sounds (needs numpy and ffmpeg with libvorbis)
 ```
 
-Seat, axle and exhaust positions in `GolfEntity` mirror the dimensions at the top of `tools/gen_assets.py`; change both together.
+The Golf's seat, axle and exhaust positions in `VehicleSpec.golf()` mirror the dimensions at the top of `tools/gen_assets.py`; change both together.
+
+The rest of the fleet comes from `python3 tools/gen_fleet.py`: one mesh per vehicle, the shared `fleet.png` atlas and
+paint mask, item icons, item models, recipes, the names in the language files, and `data/golfgti/fleet.json`, which
+`VehicleSpec` reads for each vehicle's dimensions and drivetrain. To add a vehicle, add an entry to `FLEET` there.
 
 This is an unofficial fan project and is not affiliated with Volkswagen AG.
