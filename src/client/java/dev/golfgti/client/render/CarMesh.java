@@ -130,7 +130,26 @@ public final class CarMesh {
 			use(model);
 			measure();
 		}
+		loadCustoms(manager);
 		use(MODELS.get(VehicleSpec.GOLF.id));
+	}
+
+	/** Atlas of the parts the customs workshop fits, and the shading of those that take the car's colour. */
+	public static final Identifier CUSTOMS = GolfGti.id("textures/entity/golf_customs.png");
+	public static final Identifier CUSTOMS_PAINT = GolfGti.id("textures/entity/golf_customs_paint.png");
+
+	/** The workshop's parts (tools/gen_customs.py) join the Golf's own, as mod_<part>; they are drawn with their own atlas. */
+	private static void loadCustoms(ResourceManager manager) {
+		Model golf = MODELS.get(VehicleSpec.GOLF.id);
+		Identifier location = GolfGti.id("models/entity/golf_customs.json");
+		try (Reader reader = manager.openAsReader(location)) {
+			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+			for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("parts").entrySet()) {
+				golf.parts.put("mod_" + entry.getKey(), floats(entry.getValue().getAsJsonArray()));
+			}
+		} catch (Exception e) {
+			LOGGER.error("Could not load car mesh {}", location, e);
+		}
 	}
 
 	/** Chooses the mesh that is drawn and measured from here on. */
@@ -404,6 +423,87 @@ public final class CarMesh {
 		draw(part, entry, consumer, light, overlay, strength, strength, strength, 1f, quadrants, frontBumperLost);
 	}
 
+	/** Lamp overlays lit by a bulb of some colour. */
+	public static void drawLamps(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, int quadrants, boolean frontBumperLost) {
+		draw(part, entry, consumer, light, overlay, r, g, b, 1f, quadrants, frontBumperLost);
+	}
+
+	// What the paint shop lays over the paint: finishes, mapped by where and which way a face lies, and liveries
+	public static final int OVER_FLAKE = 0;
+	public static final int OVER_CHROME = 1;
+	public static final int OVER_FLAT = 2;
+	public static final int OVER_PEARL = 3;
+	/** Stripes laid from above, nose to tail. */
+	public static final int OVER_STRIPES = 4;
+	/** Artwork down each flank: the texture's upper half for the right-hand side, its lower half for the left. */
+	public static final int OVER_SIDE = 5;
+	public static final int OVER_ROOF = 6;
+
+	public static void drawOverlay(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int kind, float r, float g, float b, float a) {
+		float[] data = parts.get(part);
+		if (data == null) {
+			return;
+		}
+		float length = Math.max(1f, current.nose - current.tail);
+		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
+			if (hidden(part, data, q)) {
+				continue;
+			}
+			float ny = data[q + 21];
+			float ax = Math.abs(data[q + 20]);
+			float ay = Math.abs(ny);
+			float az = Math.abs(data[q + 22]);
+			boolean flank = ax >= ay && ax >= az;
+			if (kind == OVER_STRIPES && (flank || ny < -0.3f) || kind == OVER_SIDE && !flank || kind == OVER_ROOF && ny < 0.8f) {
+				continue;
+			}
+			boolean skip = false;
+			for (int v = 0; v < 4; v++) {
+				float x = data[q + v * 5];
+				float y = data[q + v * 5 + 1];
+				float z = data[q + v * 5 + 2];
+				float alpha = a;
+				float u = 0.5f;
+				float w = 0.5f;
+				switch (kind) {
+					case OVER_FLAKE -> {
+						u = (flank ? z : x) * 1.7f;
+						w = (flank || az >= ay ? -y : z) * 1.7f;
+					}
+					case OVER_CHROME -> {
+						// Faces that look up show the sky, flanks the horizon and the road under it
+						u = (flank ? z : x) * 0.21f + y * 0.07f;
+						w = Math.min(0.98f, Math.max(0.02f, 0.47f - ny * 0.36f + (1.15f - y) * 0.11f));
+					}
+					case OVER_PEARL -> alpha = a * Math.min(1f, 0.2f + 0.8f * Math.max(0f, ny) + 0.3f * ax);
+					case OVER_STRIPES -> {
+						u = (x + 1f) * 0.5f;
+						w = z * 0.5f;
+					}
+					case OVER_SIDE -> {
+						float along = (z - current.tail) / length;
+						float down = Math.min(1f, Math.max(0f, (1.70f - y) / 1.5f));
+						u = x > 0f ? 1f - along : along;
+						w = (x > 0f ? 0.5f : 0f) + 0.5f * Math.min(0.998f, Math.max(0.002f, down));
+					}
+					case OVER_ROOF -> {
+						skip |= y < 1.6f;
+						u = x * 0.75f;
+						w = z * 0.75f;
+					}
+					default -> {
+					}
+				}
+				CUSTOM_U[v] = u;
+				CUSTOM_V[v] = w;
+				CUSTOM_A[v] = alpha;
+			}
+			if (!skip) {
+				emit(data, q, entry, consumer, light, overlay, r, g, b, 255, null, true);
+			}
+		}
+	}
+
 	/** Draws the quads of a part that lie in the given quadrants of the car. */
 	private static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a, int quadrants, boolean noBumperLamps) {
 		float[] data = parts.get(part);
@@ -434,6 +534,10 @@ public final class CarMesh {
 	 * that the shattered-glass texture is stretched over each whole pane.
 	 */
 	public static void drawGlass(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float shade, int panes, boolean cracks) {
+		drawGlass(part, entry, consumer, light, overlay, shade, 1f, panes, cracks);
+	}
+
+	public static void drawGlass(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float shade, float alpha, int panes, boolean cracks) {
 		float[] data = parts.get(part);
 		if (data == null || panes == 0) {
 			return;
@@ -444,7 +548,7 @@ public final class CarMesh {
 			}
 			int pane = paneOf(data, q);
 			if ((panes & pane) != 0) {
-				emit(data, q, entry, consumer, light, overlay, shade, shade, shade, 255, cracks ? paneBounds[Integer.numberOfTrailingZeros(pane)] : null);
+				emit(data, q, entry, consumer, light, overlay, shade, shade, shade, (int) (alpha * 255f), cracks ? paneBounds[Integer.numberOfTrailingZeros(pane)] : null);
 			}
 		}
 	}

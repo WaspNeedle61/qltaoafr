@@ -2,6 +2,7 @@ package dev.golfgti.client;
 
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.tuning.Tuning;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.MinecraftClient;
@@ -35,7 +36,11 @@ public final class CarSounds {
 		}
 		// With the silencer hanging off or gone the engine is a good deal louder
 		float exhaust = car.isLoose(GolfEntity.L_EXHAUST_LOST) ? 1.7f : car.isLoose(GolfEntity.L_EXHAUST_HANGING) ? 1.3f : 1f;
-		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / car.spec.limitRpm) * exhaust;
+		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / car.spec.limitRpm) * exhaust * Tuning.exhaustLoudness(car.getMods());
+	}
+
+	private static float horn(GolfEntity car, int fitted) {
+		return car.hasSwitch(GolfEntity.F_HORN) && Tuning.Slot.HORN.of(car.getMods()) == fitted ? 1f : 0f;
 	}
 
 	private static float blownExhaust(GolfEntity car) {
@@ -83,7 +88,13 @@ public final class CarSounds {
 					// With the silencer hanging off or gone the engine barks straight out of the downpipe, unevenly
 					new Loop(car, Kind.ENGINE, GolfGti.ENGINE_LOW, c -> blownExhaust(c) * engineLoad(c) * outsideShare(c),
 							c -> c.getRpm() / 3000f * (1f + 0.07f * MathHelper.sin(c.age * 2.3f) + 0.05f * MathHelper.sin(c.age * 0.71f))),
-					new Loop(car, Kind.HORN, GolfGti.HORN, c -> c.hasSwitch(GolfEntity.F_HORN) ? 1f : 0f, c -> 1f),
+					new Loop(car, Kind.HORN, GolfGti.HORN, c -> horn(c, 0), c -> 1f),
+					new Loop(car, Kind.HORN, GolfGti.HORN_SPORT, c -> horn(c, 1), c -> 1f),
+					new Loop(car, Kind.HORN, GolfGti.HORN_TRUCK, c -> horn(c, 2), c -> 1f),
+					new Loop(car, Kind.HORN, GolfGti.HORN_CLASSIC, c -> horn(c, 3), c -> 1f),
+					// A turbocharger whistles as it spools up
+					new Loop(car, Kind.ENGINE, GolfGti.TURBO_SPOOL, c -> c.isEngineRunning() && Tuning.Slot.TURBO.of(c.getMods()) != 0 ? 0.42f * c.getBoost() * outsideShare(c) + 0.12f * c.getBoost() : 0f,
+							c -> (Tuning.Slot.TURBO.of(c.getMods()) == 2 ? 0.6f : 0.75f) + 0.55f * c.getBoost() + 0.2f * c.getRpm() / c.spec.limitRpm),
 					// Tyres only squeal on a hard surface
 					new Loop(car, Kind.SKID, GolfGti.SKID, c -> !c.surface.loose && c.isOnGround() && (c.hasDriveFlag(GolfEntity.D_SKID) || c.hasDriveFlag(GolfEntity.D_WHEELSPIN)) ? 0.7f : 0f,
 							c -> 0.9f + Math.min(0.3f, Math.abs(c.getSpeed()) / 100f)),
