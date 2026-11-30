@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Procedurally builds the rest of the fleet, each vehicle after a real one of the Golf's day:
 
-  saloon       Mercedes-Benz 190 E 2.0 (W201)         pickup       Toyota Hilux (N50), 2WD regular cab
+  saloon       Mercedes-Benz 190 E 2.0 (W201)         pickup       Dodge Ram 1500 (BR/BE), regular cab 4x4
   estate       Volvo 240 GL estate (245)              crew_pickup  Land Rover Defender 130 crew cab, 200Tdi
   coupe        Porsche 944 S2                         box_truck    Mercedes-Benz 814 (LK) with a box body
   dump_truck   KrAZ-256B 6x4 tipper                   bulldozer    Caterpillar D7G
@@ -32,12 +32,13 @@ ASSETS = os.path.join(RES, "assets/golfgti")
 DATA = os.path.join(RES, "data/golfgti")
 OUT = os.path.join(ROOT, "tools/out")
 S = 1.2
-ATLAS = 2048
+ATLAS = 2048      # width of the shared atlas
+ATLAS_H = 4096    # its height: the Ram's art needed the room
 K = 2              # texture pixels per unit of the drawing code below
 
 # ---------------------------------------------------------------- atlas ----
-tex = Image.new("RGBA", (ATLAS, ATLAS), (0, 0, 0, 0))
-pnt = Image.new("RGBA", (ATLAS, ATLAS), (0, 0, 0, 0))
+tex = Image.new("RGBA", (ATLAS, ATLAS_H), (0, 0, 0, 0))
+pnt = Image.new("RGBA", (ATLAS, ATLAS_H), (0, 0, 0, 0))
 _shelf = [2, 2, 0]
 
 
@@ -109,12 +110,12 @@ class Panel:
             self.x, self.y, self.w, self.h, self.rw, self.rh = _shelf[0], _shelf[1], w, h, rw, rh
             _shelf[0] += rw + 2
             _shelf[2] = max(_shelf[2], rh)
-        assert self.y + rh < ATLAS, "atlas full"
+        assert self.y + rh < ATLAS_H, "atlas full"
         self.img = Image.new("RGBA", (rw, rh), fill)
         self.d = _Draw(self.img, self.k)
 
     def uv(self, a, b):
-        return ((self.x + 0.5 + a * (self.rw - 1)) / ATLAS, (self.y + 0.5 + (1 - b) * (self.rh - 1)) / ATLAS)
+        return ((self.x + 0.5 + a * (self.rw - 1)) / ATLAS, (self.y + 0.5 + (1 - b) * (self.rh - 1)) / ATLAS_H)
 
     def c(self):
         return self.uv(0.5, 0.5)
@@ -1454,7 +1455,7 @@ _FT = {}
 
 
 PACK_Y0 = 790           # the rest of the fleet's shelf ends above this; the 944's and the 190 E's art is packed below it
-_FREE = [[2, PACK_Y0, ATLAS - 4, ATLAS - 2 - PACK_Y0]]
+_FREE = [[2, PACK_Y0, ATLAS - 4, ATLAS_H - 2 - PACK_Y0]]
 
 
 _PACKED = [0]
@@ -2586,7 +2587,7 @@ def pedals_944(v, sx, floor, z_cowl, pedal=None):
     sbox("body", (sx + 0.28, floor + 0.012, z_cowl - 0.195), (sx + 0.28, floor + 0.148, z_cowl - 0.0865), 0.075, 0.019, "rubber")
 
 
-def cluster_944(c, tilt_deg=12.0, panels=None, table=None, hw=0.21, hh=0.075, hub=None):
+def cluster_944(c, tilt_deg=12.0, panels=None, table=None, hw=0.21, hh=0.075, hub=None, needle=None):
     panels = panels or (ART["cluster"], ART["cluster_lit"])
     table = table or CL944
     hub = hub or ART["horn"]
@@ -2600,6 +2601,8 @@ def cluster_944(c, tilt_deg=12.0, panels=None, table=None, hw=0.21, hh=0.075, hu
         ANCH["dial_" + key] = tuple(c + V(hw - 2 * hw * a, 0, 0) + up * (2 * hh * b - hh) + facing * 0.005)
         length = 0.057 if key in ("speed", "rpm") else 0.026
         w = 0.0035 if key in ("speed", "rpm") else 0.0022
+        if needle and key in needle:
+            length, w = needle[key]
         Q("needle_" + key, [V(-w, -0.012, 0), V(w, -0.012, 0), V(w * 0.35, length, 0), V(-w * 0.35, length, 0)], MAT["needle"], (0, 0, -1))
         disc("needle_" + key, (0, 0, -0.001), 2, w * 2.4, hub, -1, 8)
     ANCH["dial_tilt"] = tilt_deg
@@ -2932,52 +2935,8 @@ VIEWS_944 = {
 }
 
 
-def details_hilux(v, B):
-    """Toyota Hilux: lettered grille between square lamps, chrome bumpers, side stripes, the name across the tailgate."""
+def details_ram(v, B):
     zn, zt = B.z_nose, B.z_tail
-    f = zn + 0.006
-    g = Panel(80, 30, (16, 16, 18, 255))
-    for y in (6, 14, 22):
-        g.d.line([2, y, 77, y], fill=(96, 98, 102, 255), width=2)
-    ft = font(11)
-    l, t, r, b = ft.getbbox("TOYOTA")
-    g.d.rectangle([40 - (r - l) / 2 - 3, 8, 40 + (r - l) / 2 + 3, 21], fill=(16, 16, 18, 255))
-    g.d.text((40 - (r - l) / 2 - l, 15 - (b - t) / 2 - t), "TOYOTA", font=ft, fill=(214, 218, 224, 255))
-    g.d.rectangle([0, 0, 79, 29], outline=(206, 210, 216, 255), width=2)
-    g.commit()
-    zquad("body", -0.40, 0.40, 0.68, 0.87, f, g, 1)
-    head = lamp_rect(40, 26)
-    lamp("head", 0.41, 0.64, 0.69, 0.86, f, head)
-    lamp("ind", 0.64, 0.735, 0.69, 0.855, f, "amber")
-    lamp("park", 0.41, 0.64, 0.62, 0.67, f, "lens")
-    beams(0.52, 0.775, f + 0.05)
-    pl = plate("HILUX 84", bg=(240, 236, 220, 255))
-    w = B.width(zn) + 0.015
-    bumper("bumper_front", zn, w, 0.42, 0.58, 1, "chrome", depth=0.11, wrap=0.2, plate_tex=pl)
-    box("bumper_front", (-0.5, 0.34, zn - 0.06), (0.5, 0.42, zn + 0.02), "black")
-    # Step bumper, lamps on the corners of the bed, and the tailgate lettering
-    bumper("bumper_rear", zt, w, 0.44, 0.58, -1, "chrome", depth=0.13, wrap=0, plate_tex=pl)
-    r = zt - 0.006
-    lamp("brake", 0.64, 0.745, 0.80, 0.93, r, "red", -1)
-    lamp("ind", 0.64, 0.745, 0.70, 0.80, r, "amber", -1)
-    lamp("rev", 0.64, 0.745, 0.63, 0.70, r, "revlens", -1)
-    zquad("hatch", -0.52, 0.52, 0.72, 0.92, r, text_panel("TOYOTA", 40, (238, 236, 228, 255)), -1)
-    # The gap between cab and bed
-    B.seam(v["bed"][0] + 0.02)
-    # Three-colour stripes of the period along the flank
-    for k, mat in enumerate(("stripe3", "stripe1", "stripe2")):
-        side_strip(B, 0.575 + 0.035 * k, 0.605 + 0.035 * k, zn - 0.3, zt + 0.12, mat, proud=0.005)
-    side_strip(B, 0.345, 0.385, zn - 0.5, zt + 0.5, "black", proud=0.008)
-    # Tie-down hooks along the bed, and a window guard behind the cab
-    wi, rail = v["_bed"]
-    for z in np.linspace(v["bed"][0] - 0.3, zt + 0.3, 4):
-        for sx in (1, -1):
-            xa, xb = sorted((sx * (B.skin(z, rail - 0.08) + 0.004), sx * (B.skin(z, rail - 0.08) + 0.02)))
-            box("body", (xa, rail - 0.10, z - 0.03), (xb, rail - 0.07, z + 0.03), "chrome")
-    for a in v["axles"]:
-        mud_flap(B, a, 0.2)
-    for a in B.arches:
-        arch_lip(B, a, "chrome", 0.014, 0.006)
     exhaust_pipe(v, zt + 0.1, x=-0.4, y=v["sill"] - 0.06)
 
 
@@ -4010,7 +3969,7 @@ def art_190e_interior(v):
         d.rectangle([0, 62, w - 1, h_ - 1], fill=(40, 40, 44, 255))
         A[key] = t.commit()
 
-def steering_190e(rim=0.185):
+def steering_190e(rim=0.185, horn=None, spokes=None, hub=(0.082, 0.066)):
     """Four-spoke wheel in its own plane: padded rim, two broad spokes either side and two below, the big centre with the star."""
     n = 22
     sec = [(math.cos(k * math.pi / 3) * 0.0185, math.sin(k * math.pi / 3) * 0.0185) for k in range(7)]
@@ -4021,7 +3980,7 @@ def steering_190e(rim=0.185):
             Q("steering", [V(r0 * math.cos(a0), r0 * math.sin(a0), dz0), V(r0 * math.cos(a1), r0 * math.sin(a1), dz0),
                            V(r1 * math.cos(a1), r1 * math.sin(a1), dz1), V(r1 * math.cos(a0), r1 * math.sin(a0), dz1)], MAT["black"],
               V(math.cos((a0 + a1) / 2) * (dr0 + dr1), math.sin((a0 + a1) / 2) * (dr0 + dr1), dz0 + dz1))
-    for ang, w1, w0 in ((-8, 0.016, 0.030), (188, 0.016, 0.030), (-62, 0.015, 0.028), (-118, 0.015, 0.028)):
+    for ang, w1, w0 in spokes or ((-8, 0.016, 0.030), (188, 0.016, 0.030), (-62, 0.015, 0.028), (-118, 0.015, 0.028)):
         a = math.radians(ang)
         ux, uy = math.cos(a), math.sin(a)
         px, py = -uy, ux
@@ -4032,10 +3991,11 @@ def steering_190e(rim=0.185):
         for k in range(4):
             q0, q1 = pts[k], pts[(k + 1) % 4]
             Q("steering", [q0 + V(0, 0, -0.011), q1 + V(0, 0, -0.011), q1 + V(0, 0, 0.011), q0 + V(0, 0, 0.011)], MAT["black"], V(*(q0 + q1)[:2], 0) / 2 - (p0 + p1) / 2)
-    box("steering", (-0.082, -0.066, -0.032), (0.082, 0.066, 0.02), "black", skip=("z-",))
-    box("steering", (-0.088, -0.07, 0.012), (0.088, 0.07, 0.020), "black")
-    r_ = 0.060
-    Q("steering", [V(r_, -r_, -0.0325), V(-r_, -r_, -0.0325), V(-r_, r_, -0.0325), V(r_, r_, -0.0325)], M["horn"].corners(), (0, 0, -1))
+    hx, hy = hub
+    box("steering", (-hx, -hy, -0.032), (hx, hy, 0.02), "black", skip=("z-",))
+    box("steering", (-hx - 0.006, -hy - 0.004, 0.012), (hx + 0.006, hy + 0.004, 0.020), "black")
+    r_ = hy - 0.006
+    Q("steering", [V(r_, -r_, -0.0325), V(-r_, -r_, -0.0325), V(-r_, r_, -0.0325), V(r_, r_, -0.0325)], (horn or M["horn"]).corners(), (0, 0, -1))
 
 
 def belt_worn(i, x, cushion, z, hw):
@@ -4047,10 +4007,9 @@ def belt_worn(i, x, cushion, z, hw):
     box("body", (x - outer * (hw - 0.01) - 0.012, cushion - 0.01, z - 0.10), (x - outer * (hw - 0.01) + 0.012, cushion + 0.07, z - 0.07), "black")
 
 
-def seat_190e(i, x, cushion, z, floor, hw=0.235, wide=None):
+def seat_190e(i, x, cushion, z, floor, hw=0.235, wide=None, art=None, vin="leather9"):
     """Front or rear seat: pleated cloth centre, smooth bolsters, a separate head restraint on posts, rails and a map pocket."""
-    A = M
-    vin = "leather9"
+    A = art or M
     outer = 1 if x >= 0 else -1
     xl, xr = (x - hw, x + hw) if wide is None else (wide[0], wide[1])
     box("body", (xl, max(floor + 0.03, cushion - 0.14), z - 0.24), (xr, cushion - 0.012, z + 0.26), vin, skip=("y+",))
@@ -4356,19 +4315,20 @@ FLEET = [
          spec=dict(mass=1310, idle=840, redline=6500, curve=[[0, 140], [840, 200], [2000, 245], [3000, 268], [4100, 280], [5000, 272], [5800, 255.2], [6500, 215], [7000, 150]],
                    ratios=[3.500, 2.059, 1.400, 1.034, 0.829], reverse=3.500, final_drive=3.875, tire=0.316, cd_a=0.62, turn=5.15,
                    drive="rear", share=0.51, tank=80, color=0xE9E7E1, trunk=2, litres=3.0, diesel=False, box=(1.9, 1.45))),
-    dict(id="pickup", build=car, details=details_hilux,
-         name="Toyota Hilux", name_ru="Toyota Hilux",
-         tip="2.4 l · 103 PS · rear-wheel drive, open load bed", tip_ru="2,4 л · 103 л.с. · задний привод, открытый кузов",
-         W=0.81, sill=0.34, R=0.325, tw=0.185, track=0.68, track_rear=0.67, axles=[1.40, -1.215], taper=0.03, crease=0.68,
-         round=0.03, bow=0.04, rake=0.05, deck_crown=0.025, crown=0.03,
-         belt=[(2.14, 0.90), (0.85, 1.00), (-2.295, 1.00)],
-         roof=[(0.85, 1.00), (0.42, 1.52), (-0.40, 1.52), (-0.47, 1.00)], tumble=0.09,
-         doors=(0.74, -0.30), bed=(-0.52, -2.295), bed_floor=0.64, hatch_cap=True, mirror_mat="chrome", headrests=False, seat_w=0.36,
-         seats=[(0.36, 0.62, -0.10), (-0.36, 0.62, -0.10)], lever_len=0.34, wheel_spokes=2,
-         wheel=("steel", (236, 236, 230), 8), fabric=((92, 96, 104), (70, 74, 82, 255), 8, False), kmh_max=180, rpm_max=7000,
-         spec=dict(mass=1160, idle=750, redline=5500, curve=[[0, 100], [750, 148], [1800, 174], [2800, 180], [3800, 171], [4800, 151.2], [5500, 122], [6000, 90]],
-                   ratios=[3.954, 2.141, 1.384, 1.000, 0.850], reverse=4.091, final_drive=3.417, tire=0.325, cd_a=1.04, turn=5.2,
-                   drive="rear", share=0.42, tank=52, color=0x5F8FBF, trunk=4, litres=2.4, diesel=False, tough=1.2, offroad=0.2, box=(1.85, 1.8))),
+    dict(id="pickup", build=car, details=details_ram,
+         name="Dodge Ram 1500", name_ru="Dodge Ram 1500",
+         tip="5.9 l V8 · 245 hp · four-wheel drive, open load bed", tip_ru="5,9 л V8 · 245 л.с. · полный привод, открытый кузов",
+         W=0.975, sill=0.42, R=0.387, tw=0.245, track=0.865, track_rear=0.86, axles=[1.55, -1.47], taper=0.02, taper_len=0.22, crease=0.80,
+         arch_gap=0.08, front_diff=True, round=0.03, bow=0.03, rake=0.03, deck_crown=0.02, crown=0.03,
+         belt=[(2.45, 1.04), (1.55, 1.10), (1.02, 1.19), (0.86, 1.27), (-2.52, 1.27)],
+         roof=[(0.98, 1.22), (0.54, 1.885), (-0.45, 1.885), (-0.52, 1.27)], tumble=0.07,
+         doors=(0.86, -0.14), pillars=[(-0.14, -0.52)], bed=(-0.58, -2.52), bed_floor=0.84, hatch_cap=True, handle_mat="chrome",
+         seats=[(0.45, 0.80, -0.05), (-0.45, 0.80, -0.05)], floor=0.55, lever_len=0.40, wheel_spokes=2, steer_tilt=24.0,
+         rim_r=0.215, dish=0.28, polar_wall=True,
+         wheel=("steel", (236, 236, 230), 8), fabric=((92, 96, 104), (70, 74, 82, 255), 8, False), kmh_max=200, rpm_max=6000,
+         spec=dict(mass=2140, idle=650, redline=5000, curve=[[0, 200], [650, 330], [1200, 405], [2000, 440], [3200, 454], [4000, 436], [4600, 372], [5000, 312], [5250, 150]],
+                   ratios=[4.02, 2.32, 1.40, 1.00, 0.73], reverse=3.55, final_drive=3.55, tire=0.387, cd_a=1.45, turn=6.2,
+                   drive="all", share=1.0, tank=98, color=0xB21E23, trunk=4, litres=5.9, diesel=False, tough=1.35, offroad=0.6, box=(2.2, 2.25))),
     dict(id="crew_pickup", build=car, details=details_defender,
          name="Land Rover Defender 130", name_ru="Land Rover Defender 130",
          tip="2.5 l turbodiesel · 107 PS · permanent four-wheel drive", tip_ru="2,5 л турбодизель · 107 л.с. · постоянный полный привод",
@@ -4672,7 +4632,7 @@ def render(mesh, eye, target, tint, W=720, H=440, fov=32, bg=(150, 176, 204), to
                 if not ok.any():
                     continue
                 uu = np.clip(((wa * vs[a, 3] + wb * vs[b, 3] + wc * vs[c, 3]) * ATLAS).astype(int), 0, ATLAS - 1)
-                vv = np.clip(((wa * vs[a, 4] + wb * vs[b, 4] + wc * vs[c, 4]) * ATLAS).astype(int), 0, ATLAS - 1)
+                vv = np.clip(((wa * vs[a, 4] + wb * vs[b, 4] + wc * vs[c, 4]) * ATLAS_H).astype(int), 0, ATLAS_H - 1)
                 if is_paint:
                     texel = Pm[vv, uu].copy()
                     texel[..., :3] *= tint
@@ -4808,8 +4768,8 @@ def main():
         if preview:
             previews(v, mesh, spec)
     assert _shelf[1] + _shelf[2] < PACK_Y0, "the fleet's shelf has grown into the 944's art"
-    free = 100.0 * (1 - _PACKED[0] / float((ATLAS - 4) * (ATLAS - 2 - PACK_Y0)))
-    print("atlas: shelf to row %d, 944 and 190 E art packed in rows %d-%d (%.0f%% of that block free)" % (_shelf[1] + _shelf[2], PACK_Y0, ATLAS, free))
+    free = 100.0 * (1 - _PACKED[0] / float((ATLAS - 4) * (ATLAS_H - 2 - PACK_Y0)))
+    print("atlas %dx%d: shelf to row %d, 944, 190 E and Ram art packed in rows %d-%d (%.0f%% of that block free)" % (ATLAS, ATLAS_H, _shelf[1] + _shelf[2], PACK_Y0, ATLAS_H, free))
     tex.save(os.path.join(ASSETS, "textures/entity/fleet.png"))
     pnt.save(os.path.join(ASSETS, "textures/entity/fleet_paint.png"))
     write_lang()
