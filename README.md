@@ -39,6 +39,10 @@ What follows from the real figures: the 190 E and the Volvo are rear-wheel drive
 above 60 km/h and takes a wide circle, the bulldozer has three gears and does 10 km/h flat out, and the diesels idle
 low, pull from low revs and use less fuel for their work. Rev counters and speedometers are scaled to each vehicle.
 
+Since 1.6.0 their bodies are built the way the Golf's is: rounded sections with a shoulder and a crowned roof, noses and
+tails bowed in plan, paint shaded per vertex, black rubbers round the glass, shut lines, and wheels with real depth
+through which the brakes show.
+
 Each has its own item and recipe. The lorries and the bulldozer are longer than their hitbox: you get in and hit them
 at the cab, and only the cab stops other entities, as with the Golf's nose and tail. The blade obeys `mobGriefing`
 and the driver's permission to change blocks, like everything else the cars knock down.

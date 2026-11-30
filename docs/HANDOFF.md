@@ -197,3 +197,11 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
 - Mesh additions: `pod`, `pod_paint`, `pod_lt` with `pod_hinge` and `pod_angle` (the 944's pop-up lamps, raised while the dipped beam is on), and `kmh_max` / `rpm_max` for the dial scales.
 - Sources and confidence: power, torque, weights, tanks, top speeds and the car gearboxes were checked against published figures. The gear ratios and axle ratio of the 814, the Hilux gearbox and final drive, and several overhangs and heights are from memory or estimated, as are the D7G ratios, which are derived from its travel speeds (3.7 / 6.5 / 10 km/h at 2,000 rpm). The 814's torque is taken as 402 N·m; one source gives a higher figure.
 - Checked in-game: all nine render; the 944's lamps rise at night; the 190 E reached about 140 km/h in 20 s and fifth gear; the KrAZ settled at about 62 km/h in fifth; the D7G stays in three gears and slews; the KrAZ body raises. Not checked: the D7G's top speed, fuel use, crash damage and debris on the new shapes, a second client.
+
+## Fleet bodywork (v1.6.0)
+
+- `tools/gen_fleet.py` `loft` now builds each section from a dense profile (rolled-under sill, crease, rounded shoulder, glass, cant rail, crowned top), and `warp` bows and rakes nose and tail afterwards. `ring(z)` still returns the four key points; `B.skin(z, y)` follows the real surface and is what details should be placed with.
+- Paint is shaded per vertex: `paint(..., bright=)` picks a brightness along the ramp in `fleet_paint.png` (`shade_of`). The art is drawn at `K = 2` pixels per unit into a 2048 px atlas.
+- Wheels have a set-back face with cut-out openings and a brake disc behind; glass has rubbers; bonnets and boot lids have shut lines; cars have a scuttle panel.
+- About 4,000 to 5,000 quads per vehicle now (Golf: 9,000).
+- Checked in-game beside the Golf at eye level, front and rear, all nine; the 944's lamps still rise; a cockpit view; the tipper. Assets can be hot-reloaded in a dev client by copying them into `build/resources/main` and pressing F3+T.
