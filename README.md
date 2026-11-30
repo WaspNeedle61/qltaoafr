@@ -15,12 +15,17 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 ## Golf Customs: the tuning workshop
 
 Since 1.8.0 the Golf can be taken to a workshop and rebuilt, the way cars are in the customs shops of Los Santos.
-Place a **Customs Workbench** (the red tool chest with the diagnostic laptop), park a Golf, a 944 or a 190 E within seven blocks of it
+Place a **Customs Workbench** (the red tool chest with the diagnostic laptop), park a Golf, a 944, a 190 E or a Ram within seven blocks of it
 and use the workbench: the order sheet opens, with the car turning on the workshop floor. Whatever is picked out in
 the list is shown on the car at once, and the four bars underneath show what it would do to top speed, acceleration,
 braking and handling, in green for a gain and red for a loss. Nothing is fitted until it is bought; prices are in
-emeralds, and creative players are served on the house. The workshop takes in the Golf, since 1.9.0 the Porsche 944
-and since 1.10.0 the Mercedes-Benz 190 E; the other vehicles are turned away.
+emeralds, and creative players are served on the house. The workshop takes in the Golf, since 1.9.0 the Porsche 944,
+since 1.10.0 the Mercedes-Benz 190 E and since 1.11.0 the Dodge Ram; the other vehicles are turned away.
+
+The first line of the sheet is **Repair**: for a price that follows the state of the vehicle (2 to 48 emeralds, 1 for
+a service of scraped paint and worn tyres or pads) the workshop beats out every dent, refits panels, glass, wheels
+and sections that were torn off, mends the engine, resprays burnt paint and washes the car. A wreck is taken in as
+long as it is not still burning or lying on its roof.
 
 ![The order sheet](docs/customs_menu.png)
 
@@ -59,6 +64,23 @@ wheels. Paint finishes and xenon or yellow bulbs carry over to the 944's pop-up 
 
 ![The Mercedes-Benz 190 E, rendered offline from its mesh](docs/mercedes_190e.png)
 
+The Dodge Ram is an off-road truck, and its sheet reads differently:
+
+| | On the Ram |
+| --- | --- |
+| **Front bumper** | bull bar, steel winch bumper, pre-runner bar with a sump guard and four lamps that light with the main beam |
+| **Rear bumper** | tow hitch with a chromed step bar, steel recovery bumper |
+| **Side steps** (for skirts) | chromed nerf bars, rock sliders with black fender flares |
+| **Bed** (for the spoiler) | roll bar with lamps, hard tonneau cover, expedition rack with the spare wheel and fuel cans |
+| **Suspension** | levelling kit, 3-inch and 5-inch lifts, long-travel desert kit: the body goes up, taller tyres come with it, and soft ground slows the truck less |
+| **Tyres** | all-terrain, mud-terrain (better off the road, a little worse on it), street |
+| **Exhaust** | cat-back sport, twin tailpipes, chromed stacks in the bed |
+| **Wheels, engine, reinforcement** | off-road wheel names on mud-terrain tyres, stages for the 5.9 V8, skid plates and a cage |
+
+A fifth bar on its sheet shows how it copes off the road.
+
+![The Dodge Ram 1500, rendered offline from its mesh](docs/dodge_ram.png)
+
 The workshop comes with two more blocks to build it from: the **Workshop Bay Floor** tread plate and the lit
 **Customs Neon Sign**. Everything fitted is saved with the car. Parts take the car's colour where they are painted,
 bend with it in a crash, and go with the panel they are bolted to.
@@ -80,7 +102,7 @@ driven the same way and has the same ignition, gearbox, lights, fuel, damage, ke
 | Mercedes-Benz 190 E | 2.0 l, 122 PS | rear | 4 | 27 | since 1.10.0 modelled in detail inside and out; chrome radiator shell and star, ribbed tail lamps, grey lower cladding |
 | Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails |
 | Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | since 1.9.0 modelled in detail inside and out; pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
-| Toyota Hilux | 2.4 l, 103 PS | rear | 2 | 36 | lettered grille and tailgate, chrome bumpers, side stripes, white steel wheels |
+| Dodge Ram 1500 (2000) | 5.9 l V8, 245 hp | all four | 2 | 36 | since 1.11.0 in place of the Toyota Hilux, modelled in detail inside and out: tall bonnet over dropped wings, chrome crosshair grille, stamped DODGE tailgate |
 | Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed |
 | Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter |
 | KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load |

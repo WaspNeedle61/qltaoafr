@@ -191,7 +191,7 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
 
 ## Real counterparts (v1.5.0)
 
-- The eight fleet vehicles are now modelled on real ones: saloon = Mercedes-Benz 190 E 2.0 (W201), estate = Volvo 240 estate (B230F), coupe = Porsche 944 S2, pickup = Toyota Hilux N50 2WD (22R), crew_pickup = Land Rover Defender 130 crew cab (200Tdi), box_truck = Mercedes-Benz 814 (LK), dump_truck = KrAZ-256B, bulldozer = Caterpillar D7G. Registry ids are unchanged; only names, shapes and figures changed.
+- The eight fleet vehicles are now modelled on real ones: saloon = Mercedes-Benz 190 E 2.0 (W201), estate = Volvo 240 estate (B230F), coupe = Porsche 944 S2, pickup = Toyota Hilux N50 2WD (22R) (replaced in 1.11.0 by a 2000 Dodge Ram 1500, see below), crew_pickup = Land Rover Defender 130 crew cab (200Tdi), box_truck = Mercedes-Benz 814 (LK), dump_truck = KrAZ-256B, bulldozer = Caterpillar D7G. Registry ids are unchanged; only names, shapes and figures changed.
 - `FLEET` in `tools/gen_fleet.py` holds the real figures: dimensions in metres, `spec` with mass, idle, red line, a torque curve in N·m drawn through the factory's peak torque and peak power, gear ratios, final drive, tyre radius, drag area, turning radius, tank, engine size and fuel. `spec_of` turns them into `fleet.json`.
 - `VehicleSpec` gained an own torque curve (`curve`, `idle`, `redline`), `topGear` (the D7G has three), `fuelIdle` / `fuelPower`, and `rpm()` now maps the Golf's engine speeds onto each engine's idle-to-red-line range (`rpmSpan()` for differences).
 - Mesh additions: `pod`, `pod_paint`, `pod_lt` with `pod_hinge` and `pod_angle` (the 944's pop-up lamps, raised while the dipped beam is on), and `kmh_max` / `rpm_max` for the dial scales.
@@ -261,3 +261,20 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
   builds them from the car's own mesh. Add an id there and to `Tuning.fits` to take in another car.
 - Verified only by `./gradlew build` and offline renders, as for 1.9.0; nothing about the 190 E has been run in
   Minecraft.
+
+## 1.11.0: Dodge Ram in place of the Hilux, off-road tuning, workshop repairs
+
+- `pickup` is now a 2000 Dodge Ram 1500 regular cab 4x4 (5.9 V8, NV3500, all-wheel `drive`), modelled in
+  `tools/gen_fleet.py` to the level of the 944 and 190 E (`details_ram`, `VIEWS_RAM`). The id, item and recipe are
+  the Hilux's. Its mesh carries the anchor `bed` (bulkhead z, tailgate z, floor y, rail y, inner half-width). The
+  fleet atlas grew to 2048x4096 to hold its art; every other vehicle's geometry and anchors are identical to before.
+- `Tuning.offroader(spec)` marks a vehicle that is tuned as an off-road truck. For it the suspension slot holds lift
+  kits (`rideDrop` is negative; the renderer scales the wheels up by half the lift), the tyre slot has mud tyres,
+  `Tuning.offroad(spec, mods)` adds to `spec.offroad`, the spoiler slot is gear in the bed (drawn on the body: anchor
+  `bed` in `pickup_customs.json`), and `Tuning.variant` gives the slots their own option names
+  (`golfgti.customs.<slot>_offroad.N`; engines are named per vehicle, `engine_<id>`). `stats()` returns a fifth
+  value for it. Parts: `fitted_offroad` in `tools/gen_customs.py`.
+- Repair: `GolfEntity.repairCost()` (from tracked data, so the client shows the same price) and `workshopRepair()`;
+  ordered with `TunePayload.REPAIR`, first row of the sheet.
+- Verified only by `./gradlew build` and offline renders. Nothing in this version has been run in Minecraft: the Ram,
+  its parts, lift kits and wheel scaling, the repair order and the 4096-high atlas are all unchecked in-game.
