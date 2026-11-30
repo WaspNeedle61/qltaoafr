@@ -37,6 +37,7 @@ public class CustomsScreen extends Screen {
 	private static final int ICON_TICK = 23;
 	private static final int ICON_EMERALD = 24;
 	private static final int ICON_BACK = 25;
+	private static final int ICON_REPAIR = 26;
 	private static final int ORANGE = 0xFFFF8A1E;
 	private static final int WHITE = 0xFFF2F2F2;
 	private static final int GREY = 0xFF9A9CA2;
@@ -57,6 +58,7 @@ public class CustomsScreen extends Screen {
 	private int awaiting;
 	private long awaitMods;
 	private int awaitColor;
+	private boolean awaitRepair;
 	private int shortFlash;
 	private Ambience ambience;
 
@@ -96,7 +98,7 @@ public class CustomsScreen extends Screen {
 	}
 
 	private int rows() {
-		return this.paints ? Tuning.PAINTS.length : this.slot != null ? this.slot.options() : 1 + Tuning.Slot.ALL.length;
+		return this.paints ? Tuning.PAINTS.length : this.slot != null ? this.slot.options() : 2 + Tuning.Slot.ALL.length;
 	}
 
 	private boolean atTop() {
@@ -134,14 +136,18 @@ public class CustomsScreen extends Screen {
 	}
 
 	private void activate() {
+		if (atTop() && this.selected == 0) {
+			repair();
+			return;
+		}
 		if (atTop()) {
 			this.topSelected = this.selected;
 			this.topScroll = this.scroll;
-			if (this.selected == 0) {
+			if (this.selected == 1) {
 				this.paints = true;
 				this.selected = Math.max(0, fittedPaint());
 			} else {
-				this.slot = Tuning.Slot.ALL[this.selected - 1];
+				this.slot = Tuning.Slot.ALL[this.selected - 2];
 				this.selected = this.slot.of(this.car.getFittedMods());
 			}
 			this.scroll = 0;
@@ -162,10 +168,28 @@ public class CustomsScreen extends Screen {
 			return;
 		}
 		this.awaiting = 40;
+		this.awaitRepair = false;
 		this.awaitMods = this.car.getFittedMods();
 		this.awaitColor = this.car.getFittedColor();
 		ClientPlayNetworking.send(this.paints ? new TunePayload(this.car.getId(), TunePayload.PAINT, Tuning.PAINTS[this.selected])
 				: new TunePayload(this.car.getId(), this.slot.ordinal(), this.selected));
+	}
+
+	/** Has everything on the car put right, for what its state makes that cost. */
+	private void repair() {
+		int price = this.car.repairCost();
+		if (price == 0 || this.awaiting > 0) {
+			click(GolfGti.CUSTOMS_NAV, 0.8f, 0.6f);
+			return;
+		}
+		if (!free() && emeralds() < price) {
+			this.shortFlash = 14;
+			click(GolfGti.CUSTOMS_DENY, 1f, 0.7f);
+			return;
+		}
+		this.awaiting = 40;
+		this.awaitRepair = true;
+		ClientPlayNetworking.send(new TunePayload(this.car.getId(), TunePayload.REPAIR, 0));
 	}
 
 	/** Back to the list of slots, or out of the workshop. */
@@ -219,7 +243,7 @@ public class CustomsScreen extends Screen {
 			this.shortFlash--;
 		}
 		if (this.awaiting > 0) {
-			if (this.car.getFittedMods() != this.awaitMods || this.car.getFittedColor() != this.awaitColor) {
+			if (this.awaitRepair ? this.car.repairCost() == 0 : this.car.getFittedMods() != this.awaitMods || this.car.getFittedColor() != this.awaitColor) {
 				this.awaiting = 0;
 				click(GolfGti.CUSTOMS_BUY, 1f, 0.8f);
 			} else if (--this.awaiting == 0) {
@@ -401,9 +425,9 @@ public class CustomsScreen extends Screen {
 			return Text.translatable("golfgti.customs.paint." + Tuning.PAINT_KEYS[row]);
 		}
 		if (this.slot != null) {
-			return Text.translatable(this.slot.optionKey(row));
+			return Text.translatable(Tuning.optionKey(this.car.spec, this.slot, row));
 		}
-		return Text.translatable(row == 0 ? "golfgti.customs.slot.paint" : Tuning.Slot.ALL[row - 1].nameKey());
+		return Text.translatable(row == 0 ? "golfgti.customs.slot.repair" : row == 1 ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, Tuning.Slot.ALL[row - 2]));
 	}
 
 	private void drawList(DrawContext context, int panel) {
@@ -422,7 +446,7 @@ public class CustomsScreen extends Screen {
 		} else {
 			icon(context, ICON_BACK, x + 4, 14, 16);
 			icon(context, this.paints ? ICON_PAINT : 1 + this.slot.ordinal(), x + panel - 26, 12, 20);
-			context.drawText(this.textRenderer, Text.translatable(this.paints ? "golfgti.customs.slot.paint" : this.slot.nameKey()), x + 24, 14, 0xFFFFFFFF, true);
+			context.drawText(this.textRenderer, Text.translatable(this.paints ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, this.slot)), x + 24, 14, 0xFFFFFFFF, true);
 			context.drawText(this.textRenderer, Text.translatable("golfgti.customs.back"), x + 24, 27, 0xFF1A1A1C, false);
 		}
 
@@ -439,7 +463,7 @@ public class CustomsScreen extends Screen {
 			int ink = picked ? 0xFF141416 : WHITE;
 			int textX = x + 8;
 			if (atTop()) {
-				icon(context, row, x + 4, y + 2, 16);
+				icon(context, row == 0 ? ICON_REPAIR : row - 1, x + 4, y + 2, 16);
 				textX = x + 25;
 			} else if (this.paints) {
 				context.fill(x + 6, y + 4, x + 18, y + 16, 0xFF000000 | Tuning.PAINTS[row]);
@@ -447,7 +471,18 @@ public class CustomsScreen extends Screen {
 				textX = x + 25;
 			}
 			context.drawText(this.textRenderer, rowName(row), textX, y + 6, ink, !picked);
-			if (atTop()) {
+			if (atTop() && row == 0) {
+				// What it would cost to mend the car as it stands
+				int price = this.car.repairCost();
+				if (price == 0) {
+					icon(context, ICON_TICK, x + panel - 20, y + 2, 16);
+				} else {
+					String label = Integer.toString(price);
+					icon(context, ICON_EMERALD, x + panel - 20, y + 3, 14);
+					context.drawText(this.textRenderer, label, x + panel - 22 - this.textRenderer.getWidth(label), y + 6,
+							!free() && price > emeralds() ? (picked ? 0xFF7A0C0C : 0xFFFF5A4E) : ink, !picked);
+				}
+			} else if (atTop()) {
 				context.drawText(this.textRenderer, "\u203A", x + panel - 10, y + 6, ink, !picked);
 			} else if (owned) {
 				icon(context, ICON_TICK, x + panel - 20, y + 2, 16);
@@ -497,15 +532,15 @@ public class CustomsScreen extends Screen {
 		long then = this.car.previewMods;
 		float[] have = Tuning.stats(this.car.spec, now);
 		float[] get = Tuning.stats(this.car.spec, then);
-		String[] names = {"speed", "acceleration", "braking", "handling"};
+		String[] names = {"speed", "acceleration", "braking", "handling", "offroad"};
 		int w = this.width - left - 8;
 		int h = 28;
 		int y = this.height - h - 6;
 		RenderSystem.enableBlend();
 		context.drawTexture(SKIN, left, y, w, h, 0f, 160f, 128, 96, 256, 256);
 		context.fill(left, y, left + w, y + 1, ORANGE);
-		int cell = (w - 6) / names.length;
-		for (int i = 0; i < names.length; i++) {
+		int cell = (w - 6) / have.length;
+		for (int i = 0; i < have.length; i++) {
 			int x = left + 6 + i * cell;
 			int barW = cell - 6;
 			// Long words in some languages are set a little smaller rather than run into the next bar

@@ -19,9 +19,40 @@ public final class Tuning {
 		BODY, PERFORMANCE
 	}
 
-	/** The workshop takes in the cars it has parts for: the Golf, the Porsche 944 and the Mercedes-Benz 190 E. */
+	/** The workshop takes in what it has parts for: the Golf, the Porsche 944, the Mercedes-Benz 190 E and the Dodge Ram. */
 	public static boolean fits(VehicleSpec spec) {
-		return spec == VehicleSpec.GOLF || spec.id.equals("coupe") || spec.id.equals("saloon");
+		return spec == VehicleSpec.GOLF || spec.id.equals("coupe") || spec.id.equals("saloon") || offroader(spec);
+	}
+
+	/**
+	 * An off-road truck is tuned another way: bull bars and winches for bumpers, steps for skirts, gear in the bed
+	 * for a spoiler, lift kits where a car is lowered, and tyres for mud rather than for the track.
+	 */
+	public static boolean offroader(VehicleSpec spec) {
+		return spec.id.equals("pickup");
+	}
+
+	/** Which set of names a slot's options go by on this vehicle: "" for the Golf's. */
+	private static String variant(VehicleSpec spec, Slot slot) {
+		if (slot == Slot.ENGINE) {
+			return spec == VehicleSpec.GOLF ? "" : spec.id;
+		}
+		if (offroader(spec)) {
+			return switch (slot) {
+				case FRONT_BUMPER, REAR_BUMPER, SKIRTS, SPOILER, WHEELS, EXHAUST, SUSPENSION, TYRES, ARMOUR -> "offroad";
+				default -> "";
+			};
+		}
+		return "";
+	}
+
+	public static String nameKey(VehicleSpec spec, Slot slot) {
+		return offroader(spec) && (slot == Slot.SKIRTS || slot == Slot.SPOILER) ? slot.nameKey() + "_offroad" : slot.nameKey();
+	}
+
+	public static String optionKey(VehicleSpec spec, Slot slot, int option) {
+		String variant = variant(spec, slot);
+		return variant.isEmpty() ? slot.optionKey(option) : "golfgti.customs." + slot.key + "_" + variant + "." + option;
 	}
 
 	public enum Slot {
@@ -128,6 +159,13 @@ public final class Tuning {
 	private static final double[] WING_DRAG = {0, 0.0, 0.01, 0.04};
 	private static final float[] TINT = {0f, 0.25f, 0.42f, 0.6f};
 	private static final float[] EXHAUST_LOUDNESS = {1f, 1.12f, 1.22f, 1.45f};
+	// The off-road truck's suspension slot holds lift kits, and its tyres are standard, all-terrain, mud-terrain and street
+	private static final float[] LIFT = {0f, 0.04f, 0.08f, 0.12f, 0.16f};
+	private static final double[] LIFT_OFFROAD = {0, 0.05, 0.10, 0.15, 0.20};
+	private static final double[] LIFT_CORNERING = {1.0, 0.99, 0.97, 0.95, 0.96};
+	private static final float[] LIFT_ROLL = {1f, 1.05f, 1.15f, 1.25f, 1.1f};
+	private static final double[] MUD_GRIP = {1.0, 1.0, 0.95, 1.10};
+	private static final double[] MUD_OFFROAD = {0, 0.20, 0.40, -0.10};
 
 	public static double enginePower(long mods) {
 		return ENGINE[Slot.ENGINE.of(mods)] * EXHAUST[Slot.EXHAUST.of(mods)];
@@ -169,29 +207,40 @@ public final class Tuning {
 	}
 
 	/** How far the body sits below its standard ride height, in metres. */
-	public static float rideDrop(long mods) {
-		return RIDE_DROP[Slot.SUSPENSION.of(mods)];
+	/** Negative for a truck on a lift kit. */
+	public static float rideDrop(VehicleSpec spec, long mods) {
+		return offroader(spec) ? -LIFT[Slot.SUSPENSION.of(mods)] : RIDE_DROP[Slot.SUSPENSION.of(mods)];
 	}
 
-	public static double cornering(long mods) {
-		return CORNERING[Slot.SUSPENSION.of(mods)];
+	public static double cornering(VehicleSpec spec, long mods) {
+		return offroader(spec) ? LIFT_CORNERING[Slot.SUSPENSION.of(mods)] : CORNERING[Slot.SUSPENSION.of(mods)];
 	}
 
-	public static float bodyRoll(long mods) {
-		return BODY_ROLL[Slot.SUSPENSION.of(mods)];
+	public static float bodyRoll(VehicleSpec spec, long mods) {
+		return offroader(spec) ? LIFT_ROLL[Slot.SUSPENSION.of(mods)] : BODY_ROLL[Slot.SUSPENSION.of(mods)];
+	}
+
+	private static double tyreGrip(VehicleSpec spec, long mods) {
+		return offroader(spec) ? MUD_GRIP[Slot.TYRES.of(mods)] : TYRE_GRIP[Slot.TYRES.of(mods)];
+	}
+
+	/** What a wing presses out of the air; a truck carries gear in its bed instead. */
+	private static double wing(VehicleSpec spec, long mods) {
+		return offroader(spec) ? 0 : WING_GRIP[Slot.SPOILER.of(mods)];
 	}
 
 	/** Tyre grip, with what a wing presses out of the air at this speed in m/s. */
-	public static double grip(long mods, double speed) {
-		return TYRE_GRIP[Slot.TYRES.of(mods)] * (1 + WING_GRIP[Slot.SPOILER.of(mods)] * Math.min(1, speed * speed / 1600));
+	public static double grip(VehicleSpec spec, long mods, double speed) {
+		return tyreGrip(spec, mods) * (1 + wing(spec, mods) * Math.min(1, speed * speed / 1600));
 	}
 
-	public static double offroad(long mods) {
-		return TYRE_OFFROAD[Slot.TYRES.of(mods)];
+	/** What the fittings add to the vehicle's own way with soft ground. */
+	public static double offroad(VehicleSpec spec, long mods) {
+		return offroader(spec) ? MUD_OFFROAD[Slot.TYRES.of(mods)] + LIFT_OFFROAD[Slot.SUSPENSION.of(mods)] : TYRE_OFFROAD[Slot.TYRES.of(mods)];
 	}
 
-	public static double drag(long mods) {
-		return 1 + WING_DRAG[Slot.SPOILER.of(mods)];
+	public static double drag(VehicleSpec spec, long mods) {
+		return 1 + (offroader(spec) ? 0.25 * LIFT[Slot.SUSPENSION.of(mods)] : WING_DRAG[Slot.SPOILER.of(mods)]);
 	}
 
 	public static float armour(long mods) {
@@ -209,33 +258,28 @@ public final class Tuning {
 
 	// The four bars of the workshop's sheet, 0 to 1
 
-	/** Speed, acceleration, braking and handling of a car with these fittings; a standard Golf is the yardstick. */
+	/**
+	 * Speed, acceleration, braking and handling of a vehicle with these fittings, and for an off-road truck its way
+	 * with soft ground as a fifth; a standard Golf is the yardstick.
+	 */
 	public static float[] stats(VehicleSpec spec, long mods) {
 		float[] start = switch (spec.id) {
 			case "coupe" -> new float[] {0.16f, 0.14f, 0.08f, 0.10f};
 			case "saloon" -> new float[] {0.03f, -0.03f, 0.03f, 0.02f};
+			case "pickup" -> new float[] {-0.02f, -0.02f, -0.06f, -0.14f};
 			default -> new float[4];
 		};
-		return new float[] {clamp(statSpeed(mods) + start[0]), clamp(statAcceleration(mods) + start[1]),
-				clamp(statBraking(mods) + start[2]), clamp(statHandling(mods) + start[3])};
-	}
-
-	public static float statSpeed(long mods) {
+		double tyres = tyreGrip(spec, mods);
 		double power = enginePower(mods) * (1 + boost(mods));
-		return clamp(0.52 + 0.95 * (Math.cbrt(power / drag(mods)) - 1) - 1.2 * (finalDrive(mods) - 1));
-	}
-
-	public static float statAcceleration(long mods) {
-		double power = enginePower(mods) * (1 + 0.8 * boost(mods));
-		return clamp(0.40 + 0.34 * (power - 1) + 1.4 * (finalDrive(mods) - 1) + 0.07 * (1 - shiftTime(mods)) + 0.5 * (TYRE_GRIP[Slot.TYRES.of(mods)] - 1));
-	}
-
-	public static float statBraking(long mods) {
-		return clamp(0.45 + 1.3 * (brakes(mods) - 1) + 0.8 * (TYRE_GRIP[Slot.TYRES.of(mods)] - 1) + 0.1 * (1 - brakeHeat(mods)));
-	}
-
-	public static float statHandling(long mods) {
-		return clamp(0.45 + 2.2 * (cornering(mods) - 1) + 1.2 * (TYRE_GRIP[Slot.TYRES.of(mods)] - 1) + 2.0 * WING_GRIP[Slot.SPOILER.of(mods)]);
+		double pull = enginePower(mods) * (1 + 0.8 * boost(mods));
+		float speed = clamp(start[0] + 0.52 + 0.95 * (Math.cbrt(power / drag(spec, mods)) - 1) - 1.2 * (finalDrive(mods) - 1));
+		float acceleration = clamp(start[1] + 0.40 + 0.34 * (pull - 1) + 1.4 * (finalDrive(mods) - 1) + 0.07 * (1 - shiftTime(mods)) + 0.5 * (tyres - 1));
+		float braking = clamp(start[2] + 0.45 + 1.3 * (brakes(mods) - 1) + 0.8 * (tyres - 1) + 0.1 * (1 - brakeHeat(mods)));
+		float handling = clamp(start[3] + 0.45 + 2.2 * (cornering(spec, mods) - 1) + 1.2 * (tyres - 1) + 2.0 * wing(spec, mods));
+		if (!offroader(spec)) {
+			return new float[] {speed, acceleration, braking, handling};
+		}
+		return new float[] {speed, acceleration, braking, handling, clamp(0.2 + 0.8 * Math.min(1, spec.offroad + offroad(spec, mods)))};
 	}
 
 	private static float clamp(double value) {
