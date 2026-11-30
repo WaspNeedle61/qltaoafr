@@ -45,6 +45,8 @@ public class DebrisEntity extends Entity {
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> COLOR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Which vehicle it came off, and so which mesh it is drawn from. */
+	private static final TrackedData<String> MODEL = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.STRING);
 	private static final TrackedData<Float> CHARRED = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.FLOAT);
 
 	private int lerpSteps;
@@ -62,7 +64,8 @@ public class DebrisEntity extends Entity {
 		super(type, world);
 	}
 
-	public void setup(int kind, int color, float charred) {
+	public void setup(int kind, int color, float charred, VehicleSpec from) {
+		this.dataTracker.set(MODEL, from.id);
 		this.dataTracker.set(KIND, kind);
 		this.dataTracker.set(COLOR, color);
 		this.dataTracker.set(CHARRED, charred);
@@ -71,7 +74,8 @@ public class DebrisEntity extends Entity {
 	@Override
 	protected void initDataTracker(DataTracker.Builder builder) {
 		builder.add(KIND, WHEEL);
-		builder.add(COLOR, GolfEntity.DEFAULT_COLOR);
+		builder.add(COLOR, VehicleSpec.GOLF.color);
+		builder.add(MODEL, VehicleSpec.GOLF.id);
 		builder.add(CHARRED, 0f);
 	}
 
@@ -118,6 +122,10 @@ public class DebrisEntity extends Entity {
 		return ActionResult.CONSUME;
 	}
 
+	public String getModel() {
+		return this.dataTracker.get(MODEL);
+	}
+
 	public int getKind() {
 		return MathHelper.clamp(this.dataTracker.get(KIND), 0, PART_NAMES.length - 1);
 	}
@@ -151,7 +159,7 @@ public class DebrisEntity extends Entity {
 			this.prevLay = this.lay;
 			if (moved > 0.02f) {
 				// A wheel rolls at the speed it travels; a panel just flails
-				this.tumble += getKind() == WHEEL ? moved / GolfEntity.WHEEL_RADIUS * MathHelper.DEGREES_PER_RADIAN : 12f + moved * 40f;
+				this.tumble += getKind() == WHEEL ? moved / VehicleSpec.byId(getModel()).wheelRadius * MathHelper.DEGREES_PER_RADIAN : 12f + moved * 40f;
 				this.lay = Math.max(0f, this.lay - 0.3f);
 			} else {
 				this.lay = Math.min(1f, this.lay + 0.12f);
@@ -215,6 +223,7 @@ public class DebrisEntity extends Entity {
 	@Override
 	protected void writeCustomDataToNbt(NbtCompound nbt) {
 		nbt.putInt("Kind", getKind());
+		nbt.putString("Model", getModel());
 		nbt.putInt("Color", getColor());
 		nbt.putFloat("Charred", getCharred());
 		nbt.putInt("Age", this.age);
@@ -222,7 +231,7 @@ public class DebrisEntity extends Entity {
 
 	@Override
 	protected void readCustomDataFromNbt(NbtCompound nbt) {
-		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"));
+		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"), VehicleSpec.byId(nbt.getString("Model")));
 		this.age = nbt.getInt("Age");
 	}
 }

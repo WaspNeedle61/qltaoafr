@@ -12,6 +12,31 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 - **Everything else**: horn, wipers, handbrake lever, four seats, a 27-slot boot, respray with any dye, running mobs over.
 - **Visuals and sound**: custom 3D model with interior, tartan seats, turning wheels and steering wheel, body roll, squat and dive, exhaust and tyre smoke, an instrument cluster HUD, and synthesised engine, starter, horn, indicator, tyre and crash sounds.
 
+## The fleet
+
+Since 1.4.0 the Golf has company. Every vehicle is driven the same way and has the same ignition, gearbox, lights,
+fuel, damage, keys and head unit; they differ in size, weight, engine, driven wheels, seats and load space.
+
+![The fleet](docs/fleet.png)
+
+| Vehicle | Drive | Seats | Load slots | Notes |
+| --- | --- | --- | --- | --- |
+| Golf GTI Mk2 | front | 4 | 27 | the original, and still the only one modelled in full detail |
+| Saloon | front | 4 | 27 | four doors and a boot |
+| Estate | front | 4 | 36 | long roof |
+| Coupé | rear | 2 | 18 | the quick one |
+| Pickup | rear | 2 | 36 | open load bed, light over the driven wheels |
+| Crew-Cab 4x4 | all | 4 | 36 | diesel, good on sand, snow and mud |
+| Box Lorry | rear | 2 | 54 | twin rear wheels; the box stays white whatever the cab is dyed |
+| Tipper Lorry | rear | 2 | 54 | three axles; **R** raises the body and tips the load out behind |
+| Bulldozer | tracks | 1 | 9 | turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks ahead and drops them |
+
+![Tipper body raised](docs/tipper.png)
+
+Each has its own item and recipe. The lorries and the bulldozer are longer than their hitbox: you get in and hit them
+at the cab, and only the cab stops other entities, as with the Golf's nose and tail. The blade obeys `mobGriefing`
+and the driver's permission to change blocks, like everything else the cars knock down.
+
 ## Controls
 
 | Action | Default key |
@@ -130,6 +155,10 @@ python3 tools/gen_damage.py   # shattered-glass overlay (needs pillow)
 python3 tools/gen_sounds.py   # sounds (needs numpy and ffmpeg with libvorbis)
 ```
 
-Seat, axle and exhaust positions in `GolfEntity` mirror the dimensions at the top of `tools/gen_assets.py`; change both together.
+The Golf's seat, axle and exhaust positions in `VehicleSpec.golf()` mirror the dimensions at the top of `tools/gen_assets.py`; change both together.
+
+The rest of the fleet comes from `python3 tools/gen_fleet.py`: one mesh per vehicle, the shared `fleet.png` atlas and
+paint mask, item icons, item models, recipes, the names in the language files, and `data/golfgti/fleet.json`, which
+`VehicleSpec` reads for each vehicle's dimensions and drivetrain. To add a vehicle, add an entry to `FLEET` there.
 
 This is an unofficial fan project and is not affiliated with Volkswagen AG.

@@ -1,0 +1,477 @@
+{
+ "vehicles": [
+  {
+   "id": "saloon",
+   "width": 1.9,
+   "height": 1.6,
+   "mass": 1150,
+   "torque": 1.1,
+   "rev": 0.95,
+   "ratios": [
+    3.45,
+    1.94,
+    1.29,
+    0.97,
+    0.8
+   ],
+   "reverse": 3.17,
+   "final_drive": 3.9,
+   "tire": 0.3,
+   "drag": 0.42,
+   "steer": 36,
+   "drive": "front",
+   "share": 0.58,
+   "tank": 60,
+   "color": 3100559,
+   "trunk_rows": 3,
+   "tough": 1.0,
+   "offroad": 0.0,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 1.536,
+   "rear_axle": -1.656,
+   "track": 0.876,
+   "wheel_radius": 0.372,
+   "seats": [
+    [
+     0.48,
+     0.35,
+     -0.024
+    ],
+    [
+     -0.48,
+     0.35,
+     -0.024
+    ],
+    [
+     0.48,
+     0.374,
+     -1.104
+    ],
+    [
+     -0.48,
+     0.374,
+     -1.104
+    ]
+   ],
+   "exhaust": [
+    -0.504,
+    0.204,
+    -2.844
+   ],
+   "nose": 2.681,
+   "tail": -2.921,
+   "half_width": 1.02,
+   "roll_pivot": 0.855,
+   "headroom": 1.584,
+   "door_x": 1.77
+  },
+  {
+   "id": "estate",
+   "width": 1.9,
+   "height": 1.65,
+   "mass": 1300,
+   "torque": 1.2,
+   "rev": 0.92,
+   "ratios": [
+    3.45,
+    1.94,
+    1.29,
+    0.97,
+    0.8
+   ],
+   "reverse": 3.17,
+   "final_drive": 4.05,
+   "tire": 0.3,
+   "drag": 0.45,
+   "steer": 36,
+   "drive": "front",
+   "share": 0.56,
+   "tank": 65,
+   "color": 3042106,
+   "trunk_rows": 4,
+   "tough": 1.0,
+   "offroad": 0.0,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 1.584,
+   "rear_axle": -1.68,
+   "track": 0.888,
+   "wheel_radius": 0.372,
+   "seats": [
+    [
+     0.48,
+     0.362,
+     0.036
+    ],
+    [
+     -0.48,
+     0.362,
+     0.036
+    ],
+    [
+     0.48,
+     0.386,
+     -1.08
+    ],
+    [
+     -0.48,
+     0.386,
+     -1.08
+    ]
+   ],
+   "exhaust": [
+    -0.504,
+    0.204,
+    -2.928
+   ],
+   "nose": 2.741,
+   "tail": -3.005,
+   "half_width": 1.032,
+   "roll_pivot": 0.886,
+   "headroom": 1.644,
+   "door_x": 1.782
+  },
+  {
+   "id": "coupe",
+   "width": 1.9,
+   "height": 1.45,
+   "mass": 1250,
+   "torque": 1.75,
+   "rev": 1.0,
+   "ratios": [
+    3.36,
+    2.07,
+    1.4,
+    1.0,
+    0.8
+   ],
+   "reverse": 3.3,
+   "final_drive": 3.45,
+   "tire": 0.31,
+   "drag": 0.36,
+   "steer": 36,
+   "drive": "rear",
+   "share": 0.5,
+   "tank": 60,
+   "color": 14211282,
+   "trunk_rows": 2,
+   "tough": 1.0,
+   "offroad": 0.0,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 1.596,
+   "rear_axle": -1.5,
+   "track": 0.888,
+   "wheel_radius": 0.384,
+   "seats": [
+    [
+     0.48,
+     0.266,
+     -0.456
+    ],
+    [
+     -0.48,
+     0.266,
+     -0.456
+    ]
+   ],
+   "exhaust": [
+    -0.504,
+    0.168,
+    -2.544
+   ],
+   "nose": 2.741,
+   "tail": -2.621,
+   "half_width": 1.044,
+   "roll_pivot": 0.774,
+   "headroom": 1.428,
+   "door_x": 1.794
+  },
+  {
+   "id": "pickup",
+   "width": 1.9,
+   "height": 1.9,
+   "mass": 1500,
+   "torque": 1.4,
+   "rev": 0.8,
+   "ratios": [
+    3.9,
+    2.3,
+    1.45,
+    1.0,
+    0.8
+   ],
+   "reverse": 3.7,
+   "final_drive": 4.1,
+   "tire": 0.35,
+   "drag": 0.55,
+   "steer": 36,
+   "drive": "rear",
+   "share": 0.46,
+   "tank": 75,
+   "color": 11876139,
+   "trunk_rows": 4,
+   "tough": 1.0,
+   "offroad": 0.25,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 1.8,
+   "rear_axle": -1.74,
+   "track": 0.876,
+   "wheel_radius": 0.432,
+   "seats": [
+    [
+     0.48,
+     0.59,
+     0.384
+    ],
+    [
+     -0.48,
+     0.59,
+     0.384
+    ]
+   ],
+   "exhaust": [
+    -0.504,
+    0.324,
+    -2.964
+   ],
+   "nose": 3.041,
+   "tail": -3.041,
+   "half_width": 1.032,
+   "roll_pivot": 1.011,
+   "headroom": 1.884,
+   "door_x": 1.782
+  },
+  {
+   "id": "crew_pickup",
+   "width": 2.1,
+   "height": 2.1,
+   "mass": 2100,
+   "torque": 2.6,
+   "rev": 0.65,
+   "ratios": [
+    4.2,
+    2.4,
+    1.5,
+    1.0,
+    0.78
+   ],
+   "reverse": 3.9,
+   "final_drive": 3.7,
+   "tire": 0.39,
+   "drag": 0.7,
+   "steer": 36,
+   "drive": "all",
+   "share": 1.0,
+   "tank": 80,
+   "color": 3159098,
+   "trunk_rows": 4,
+   "tough": 1.0,
+   "offroad": 0.55,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 2.1,
+   "rear_axle": -1.92,
+   "track": 0.936,
+   "wheel_radius": 0.492,
+   "seats": [
+    [
+     0.528,
+     0.734,
+     0.672
+    ],
+    [
+     -0.528,
+     0.734,
+     0.672
+    ],
+    [
+     0.528,
+     0.758,
+     -0.408
+    ],
+    [
+     -0.528,
+     0.758,
+     -0.408
+    ]
+   ],
+   "exhaust": [
+    -0.504,
+    0.42,
+    -3.288
+   ],
+   "nose": 3.444,
+   "tail": -3.365,
+   "half_width": 1.116,
+   "roll_pivot": 1.123,
+   "headroom": 2.1,
+   "door_x": 1.866
+  },
+  {
+   "id": "box_truck",
+   "width": 2.5,
+   "height": 2.8,
+   "mass": 5500,
+   "torque": 4.2,
+   "rev": 0.5,
+   "ratios": [
+    6.0,
+    3.5,
+    2.1,
+    1.35,
+    1.0
+   ],
+   "reverse": 5.6,
+   "final_drive": 4.6,
+   "tire": 0.42,
+   "drag": 2.4,
+   "steer": 40,
+   "drive": "rear",
+   "share": 0.62,
+   "tank": 150,
+   "color": 15263456,
+   "trunk_rows": 6,
+   "tough": 2.2,
+   "offroad": 0.0,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 0.6,
+   "rear_axle": -4.02,
+   "track": 1.032,
+   "wheel_radius": 0.528,
+   "seats": [
+    [
+     0.624,
+     1.094,
+     0.3
+    ],
+    [
+     -0.624,
+     1.094,
+     0.3
+    ]
+   ],
+   "exhaust": [
+    -1.248,
+    0.78,
+    -1.98
+   ],
+   "nose": 1.685,
+   "tail": -5.971,
+   "half_width": 1.404,
+   "roll_pivot": 1.435,
+   "headroom": 2.7,
+   "door_x": 2.154
+  },
+  {
+   "id": "dump_truck",
+   "width": 2.7,
+   "height": 3.0,
+   "mass": 12000,
+   "torque": 7.0,
+   "rev": 0.42,
+   "ratios": [
+    8.0,
+    4.6,
+    2.7,
+    1.6,
+    1.0
+   ],
+   "reverse": 7.4,
+   "final_drive": 5.3,
+   "tire": 0.52,
+   "drag": 3.2,
+   "steer": 38,
+   "drive": "rear",
+   "share": 0.68,
+   "tank": 300,
+   "color": 14721048,
+   "trunk_rows": 6,
+   "tough": 3.5,
+   "offroad": 0.3,
+   "tool": "tipper",
+   "tracked": false,
+   "front_axle": 1.8,
+   "rear_axle": -4.26,
+   "track": 1.104,
+   "wheel_radius": 0.624,
+   "seats": [
+    [
+     0.648,
+     1.31,
+     0.06
+    ],
+    [
+     -0.648,
+     1.31,
+     0.06
+    ]
+   ],
+   "exhaust": [
+    -1.152,
+    3.84,
+    -0.804
+   ],
+   "nose": 3.005,
+   "tail": -6.043,
+   "half_width": 1.392,
+   "roll_pivot": 1.529,
+   "headroom": 2.88,
+   "door_x": 2.142
+  },
+  {
+   "id": "bulldozer",
+   "width": 2.6,
+   "height": 3.0,
+   "mass": 14000,
+   "torque": 6.0,
+   "rev": 0.38,
+   "ratios": [
+    5.5,
+    4.0,
+    2.9,
+    2.1,
+    1.5
+   ],
+   "reverse": 4.6,
+   "final_drive": 22.0,
+   "tire": 0.42,
+   "drag": 4.0,
+   "steer": 36,
+   "drive": "all",
+   "share": 1.0,
+   "tank": 320,
+   "color": 14853139,
+   "trunk_rows": 1,
+   "tough": 6.0,
+   "offroad": 0.95,
+   "tool": "blade",
+   "tracked": true,
+   "front_axle": 1.56,
+   "rear_axle": -1.74,
+   "track": 1.176,
+   "wheel_radius": 0.504,
+   "seats": [
+    [
+     0.0,
+     1.67,
+     -0.744
+    ]
+   ],
+   "exhaust": [
+    -0.3,
+    3.24,
+    1.26
+   ],
+   "nose": 2.94,
+   "tail": -2.173,
+   "half_width": 1.944,
+   "roll_pivot": 1.635,
+   "headroom": 3.084,
+   "door_x": 2.694
+  }
+ ]
+}

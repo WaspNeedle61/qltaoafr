@@ -53,7 +53,9 @@ public abstract class CameraMixin {
 
 	@ModifyArg(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;clipToSpace(F)F"))
 	private float golfgti$pullBack(float distance) {
-		return this.focusedEntity != null && this.focusedEntity.getVehicle() instanceof GolfEntity ? distance * 1.9f : distance;
+		// Far enough back to see the whole of it, lorries included
+		return this.focusedEntity != null && this.focusedEntity.getVehicle() instanceof GolfEntity car
+				? distance * (1.9f + 0.5f * (float) Math.max(0.0, car.spec.nose - car.spec.tail - 4.73)) : distance;
 	}
 
 	@Inject(method = "update", at = @At("TAIL"))

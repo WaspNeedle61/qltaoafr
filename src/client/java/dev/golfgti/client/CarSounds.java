@@ -35,7 +35,7 @@ public final class CarSounds {
 		}
 		// With the silencer hanging off or gone the engine is a good deal louder
 		float exhaust = car.isLoose(GolfEntity.L_EXHAUST_LOST) ? 1.7f : car.isLoose(GolfEntity.L_EXHAUST_HANGING) ? 1.3f : 1f;
-		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / GolfEntity.LIMIT_RPM) * exhaust;
+		return (0.34f + 0.5f * car.getThrottle() + 0.16f * car.getRpm() / car.spec.limitRpm) * exhaust;
 	}
 
 	private static float blownExhaust(GolfEntity car) {

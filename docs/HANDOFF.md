@@ -178,3 +178,13 @@ Generated assets (never edit the outputs by hand)
 
 More cars (16V, base model, Mk1), customisation (plates, wheels, lowering, sunroof), ownership (keys, fuel pump
 block, jack and spare wheel, workbench), head unit playlists, seek bar and streaming tracks to other players.
+
+## Fleet (v1.4.0)
+
+- Eight more vehicles (saloon, estate, coupe, pickup, crew_pickup, box_truck, dump_truck, bulldozer), all `GolfEntity` with a different `VehicleSpec` (`entity/VehicleSpec.java`). The Golf's spec is written out in Java; the rest are read from `data/golfgti/fleet.json`.
+- `tools/gen_fleet.py` owns the fleet's meshes, atlas (`fleet.png`, `fleet_paint.png`), icons, item models, recipes, lang entries and `fleet.json`. Its meshes are far simpler than the Golf's (about 1,500 quads against 9,000).
+- `CarMesh` holds one mesh per vehicle; `CarMesh.select(car)` picks the one drawn from. Anything that reads anchors outside `GolfRenderer.render` must select first.
+- Mesh additions: `wheel_rear` (twin wheels), `wheels.4+` (second rear axle, shares the state of wheels 2 and 3), `tool` / `tool_paint` with `tool_pivot`, `tool_rest`, `tool_active`, `track_pad` with `track` and `track_pitch`, and the anchors `pane_split`, `crumple`, `bumper_lamp_z`.
+- `F_TOOL` switch (key R, `CarActionPayload.TOOL`): dozer blade down (cuts `shovel_mineable` blocks through the existing smash path) or tipper body up (empties the load behind).
+- Checked in-game under Xvfb with a dev server and client: all nine render, lorry and coupe drive, the dozer cuts a two-high dirt bank and drops the dirt, the tipper raises and empties. Not checked: crash damage, debris, mirrors, rain, wipers and belts on the new vehicles; the dozer slewing; multiplayer with a second client.
+- Known limits: only the cab hitbox of long vehicles collides with entities; rear doors are not separate panels; the tracks do not counter-rotate when slewing.

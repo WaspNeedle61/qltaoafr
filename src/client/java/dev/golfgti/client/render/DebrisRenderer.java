@@ -1,6 +1,5 @@
 package dev.golfgti.client.render;
 
-import dev.golfgti.GolfGti;
 import dev.golfgti.entity.DebrisEntity;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
@@ -14,8 +13,6 @@ import net.minecraft.util.math.RotationAxis;
 
 /** Draws a panel or wheel that was torn off a car, tumbling while it moves and lying flat once it has stopped. */
 public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
-	private static final Identifier TEXTURE = GolfGti.id("textures/entity/golf_gti.png");
-	private static final Identifier PAINT = GolfGti.id("textures/entity/golf_gti_paint.png");
 	private static final int NO_OVERLAY = OverlayTexture.DEFAULT_UV;
 
 	// How each kind comes to rest: roll and pitch in degrees, and the height of its centre above the ground
@@ -30,11 +27,15 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 
 	@Override
 	public Identifier getTexture(DebrisEntity entity) {
-		return TEXTURE;
+		CarMesh.select(entity.getModel());
+		return CarMesh.texture();
 	}
 
 	@Override
 	public void render(DebrisEntity debris, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
+		CarMesh.select(debris.getModel());
+		Identifier texture = CarMesh.texture();
+		Identifier paint = CarMesh.paint();
 		int kind = debris.getKind();
 		String name = debris.getPartName();
 		float lay = MathHelper.lerp(tickDelta, debris.prevLay, debris.lay);
@@ -49,7 +50,7 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(tumble * (1f - lay) + REST_PITCH[kind] * lay));
 		if (kind == DebrisEntity.WHEEL) {
 			String wheel = charred > 0.6f && CarMesh.has("wheel_bare") ? "wheel_bare" : "wheel";
-			CarMesh.draw(wheel, matrices.peek(), vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEXTURE)), light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw(wheel, matrices.peek(), vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
 		} else {
 			float[] centre = CarMesh.anchor(name + "_center");
 			matrices.translate(-centre[0], -centre[1], -centre[2]);
@@ -59,15 +60,15 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 			float green = MathHelper.lerp(charred, (color >> 8 & 255) / 255f, GolfRenderer.SOOT);
 			float blue = MathHelper.lerp(charred, (color & 255) / 255f, GolfRenderer.SOOT);
 			// No culling here: a panel on the ground is seen from behind as often as from the front
-			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(PAINT)), light, NO_OVERLAY, red, green, blue, 1f);
-			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEXTURE)), light, NO_OVERLAY, dull, dull, dull, 1f);
-			CarMesh.draw(name, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEXTURE)), light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(paint)), light, NO_OVERLAY, red, green, blue, 1f);
+			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw(name, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
 			if (kind == DebrisEntity.DOOR_L || kind == DebrisEntity.DOOR_R) {
 				// A door takes its mirror with it
-				CarMesh.draw(kind == DebrisEntity.DOOR_L ? "mirror_l" : "mirror_r", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEXTURE)), light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.draw(kind == DebrisEntity.DOOR_L ? "mirror_l" : "mirror_r", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
 			if (charred < 0.5f) {
-				CarMesh.draw(name + "_glass", entry, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TEXTURE)), light, NO_OVERLAY, 1f, 1f, 1f, 1f);
+				CarMesh.draw(name + "_glass", entry, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(texture)), light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 			}
 		}
 		matrices.pop();

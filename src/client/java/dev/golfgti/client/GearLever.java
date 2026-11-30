@@ -184,6 +184,7 @@ public final class GearLever {
 			across = sx * ax + sy * ay;
 			along = sx * bx + sy * by;
 		}
+		CarMesh.select(car);
 		float[] pattern = CarMesh.anchor("gear_pattern");
 		move(client, car, across / Math.max(pattern[0], 0.01f) * GAIN, along / Math.max(pattern[1], 0.01f) * GAIN);
 		return true;

@@ -9,12 +9,12 @@ import net.minecraft.util.math.MathHelper;
  */
 public final class CrashDeform {
 	// The crumple zones start at these planes; a total write-off also pushes into the cabin behind them
-	private static final float FRONT_START = 0.75f;
-	private static final float REAR_START = -1.35f;
+	private static float FRONT_START = 0.75f;
+	private static float REAR_START = -1.35f;
 	private static final float FRONT_DEPTH = 1.0f;
 	private static final float REAR_DEPTH = 0.7f;
 	private static final float SIDE_DEPTH = 0.42f;
-	private static final float BELT = 1.12f;
+	private static float BELT = 1.12f;
 	private static final float ROOF_DROP = 0.5f;
 
 	// Body extents, measured from the mesh when it loads
@@ -36,7 +36,11 @@ public final class CrashDeform {
 	public float z;
 	public float shade;
 
-	public static void setBounds(float nose, float tail, float width) {
+	/** The mesh being drawn: its extents, and where its crumple zones and glasshouse begin. */
+	public static void setBounds(float nose, float tail, float width, float frontStart, float rearStart, float belt) {
+		FRONT_START = frontStart;
+		REAR_START = rearStart;
+		BELT = belt;
 		noseZ = Math.max(nose, FRONT_START + 0.5f);
 		tailZ = Math.min(tail, REAR_START - 0.5f);
 		halfWidth = Math.max(width, 0.7f);

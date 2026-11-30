@@ -26,6 +26,8 @@ public record CarActionPayload(int action) implements CustomPayload {
 	/** The only action a passenger may send as well as the driver. */
 	public static final int SEATBELT = 15;
 	public static final int WINDOW = 16;
+	/** Lowers a dozer blade or raises a tipper body. */
+	public static final int TOOL = 17;
 
 	public static final CustomPayload.Id<CarActionPayload> ID = new CustomPayload.Id<>(GolfGti.id("car_action"));
 	public static final PacketCodec<RegistryByteBuf, CarActionPayload> CODEC = PacketCodec.tuple(

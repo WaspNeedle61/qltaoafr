@@ -23,10 +23,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherMixin {
 	private static final float SCALE = 0.85f;
-	/** Height of the headlining over the seats. */
-	private static final float HEADROOM = 1.59f;
-	/** Height of the front and rear seat cushions above the car's origin. */
-	private static final float[] CUSHION = {0.46f, 0.46f, 0.49f, 0.49f};
+	/** Height of a seat cushion above the point its occupant is attached to. */
+	private static final float CUSHION = 0.13f;
 
 	@Unique
 	private int golfgti$turned;
@@ -36,7 +34,7 @@ public abstract class EntityRenderDispatcherMixin {
 			VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
 		GolfEntity car = entity.getVehicle() instanceof GolfEntity golf ? golf : null;
 		int index = car != null ? car.getPassengerList().indexOf(entity) : -1;
-		boolean seated = index >= 0 && index < CUSHION.length;
+		boolean seated = index >= 0 && index < car.spec.seats.length;
 		// A marker per nesting level, so that the matching pop is only done for a push made here
 		this.golfgti$turned = this.golfgti$turned << 1 | (seated ? 1 : 0);
 		if (seated) {
@@ -45,8 +43,9 @@ public abstract class EntityRenderDispatcherMixin {
 					y + MathHelper.lerp(tickDelta, car.lastRenderY, car.getY()) - MathHelper.lerp(tickDelta, entity.lastRenderY, entity.getY()),
 					z + MathHelper.lerp(tickDelta, car.lastRenderZ, car.getZ()) - MathHelper.lerp(tickDelta, entity.lastRenderZ, entity.getZ()));
 			GolfRenderer.applyBodyFrame(car, tickDelta, matrices);
-			double[] seat = GolfEntity.seat(index);
-			matrices.translate(seat[0], CUSHION[index], seat[2]);
+			double[] seat = car.seat(index);
+			float cushion = (float) seat[1] + CUSHION;
+			matrices.translate(seat[0], cushion, seat[2]);
 			// The figure brings its own heading, which is the car's
 			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(MathHelper.lerpAngleDegrees(tickDelta, car.prevYaw, car.getYaw())));
 			// Where the figure meets the seat; monsters claim to sit lower than their legs allow
@@ -57,7 +56,7 @@ public abstract class EntityRenderDispatcherMixin {
 			if (entity instanceof LivingEntity) {
 				// Small enough to clear the headlining, and squashed under a roof that has come down
 				float above = Math.max(0.2f, entity.getHeight() * 1.04f - contact);
-				float size = Math.min(SCALE, (HEADROOM - CUSHION[index]) / above);
+				float size = Math.min(SCALE, (car.spec.headroom - cushion) / above);
 				float squash = MathHelper.clamp(1f - GolfEntity.ROOF_CRUSH * car.getZoneDamage(GolfEntity.Z_ROOF) / (above * size), 0.4f, 1f);
 				matrices.scale(size, size * squash, size);
 			}

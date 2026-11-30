@@ -41,7 +41,7 @@ public final class DashHud {
 		float kmh = Math.abs(car.getSpeed()) * 3.6f;
 		needle(context, 58, 56, 40, -135f + 270f * MathHelper.clamp(rpm / 7000f, 0f, 1f));
 		needle(context, 198, 56, 40, -135f + 270f * MathHelper.clamp(kmh / 220f, 0f, 1f));
-		needle(context, 128, 84, 17, -60f + 120f * MathHelper.clamp(car.getFuel() / GolfEntity.TANK_LITRES, 0f, 1f));
+		needle(context, 128, 84, 17, -60f + 120f * MathHelper.clamp(car.getFuel() / car.spec.tank, 0f, 1f));
 		needle(context, 128, 105, 12, -50f + 100f * car.getTemp());
 
 		// Warning lamps for the things that wear out or get forgotten, in a row above the cluster
@@ -59,7 +59,7 @@ public final class DashHud {
 		if (car.getTemp() > 0.85f && slow) {
 			lamp(context, 1, lampX - 42, -15, 1);
 		}
-		if (car.getEngineState() == GolfEntity.ENGINE_CRANKING || car.isEngineRunning() && (car.getEngineHealth() < 0.3f || car.getRpm() < 600f)) {
+		if (car.getEngineState() == GolfEntity.ENGINE_CRANKING || car.isEngineRunning() && (car.getEngineHealth() < 0.3f || car.getRpm() < car.spec.idleRpm * 0.67f)) {
 			lamp(context, 0, lampX - 56, -15, 1);
 		}
 

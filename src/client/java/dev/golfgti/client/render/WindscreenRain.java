@@ -68,7 +68,7 @@ public final class WindscreenRain {
 		float[] first = CarMesh.anchor("screen.0");
 		float[] last = CarMesh.anchor("screen." + (GRID_COLS * GRID_ROWS - 1));
 		float[] blade = CarMesh.anchor("wiper_blade");
-		if (first[0] == 0f && first[1] == 0f || last[1] == 0f || blade[1] == 0f) {
+		if (!CarMesh.has("wiper") || first[0] == 0f && first[1] == 0f || last[1] == 0f || blade[1] == 0f) {
 			return false;
 		}
 		points = new float[(COLS + 1) * (ROWS + 1) * 3];

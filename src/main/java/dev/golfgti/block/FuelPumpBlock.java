@@ -58,7 +58,7 @@ public class FuelPumpBlock extends HorizontalFacingBlock {
 			player.sendMessage(Text.translatable("golfgti.msg.pump_engine"), true);
 		} else if (car.addFuel(LITRES)) {
 			world.playSound(null, pos, SoundEvents.ITEM_BUCKET_EMPTY, SoundCategory.BLOCKS, 0.7f, 1.3f);
-			player.sendMessage(Text.translatable("golfgti.msg.fuel", Math.round(car.getFuel()), Math.round(GolfEntity.TANK_LITRES)), true);
+			player.sendMessage(Text.translatable("golfgti.msg.fuel", Math.round(car.getFuel()), Math.round(car.spec.tank)), true);
 		} else {
 			player.sendMessage(Text.translatable("golfgti.msg.pump_full"), true);
 		}
