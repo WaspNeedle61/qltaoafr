@@ -1,5 +1,7 @@
 package dev.golfgti;
 
+import dev.golfgti.block.CustomsSignBlock;
+import dev.golfgti.block.CustomsWorkbenchBlock;
 import dev.golfgti.block.FuelPumpBlock;
 import dev.golfgti.block.HeadlightGlowBlock;
 import net.minecraft.item.BlockItem;
@@ -16,6 +18,9 @@ import dev.golfgti.net.RadioPayload;
 import dev.golfgti.net.SmashPayload;
 import dev.golfgti.net.TrackChunkPayload;
 import dev.golfgti.net.TrackRequestPayload;
+import dev.golfgti.net.OpenCustomsPayload;
+import dev.golfgti.net.TunePayload;
+import dev.golfgti.tuning.Customs;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,6 +94,17 @@ public class GolfGti implements ModInitializer {
 			new FuelPumpBlock(AbstractBlock.Settings.create().strength(3.5f).requiresTool().sounds(BlockSoundGroup.METAL)));
 	public static final Item FUEL_PUMP_ITEM = Registry.register(Registries.ITEM, id("fuel_pump"), new BlockItem(FUEL_PUMP, new Item.Settings()));
 
+	/** The customs workshop: the tool chest that takes the orders, the floor of its bay and the sign over the door. */
+	public static final Block CUSTOMS_WORKBENCH = Registry.register(Registries.BLOCK, id("customs_workbench"),
+			new CustomsWorkbenchBlock(AbstractBlock.Settings.create().strength(3.5f).requiresTool().nonOpaque().sounds(BlockSoundGroup.METAL)));
+	public static final Item CUSTOMS_WORKBENCH_ITEM = Registry.register(Registries.ITEM, id("customs_workbench"), new BlockItem(CUSTOMS_WORKBENCH, new Item.Settings()));
+	public static final Block CUSTOMS_FLOOR = Registry.register(Registries.BLOCK, id("customs_floor"),
+			new Block(AbstractBlock.Settings.create().strength(2.5f, 6f).requiresTool().sounds(BlockSoundGroup.NETHERITE)));
+	public static final Item CUSTOMS_FLOOR_ITEM = Registry.register(Registries.ITEM, id("customs_floor"), new BlockItem(CUSTOMS_FLOOR, new Item.Settings()));
+	public static final Block CUSTOMS_SIGN = Registry.register(Registries.BLOCK, id("customs_sign"),
+			new CustomsSignBlock(AbstractBlock.Settings.create().strength(1.0f).nonOpaque().noCollision().luminance(state -> 13).sounds(BlockSoundGroup.GLASS)));
+	public static final Item CUSTOMS_SIGN_ITEM = Registry.register(Registries.ITEM, id("customs_sign"), new BlockItem(CUSTOMS_SIGN, new Item.Settings()));
+
 	public static final SoundEvent ENGINE_LOW = sound("engine_low");
 	public static final SoundEvent ENGINE_HIGH = sound("engine_high");
 	public static final SoundEvent ENGINE_LOW_IN = sound("engine_low_in");
@@ -113,6 +129,28 @@ public class GolfGti implements ModInitializer {
 	/** Carrier for the head unit: the audio itself is streamed from the listener's own track files. */
 	public static final SoundEvent RADIO = sound("radio");
 
+	public static final SoundEvent CUSTOMS_OPEN = sound("customs_open");
+	public static final SoundEvent CUSTOMS_CLOSE = sound("customs_close");
+	public static final SoundEvent CUSTOMS_NAV = sound("customs_nav");
+	public static final SoundEvent CUSTOMS_SELECT = sound("customs_select");
+	public static final SoundEvent CUSTOMS_BACK = sound("customs_back");
+	public static final SoundEvent CUSTOMS_BUY = sound("customs_buy");
+	public static final SoundEvent CUSTOMS_DENY = sound("customs_deny");
+	public static final SoundEvent CUSTOMS_SPRAY = sound("customs_spray");
+	public static final SoundEvent CUSTOMS_WRENCH = sound("customs_wrench");
+	public static final SoundEvent CUSTOMS_RATCHET = sound("customs_ratchet");
+	public static final SoundEvent CUSTOMS_WELD = sound("customs_weld");
+	public static final SoundEvent CUSTOMS_LIFT = sound("customs_lift");
+	public static final SoundEvent CUSTOMS_DYNO = sound("customs_dyno");
+	public static final SoundEvent CUSTOMS_NEON = sound("customs_neon");
+	public static final SoundEvent CUSTOMS_AMBIENCE = sound("customs_ambience");
+	public static final SoundEvent TURBO_SPOOL = sound("turbo_spool");
+	public static final SoundEvent TURBO_BLOWOFF = sound("turbo_blowoff");
+	public static final SoundEvent EXHAUST_POP = sound("exhaust_pop");
+	public static final SoundEvent HORN_SPORT = sound("horn_sport");
+	public static final SoundEvent HORN_TRUCK = sound("horn_truck");
+	public static final SoundEvent HORN_CLASSIC = sound("horn_classic");
+
 	public static final SimpleParticleType EXHAUST = Registry.register(Registries.PARTICLE_TYPE, id("exhaust"), FabricParticleTypes.simple());
 	public static final SimpleParticleType TIRE_SMOKE = Registry.register(Registries.PARTICLE_TYPE, id("tire_smoke"), FabricParticleTypes.simple());
 
@@ -129,6 +167,9 @@ public class GolfGti implements ModInitializer {
 				FLEET_ITEMS.forEach(entries::add);
 				entries.add(FUEL_CANISTER);
 				entries.add(FUEL_PUMP_ITEM);
+				entries.add(CUSTOMS_WORKBENCH_ITEM);
+				entries.add(CUSTOMS_FLOOR_ITEM);
+				entries.add(CUSTOMS_SIGN_ITEM);
 				entries.add(CAR_KEY);
 				entries.add(JACK);
 				entries.add(SPARE_WHEEL);
@@ -175,6 +216,9 @@ public class GolfGti implements ModInitializer {
 		PayloadTypeRegistry.playS2C().register(TrackRequestPayload.ID, TrackRequestPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(TrackChunkPayload.ID, TrackChunkPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TrackChunkPayload.ID, TrackChunkPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(TunePayload.ID, TunePayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(OpenCustomsPayload.ID, OpenCustomsPayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(TunePayload.ID, (payload, context) -> Customs.order(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(TrackRequestPayload.ID, (payload, context) -> TrackRelay.request(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(TrackChunkPayload.ID, (payload, context) -> TrackRelay.receive(context.player(), payload));
 		ServerTickEvents.END_SERVER_TICK.register(TrackRelay::tick);

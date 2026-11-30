@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "golfgti:block/customs_floor_top",
+    "side": "golfgti:block/customs_floor_side",
+    "bottom": "golfgti:block/customs_floor_bottom"
+  }
+}
