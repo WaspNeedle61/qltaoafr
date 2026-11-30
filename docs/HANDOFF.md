@@ -236,3 +236,17 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
   driving, the three horns, custom parts on a crashed or torn car, a second client, and the sounds by ear.
 - Known gaps: wreckage of a torn-off custom bumper is drawn as the standard one; rim colour on the standard alloys
   tints the whole rim; the order sheet is laid out for GUI scales 2 and 3 at 16:9.
+
+## 1.9.0: the Porsche 944 in detail, and in the workshop
+
+- `tools/gen_fleet.py` models the 944 S2 (`coupe`) far more closely than the rest of the fleet: see `details_944` and
+  the 944-only interior code. Its shell dimensions and running gear are unchanged.
+- `Tuning.fits(spec)` says which cars the workshop takes: the Golf and the 944. A car's parts are in
+  `models/entity/<id>_customs.json` (`golf_customs.json` for the Golf); `CarMesh.loadCustoms` loads whichever exist.
+- `tools/gen_customs.py` fits the 944's parts to its mesh as `gen_fleet.py` wrote it (class `Stock` measures bumper
+  plans, sill width, deck and bonnet heights), so run it after `gen_fleet.py` whenever the 944's shape changes. Its
+  file carries the anchor `additive`: the bumper options are drawn beside the standard bumpers, not instead of them.
+- `Tuning.stats(spec, mods)` gives the bars of the order sheet; the 944 starts above the Golf.
+- Verified only by `./gradlew build` and by offline renders (`tools/out/fleet_coupe_*.png` from `gen_fleet.py`, and a
+  throwaway flat-shaded render of the customs parts on the 944). At the owner's request nothing here was run in
+  Minecraft: the 944's new model, its parts in the workshop and the order sheet on a 944 are all unchecked in-game.

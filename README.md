@@ -15,11 +15,12 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 ## Golf Customs: the tuning workshop
 
 Since 1.8.0 the Golf can be taken to a workshop and rebuilt, the way cars are in the customs shops of Los Santos.
-Place a **Customs Workbench** (the red tool chest with the diagnostic laptop), park a Golf within seven blocks of it
+Place a **Customs Workbench** (the red tool chest with the diagnostic laptop), park a Golf or a 944 within seven blocks of it
 and use the workbench: the order sheet opens, with the car turning on the workshop floor. Whatever is picked out in
 the list is shown on the car at once, and the four bars underneath show what it would do to top speed, acceleration,
 braking and handling, in green for a gain and red for a loss. Nothing is fitted until it is bought; prices are in
-emeralds, and creative players are served on the house. Only the Golf is taken in.
+emeralds, and creative players are served on the house. The workshop takes in the Golf and, since 1.9.0, the
+Porsche 944; the other vehicles are turned away.
 
 ![The order sheet](docs/customs_menu.png)
 
@@ -49,6 +50,13 @@ emeralds, and creative players are served on the house. Only the Golf is taken i
 
 ![Four Golfs out of the workshop](docs/customs_cars.png)
 
+On the Porsche 944 the same list applies, with parts made to its own shape: the splitters, the valance and the
+diffuser go on under its standard nose and tail rather than replacing them, the wide-arch kit follows its flared
+wings, the spoilers sit on its glass hatch and tail, and the alloys and brakes are sized to its bigger wheels. Paint
+finishes and xenon or yellow bulbs carry over to its pop-up headlamps.
+
+![The Porsche 944 S2, rendered offline from its mesh](docs/porsche_944.png)
+
 The workshop comes with two more blocks to build it from: the **Workshop Bay Floor** tread plate and the lit
 **Customs Neon Sign**. Everything fitted is saved with the car. Parts take the car's colour where they are painted,
 bend with it in a crash, and go with the panel they are bolted to.
@@ -66,10 +74,10 @@ driven the same way and has the same ignition, gearbox, lights, fuel, damage, ke
 
 | Vehicle | Engine | Drive | Seats | Load slots | Recognisable by |
 | --- | --- | --- | --- | --- | --- |
-| Volkswagen Golf GTI Mk2 | 1.8 l, 112 PS | front | 4 | 27 | the original, and still the only one modelled in full detail |
+| Volkswagen Golf GTI Mk2 | 1.8 l, 112 PS | front | 4 | 27 | the original, modelled in full detail |
 | Mercedes-Benz 190 E | 2.0 l, 122 PS | rear | 4 | 27 | chrome radiator shell and star, ribbed tail lamps, grey lower cladding |
 | Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails |
-| Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
+| Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | since 1.9.0 modelled in detail inside and out; pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
 | Toyota Hilux | 2.4 l, 103 PS | rear | 2 | 36 | lettered grille and tailgate, chrome bumpers, side stripes, white steel wheels |
 | Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed |
 | Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter |
