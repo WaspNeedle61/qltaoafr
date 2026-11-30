@@ -866,10 +866,19 @@ def ic_back(c):
     c.poly([(21.5, 8), (23, 9.5), (14.5, 16), (16, 16)], O2, False)
 
 
+def ic_repair(c):
+    # A spanner laid across the cell, open jaw at the top
+    c.line([(9.5, 22.5), (20.5, 11.5)], 2.3, W_)
+    c.ell(22.5, 9.5, 5.6, 5.6, W_)
+    c.poly([(22.0, 10.0), (27.2, 2.6), (30.6, 6.0)], D_, False)
+    c.ell(8.6, 23.4, 3.9, 3.9, O_)
+    c.ell(8.6, 23.4, 1.5, 1.5, D_, False)
+
+
 ICONS = [ic_paint, ic_finish, ic_livery, ic_front_bumper, ic_rear_bumper, ic_skirts, ic_spoiler, ic_bonnet,
          ic_wheels, ic_rim_color, ic_tint, ic_neon, ic_headlights, ic_engine, ic_turbo, ic_exhaust,
          ic_transmission, ic_brakes, ic_suspension, ic_tyres, ic_armour, ic_horn, ic_lock, ic_check,
-         ic_emerald, ic_back]
+         ic_emerald, ic_back, ic_repair]
 
 
 def icons():

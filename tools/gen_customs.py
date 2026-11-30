@@ -11,7 +11,8 @@ their own frame with the axle along x and the outer face on +x.
 
 The Golf's parts are drawn to its known dimensions and take the place of its standard bumpers. Those of the
 Porsche 944 and the Mercedes-Benz 190 E are fitted to their meshes as tools/gen_fleet.py wrote them, and go on
-beside what they have: run this after gen_fleet.py.
+beside what they have: run this after gen_fleet.py. The Dodge Ram gets an off-road set of its own: bull bars and a
+winch bumper, steps, gear for the load bed, exhaust stacks and mud tyres.
 
 Run from the repository root: python3 tools/gen_customs.py   (needs numpy and Pillow)
 """
@@ -190,6 +191,31 @@ def t_tread(size):
         out[..., c] = v
     out[..., 3] = 255
     return to_image(out)
+
+
+def t_tread_mud(size):
+    """Mud-terrain tread: big staggered blocks with deep gaps between them."""
+    y, x = np.mgrid[0:size, 0:size]
+    v = np.full((size, size), 36.0)
+    col = np.clip((x * 3) // size, 0, 2)
+    gap = ((y + col * (size // 6)) % (size // 3)) < size * 0.085
+    v[gap] = 7
+    for groove in (1 / 3, 2 / 3):
+        v[np.abs(x / size - groove) < 0.05] = 7
+    # Sipes across the blocks
+    v[(((y + col * (size // 6)) % (size // 3)) - size // 5 == 0) & ~gap] = 20
+    v += RNG.normal(0, 2.0, (size, size))
+    out = np.zeros((size, size, 4))
+    for c in range(3):
+        out[..., c] = v
+    out[..., 3] = 255
+    return to_image(out)
+
+
+def t_red(size):
+    data = flat(size, (182, 28, 26), 4.0)
+    data[..., :3] *= np.linspace(1.12, 0.8, size)[:, None, None]
+    return to_image(data)
 
 
 def t_mesh(size):
@@ -480,6 +506,8 @@ def build_atlas():
     atlas.add("stripe", t_stripe)
     atlas.add("neon", t_neon)
     atlas.add("plate", t_plate, wide=True)
+    atlas.add("tread_mud", t_tread_mud)
+    atlas.add("red", t_red)
     return atlas
 
 
@@ -876,14 +904,14 @@ RIM_R = 0.264
 BARREL_R = 0.256
 
 
-def tyre(mesh):
+def tyre(mesh, tread="tread"):
     mesh.begin("tyre", (0, 0, 0))
     segs = 28
     for k in range(segs):
         a0 = 2 * math.pi * k / segs
         a1 = 2 * math.pi * (k + 1) / segs
         # Tread, then a rounded shoulder either side
-        mesh.quad(pol(TYRE_R, a0, -0.092), pol(TYRE_R, a0, 0.092), pol(TYRE_R, a1, 0.092), pol(TYRE_R, a1, -0.092), "tread", mode="rect")
+        mesh.quad(pol(TYRE_R, a0, -0.092), pol(TYRE_R, a0, 0.092), pol(TYRE_R, a1, 0.092), pol(TYRE_R, a1, -0.092), tread, mode="rect")
         for side in (1, -1):
             mesh.quad(pol(TYRE_R, a0, side * 0.092), pol(TYRE_R - 0.022, a0, side * (TYRE_HALF + 0.004)), pol(TYRE_R - 0.022, a1, side * (TYRE_HALF + 0.004)),
                       pol(TYRE_R, a1, side * 0.092), "rubber")
@@ -915,8 +943,8 @@ def spoke(mesh, a_hub, a_rim, r_hub, r_rim, w_hub, w_rim, x_hub, x_rim, depth=0.
     mesh.quad(f[1], f[2], back[2], back[1], "alloy_dark", inside=middle)
 
 
-def wheels(mesh):
-    tyre(mesh)
+def wheels(mesh, tread="tread"):
+    tyre(mesh, tread)
     tau = 2 * math.pi
 
     # 1: five broad spokes
@@ -1309,6 +1337,26 @@ def coupe_rear(mesh, stock):
         mesh.box((x - 0.008, yb - 0.175, z - 0.03), (x + 0.008, yb - 0.04, z + 0.30), "carbon", density=300)
 
 
+def wide_arches(mesh, stock, wheels, radius, part, wide, shell, materials):
+    """A flare laid over each wheel opening, both sides, standing off whatever the wing does there."""
+    for side in (1, -1):
+        for wheel in wheels:
+            cy, cz = wheel[1], wheel[2]
+            mesh.begin(part, (side * (wide - 0.25), cy, cz), (cy - 0.1, cy + radius + 0.2))
+            sections = []
+            steps = 12
+            for k in range(steps + 1):
+                ang = math.radians(10 + 160 * k / steps)
+                swell = math.sin(math.pi * k / steps) ** 0.6
+                ring = []
+                for r, out in ((radius + 0.20, 0.0), (radius + 0.125, 0.04 + 0.03 * swell), (radius + 0.08, 0.045 + 0.03 * swell), (radius + 0.065, -0.01)):
+                    y, z = cy + r * math.sin(ang), cz + r * math.cos(ang)
+                    skin = stock.side(shell + ["bumper_front_paint", "bumper_rear_paint"], z, y - 0.05, y + 0.05, wide)
+                    ring.append((side * (skin + out), y, z))
+                sections.append(ring)
+            mesh.loft(sections, materials)
+
+
 def coupe_skirts(mesh, stock, wheels, radius):
     shell = ["body_paint", "door_l_paint", "door_r_paint"]
     yb = stock.bounds(["body_paint"])[0][1]
@@ -1323,23 +1371,7 @@ def coupe_skirts(mesh, stock, wheels, radius):
             for z, squeeze in ((z0 - 0.012, 0.0), (z0 + 0.05, 1.0), (z1 - 0.05, 1.0), (z1 + 0.012, 0.0)):
                 sections.append([(side * (wide - 0.045 + (x - wide + 0.045) * (0.35 + 0.65 * squeeze)), y, z) for x, y in profile])
             mesh.loft(sections, ["paint", "paint", "paint", "satin"], caps="paint")
-    # Wide arches: a flare laid over each wheel opening, standing off whatever the wing does there
-    for side in (1, -1):
-        for wheel in (wheels[0], wheels[2]):
-            cy, cz = wheel[1], wheel[2]
-            mesh.begin("skirts_2", (side * (wide - 0.25), cy, cz), (cy - 0.1, cy + radius + 0.2))
-            sections = []
-            steps = 12
-            for k in range(steps + 1):
-                ang = math.radians(10 + 160 * k / steps)
-                swell = math.sin(math.pi * k / steps) ** 0.6
-                ring = []
-                for r, out in ((radius + 0.20, 0.0), (radius + 0.125, 0.04 + 0.03 * swell), (radius + 0.08, 0.045 + 0.03 * swell), (radius + 0.065, -0.01)):
-                    y, z = cy + r * math.sin(ang), cz + r * math.cos(ang)
-                    skin = stock.side(shell + ["bumper_front_paint", "bumper_rear_paint"], z, y - 0.05, y + 0.05, wide)
-                    ring.append((side * (skin + out), y, z))
-                sections.append(ring)
-            mesh.loft(sections, ["paint", "paint", "satin"])
+    wide_arches(mesh, stock, (wheels[0], wheels[2]), radius, "skirts_2", wide, shell, ["paint", "paint", "satin"])
 
 
 def coupe_spoilers(mesh, stock):
@@ -1476,6 +1508,236 @@ def coupe_neon(mesh, stock, wheels, radius):
     mesh.box((-wide + 0.14, y - 0.014, back - 0.028), (wide - 0.14, y + 0.014, back), "neon")
 
 
+# ------------------------------------------------------------------ the off-road truck
+
+def rally_lamp(mesh, part, x, y, z):
+    """A round lamp looking forward, standing on a bar under it."""
+    mesh.box((x - 0.012, y - 0.118, z - 0.015), (x + 0.012, y - 0.09, z + 0.015), "steel", part=part)
+    mesh.tube((x, y, z - 0.045), (x, y, z + 0.045), 0.098, "satin", segs=14, part=part)
+    mesh.tube((x, y, z - 0.045), (x, y, z - 0.09), 0.098, "satin", segs=14, radius_b=0.04, part=part)
+    mesh.disc((x, y, z + 0.047), (0, 0, 1), 0.098, "lamp", part=part)
+
+
+def steel_bumper(mesh, part, line, yb, yt, sign):
+    """A plate-steel bumper folded round the standard one, with recovery shackles."""
+    zc = at(line, 0.0)
+    mesh.begin(part, (0.0, (yb + yt) / 2, zc - sign * 0.3))
+    sections = [[(x, yt + 0.035, z - sign * 0.06), (x, yt + 0.035, z + sign * 0.09), (x, yb + 0.12, z + sign * 0.13),
+                 (x, yb - 0.03, z + sign * 0.07), (x, yb - 0.03, z - sign * 0.12)] for x, z in line]
+    mesh.loft(sections, "satin", caps="satin")
+    half = line[-1][0]
+    for side in (1, -1):
+        x = side * half * 0.55
+        z = at(line, x) + sign * 0.125
+        lo_z, hi_z = sorted((z, z + sign * 0.075))
+        mesh.box((x - 0.03, yb + 0.02, lo_z), (x + 0.03, yb + 0.105, hi_z), "red")
+    return zc
+
+
+def truck_front(mesh, stock):
+    names = ["bumper_front", "bumper_front_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0] * 0.95
+    yb, yt = lo[1], hi[1]
+    line = outline(stock, names, yb, yt, 1, half)
+    zc = at(line, 0.0)
+    top = min(yt + 0.50, stock.bounds(["bonnet_paint"])[1][1] - 0.06)
+    inside = (0.0, (yb + yt) / 2, zc - 0.3)
+
+    # 1: a chromed bull bar over the grille, with a skid plate under it
+    mesh.begin("bumper_front_1", inside)
+    zf = zc + 0.10
+    for side in (1, -1):
+        x = side * 0.36
+        mesh.tube((x, yb - 0.03, zc - 0.02), (x, yb + 0.08, zf), 0.032, "chrome", wrap="round")
+        mesh.tube((x, yb + 0.05, zf), (x, top + 0.03, zf), 0.032, "chrome", wrap="round")
+        mesh.box((min(x, x - side * 0.02), yt - 0.06, zc - 0.02), (max(x, x - side * 0.02), yt, zf), "satin")
+    for y in (top, yt + 0.10):
+        mesh.tube((-0.39, y, zf), (0.39, y, zf), 0.032, "chrome", wrap="round")
+    mesh.quad((-0.34, yb + 0.07, zf), (0.34, yb + 0.07, zf), (0.34, yb - 0.08, zc - 0.22), (-0.34, yb - 0.08, zc - 0.22), "alloy", inside=(0.0, yb + 0.3, zc - 0.3))
+
+    # 2: a steel winch bumper
+    steel_bumper(mesh, "bumper_front_2", line, yb, yt, 1)
+    yw = (yb + yt) / 2 + 0.03
+    mesh.box((-0.21, yw - 0.07, zc + 0.10), (0.21, yw + 0.075, zc + 0.15), "plastic")
+    mesh.tube((-0.14, yw, zc + 0.185), (0.14, yw, zc + 0.185), 0.045, "steel", segs=10)
+    for side in (1, -1):
+        mesh.box((min(side * 0.14, side * 0.2), yw - 0.055, zc + 0.13), (max(side * 0.14, side * 0.2), yw + 0.055, zc + 0.235), "plastic")
+    mesh.box((-0.10, yw - 0.105, zc + 0.14), (0.10, yw - 0.07, zc + 0.20), "alloy")
+    for side in (1, -1):
+        x = side * 0.27
+        mesh.tube((x, yt + 0.02, zc + 0.06), (x, yt + 0.27, zc + 0.06), 0.028, "satin")
+    mesh.tube((-0.295, yt + 0.27, zc + 0.06), (0.295, yt + 0.27, zc + 0.06), 0.028, "satin")
+
+    # 3: a pre-runner bar with a sump guard and four lamps
+    mesh.begin("bumper_front_3", inside)
+    zf = zc + 0.11
+    for side in (1, -1):
+        x = side * half * 0.62
+        mesh.tube((x, yb - 0.02, at(line, x) + 0.02), (x * 0.9, top - 0.06, zf), 0.034, "satin")
+        mesh.tube((x, yb, at(line, x) + 0.03), (side * 0.2, yb - 0.09, zc - 0.2), 0.028, "satin")
+    mesh.tube((-half * 0.585, top - 0.06, zf), (half * 0.585, top - 0.06, zf), 0.034, "satin")
+    mesh.tube((-half * 0.6, yt + 0.02, zf - 0.015), (half * 0.6, yt + 0.02, zf - 0.015), 0.028, "satin")
+    mesh.quad((-0.3, yt - 0.02, zf - 0.01), (0.3, yt - 0.02, zf - 0.01), (0.22, yb - 0.09, zc - 0.22), (-0.22, yb - 0.09, zc - 0.22), "alloy", inside=(0.0, yb + 0.3, zc - 0.3))
+    for x in (-0.37, -0.125, 0.125, 0.37):
+        rally_lamp(mesh, "bumper_front_3", x, top + 0.092, zf)
+        mesh.disc((x, top + 0.092, zf + 0.051), (0, 0, 1), 0.098, "lamp_lit", part="bumper_front_3_glow")
+
+
+def truck_rear(mesh, stock):
+    names = ["bumper_rear", "bumper_rear_paint"]
+    lo, hi = stock.bounds(names)
+    half = hi[0] * 0.95
+    yb, yt = lo[1], hi[1]
+    line = outline(stock, names, yb, yt, -1, half)
+    zc = at(line, 0.0)
+
+    # 1: a tow hitch under the bumper, and a chromed step bar
+    mesh.begin("bumper_rear_1", (0.0, yb - 0.05, zc + 0.3))
+    mesh.box((-0.05, yb - 0.115, zc - 0.01), (0.05, yb - 0.02, zc + 0.4), "satin")
+    mesh.box((-0.03, yb - 0.095, zc - 0.115), (0.03, yb - 0.04, zc - 0.01), "steel")
+    mesh.tube((0.0, yb - 0.04, zc - 0.085), (0.0, yb + 0.005, zc - 0.085), 0.016, "steel", segs=8)
+    mesh.tube((0.0, yb + 0.005, zc - 0.085), (0.0, yb + 0.05, zc - 0.085), 0.028, "chrome", segs=10, wrap="round")
+    mesh.tube((-half * 0.82, yb - 0.06, zc - 0.07), (half * 0.82, yb - 0.06, zc - 0.07), 0.034, "chrome", wrap="round")
+    for side in (1, -1):
+        x = side * half * 0.5
+        mesh.box((x - 0.02, yb - 0.085, zc - 0.07), (x + 0.02, yb - 0.035, zc + 0.12), "satin")
+
+    # 2: a steel recovery bumper
+    steel_bumper(mesh, "bumper_rear_2", line, yb, yt, -1)
+
+
+def truck_steps(mesh, stock, wheels, radius, bed):
+    shell = ["body_paint", "door_l_paint", "door_r_paint"]
+    ys = stock.bounds(["door_l_paint"])[0][1]
+    z1 = wheels[0][2] - radius - 0.14
+    z0 = bed[0] + 0.06
+    wide = stock.side(shell, (z0 + z1) / 2, ys, ys + 0.14, 1.0)
+
+    # 1: chromed nerf bars under the doors
+    for side in (1, -1):
+        x = side * (wide + 0.065)
+        y = ys - 0.085
+        mesh.begin("skirts_1", (side * (wide - 0.3), y, (z0 + z1) / 2))
+        mesh.tube((x, y, z0 + 0.12), (x, y, z1 - 0.12), 0.04, "chrome", wrap="round")
+        mesh.tube((x, y, z0 + 0.13), (side * (wide - 0.12), y + 0.02, z0 - 0.02), 0.04, "chrome", wrap="round")
+        mesh.tube((x, y, z1 - 0.13), (side * (wide - 0.12), y + 0.02, z1 + 0.02), 0.04, "chrome", wrap="round")
+        for zp in (z0 + (z1 - z0) * 0.3, z0 + (z1 - z0) * 0.72):
+            mesh.box((min(x - 0.05, x + 0.05), y + 0.03, zp - 0.16), (max(x - 0.05, x + 0.05), y + 0.047, zp + 0.16), "plastic")
+            mesh.box((min(side * (wide - 0.2), x), y - 0.015, zp - 0.02), (max(side * (wide - 0.2), x), y + 0.015, zp + 0.02), "satin")
+
+    # 2: rock sliders, and black flares over all four arches
+    for side in (1, -1):
+        xa, xb = sorted((side * (wide - 0.12), side * (wide + 0.13)))
+        y = ys - 0.075
+        mesh.begin("skirts_2", (side * (wide - 0.3), y, (z0 + z1) / 2))
+        mesh.box((xa, y - 0.03, z0), (xb, y + 0.012, z1), "satin")
+        mesh.quad((xa, y + 0.014, z0 + 0.03), (xb - 0.02 if side > 0 else xb, y + 0.014, z0 + 0.03), (xb - 0.02 if side > 0 else xb, y + 0.014, z1 - 0.03), (xa, y + 0.014, z1 - 0.03),
+                  "louvre", mode="rect", inside=(side * wide, y - 0.2, 0.0))
+        xo = side * (wide + 0.15)
+        mesh.tube((xo, y - 0.005, z0 + 0.1), (xo, y - 0.005, z1 - 0.1), 0.03, "satin")
+        mesh.tube((xo, y - 0.005, z0 + 0.11), (side * (wide + 0.02), y - 0.005, z0), 0.03, "satin")
+        mesh.tube((xo, y - 0.005, z1 - 0.11), (side * (wide + 0.02), y - 0.005, z1), 0.03, "satin")
+    wide_arches(mesh, stock, (wheels[0], wheels[2]), radius, "skirts_2", wide, shell, ["plastic", "plastic", "satin"])
+
+
+def truck_bed(mesh, stock, bed):
+    zf, zr, floor, rail, hw = bed
+    roof = stock.bounds(["body_paint"])[1][1]
+
+    # 1: a roll bar behind the cab, braced back to the rails, with four lamps over the roof
+    z = zf - 0.2
+    top = roof + 0.05
+    x = hw - 0.02
+    mesh.begin("spoiler_1", (0.0, (rail + top) / 2, z - 0.3))
+    for side in (1, -1):
+        mesh.box((side * x - 0.06, rail - 0.005, z - 0.07), (side * x + 0.06, rail + 0.015, z + 0.07), "satin")
+        mesh.tube((side * x, rail, z), (side * x * 0.9, top, z), 0.04, "chrome", wrap="round")
+        mesh.tube((side * x * 0.9, top - 0.04, z), (side * x, rail, z - 0.8), 0.034, "chrome", wrap="round")
+        mesh.box((side * x - 0.05, rail - 0.005, z - 0.86), (side * x + 0.05, rail + 0.015, z - 0.74), "satin")
+    mesh.tube((-x * 0.9 - 0.03, top, z), (x * 0.9 + 0.03, top, z), 0.04, "chrome", wrap="round")
+    mesh.tube((-x * 0.95, rail + (top - rail) * 0.5, z), (x * 0.95, rail + (top - rail) * 0.5, z), 0.03, "chrome", wrap="round")
+    for lx in (-0.42, -0.14, 0.14, 0.42):
+        rally_lamp(mesh, "spoiler_1", lx, top + 0.135, z)
+
+    # 2: a hard tonneau cover
+    mesh.begin("spoiler_2", (0.0, rail - 0.2, (zf + zr) / 2))
+    mesh.box((-hw - 0.06, rail - 0.005, zr - 0.03), (hw + 0.06, rail + 0.03, zf + 0.01), "plastic", skip="d")
+    for k in range(1, 4):
+        zk = zr + (zf - zr) * k / 4
+        mesh.box((-hw - 0.04, rail + 0.03, zk - 0.012), (hw + 0.04, rail + 0.038, zk + 0.012), "satin", skip="d")
+
+    # 3: an expedition rack over the bed with the spare wheel and two fuel cans on it
+    high = rail + 0.52
+    za, zb = zf - 0.12, zr + 0.16
+    mesh.begin("spoiler_3", (0.0, (rail + high) / 2, (za + zb) / 2))
+    for side in (1, -1):
+        for zz in (za, (za + zb) / 2, zb):
+            mesh.tube((side * x, rail, zz), (side * x, high, zz), 0.026, "satin")
+        mesh.tube((side * x, high, za + 0.03), (side * x, high, zb - 0.03), 0.03, "satin")
+        mesh.tube((side * x, rail + 0.26, za), (side * x, rail + 0.26, zb), 0.022, "satin")
+    for k in range(5):
+        zk = za + (zb - za) * k / 4
+        mesh.tube((-x - 0.02, high, zk), (x + 0.02, high, zk), 0.026 if k in (0, 4) else 0.02, "satin")
+    zs = za + (zb - za) * 0.62
+    mesh.tube((0.0, high + 0.02, zs), (0.0, high + 0.25, zs), 0.42, "rubber", segs=18)
+    mesh.disc((0.0, high + 0.252, zs), (0, 1, 0), 0.42, "sidewall", up=(0, 0, 1))
+    mesh.disc((0.0, high + 0.2, zs), (0, 1, 0), 0.31, "back", up=(0, 0, 1))
+    mesh.disc((0.0, high + 0.22, zs), (0, 1, 0), 0.12, "hub", up=(0, 0, 1))
+    for side in (1, -1):
+        mesh.box((side * 0.4 - 0.17, high + 0.02, za + 0.02), (side * 0.4 + 0.17, high + 0.5, za + 0.2), "red")
+        mesh.box((side * 0.4 - 0.05, high + 0.5, za + 0.07), (side * 0.4 + 0.05, high + 0.55, za + 0.15), "satin")
+
+
+def truck_stacks(mesh, stock, bed):
+    """In place of the third exhaust: two chromed stacks standing in the bed behind the cab."""
+    zf, zr, floor, rail, hw = bed
+    roof = stock.bounds(["body_paint"])[1][1]
+    mesh.parts.pop("exhaust_3", None)
+    z = zf - 0.1
+    mesh.begin("exhaust_3", (0.0, rail, z))
+    for side in (1, -1):
+        x = side * (hw - 0.1)
+        mesh.tube((x, floor, z), (x, roof + 0.2, z), 0.052, "chrome", segs=14, wrap="round")
+        mesh.tube((x, roof + 0.2, z), (x, roof + 0.33, z - 0.06), 0.052, "chrome", segs=14, wrap="round")
+        mesh.disc((x, roof + 0.331, z - 0.0605), (0, 1, -0.46), 0.052, "tip", up=(0, 0, 1))
+        mesh.box((x - 0.07, rail + 0.02, z - 0.07), (x + 0.07, rail + 0.06, z + 0.07), "satin")
+
+
+def fitted_offroad(atlas, vehicle):
+    stock = Stock(vehicle)
+    mesh = Mesh(atlas)
+    wheel_at = stock.anchors["wheels"]
+    radius = stock.anchors["wheel_radius"]
+    bed = stock.anchors["bed"]
+    truck_front(mesh, stock)
+    truck_rear(mesh, stock)
+    truck_steps(mesh, stock, wheel_at, radius, bed)
+    truck_bed(mesh, stock, bed)
+    coupe_bonnets(mesh, stock)
+    coupe_exhausts(mesh, stock)
+    truck_stacks(mesh, stock, bed)
+    coupe_neon(mesh, stock, wheel_at, radius)
+    wheels(mesh, "tread_mud")
+    brakes(mesh)
+    size_wheels(mesh, stock, radius)
+    return mesh
+
+
+def size_wheels(mesh, stock, radius):
+    """The alloys, tyres and brakes are the Golf's, made to the size of this vehicle's wheels."""
+    across = stock.bounds(["tyre"])[1][0] / TYRE_HALF
+    round_ = radius / TYRE_R
+    for name, data in mesh.parts.items():
+        if name == "tyre" or name.startswith("rim_") or name.startswith("brake_"):
+            for q in range(len(data) // 23):
+                for v in range(4):
+                    i = q * 23 + v * 5
+                    data[i] = round(data[i] * across, 4)
+                    data[i + 1] = round(data[i + 1] * round_, 4)
+                    data[i + 2] = round(data[i + 2] * round_, 4)
+
+
 def fitted(atlas, vehicle):
     stock = Stock(vehicle)
     mesh = Mesh(atlas)
@@ -1488,26 +1750,17 @@ def fitted(atlas, vehicle):
     coupe_bonnets(mesh, stock)
     coupe_exhausts(mesh, stock)
     coupe_neon(mesh, stock, wheel_at, radius)
-    # The alloys, tyres and brakes are the Golf's, made to the size of this car's wheels
     wheels(mesh)
     brakes(mesh)
-    across = stock.bounds(["tyre"])[1][0] / TYRE_HALF
-    round_ = radius / TYRE_R
-    for name, data in mesh.parts.items():
-        if name == "tyre" or name.startswith("rim_") or name.startswith("brake_"):
-            for q in range(len(data) // 23):
-                for v in range(4):
-                    i = q * 23 + v * 5
-                    data[i] = round(data[i] * across, 4)
-                    data[i + 1] = round(data[i + 1] * round_, 4)
-                    data[i + 2] = round(data[i + 2] * round_, 4)
+    size_wheels(mesh, stock, radius)
     return mesh
 
 
 # ------------------------------------------------------------------ main
 
-# Fleet cars the workshop takes in besides the Golf: the Porsche 944 and the Mercedes-Benz 190 E
-FITTED = ("coupe", "saloon")
+# Fleet vehicles the workshop takes in besides the Golf: the Porsche 944, the Mercedes-Benz 190 E, and the Dodge Ram
+# with its off-road parts. "bed" has what is in the spoiler slot drawn on the body, where the load bed is.
+FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}), "pickup": (fitted_offroad, {"additive": 1, "bed": 1})}
 
 
 def golf(atlas):
@@ -1538,8 +1791,8 @@ def main():
     atlas = build_atlas()
     write(golf(atlas), "golf_customs", {})
     # A fleet car's parts go on beside its standard bumpers rather than in their place
-    for vehicle in FITTED:
-        write(fitted(atlas, vehicle), vehicle + "_customs", {"additive": 1})
+    for vehicle, (build, anchors) in FITTED.items():
+        write(build(atlas, vehicle), vehicle + "_customs", anchors)
     save(atlas.image, "golf_customs.png")
     save(paint_shade(), "golf_customs_paint.png")
     save(flake(), "customs_flake.png")
