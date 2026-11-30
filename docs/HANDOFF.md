@@ -278,3 +278,12 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
   ordered with `TunePayload.REPAIR`, first row of the sheet.
 - Verified only by `./gradlew build` and offline renders. Nothing in this version has been run in Minecraft: the Ram,
   its parts, lift kits and wheel scaling, the repair order and the 4096-high atlas are all unchecked in-game.
+
+## 1.11.1: the proving ground
+
+- `tools/gen_proving_ground.py` draws the site into a grid and writes it as fill commands to
+  `data/golfgti/function/proving_ground.mcfunction` (run with `/function golfgti:proving_ground`) and as a plan to
+  `docs/proving_ground.png`. Edit the generator, not the function. It relies on `GolfEntity.surfaceUnder` for what
+  each strip of ground does, and on wooden fences being smashable for the cones.
+- Not run in Minecraft: the command syntax, block states and whether every chunk of the site is loaded when the
+  function runs are unchecked.

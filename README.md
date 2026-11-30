@@ -87,6 +87,36 @@ bend with it in a crash, and go with the panel they are bolted to.
 
 ![The workbench](docs/customs_workbench.png)
 
+## The proving ground
+
+Since 1.11.1 one command builds a test site, 224 blocks square, around whoever runs it:
+
+```
+/function golfgti:proving_ground
+```
+
+Stand where its middle should be, on flat ground, with a render distance of at least 8 chunks (the site is built
+only where chunks are loaded) and operator rights or cheats on. It clears 14 blocks of air over the site and
+replaces the ground under it, so use it in a flat world or somewhere you can spare.
+
+![Plan of the proving ground](docs/proving_ground.png)
+
+- **Crash lanes** (north): five lanes with 160 blocks of run-up and the distance to go marked every ten: a rigid
+  wall, an offset barrier for half the nose, a pole, a marked place to park a second car and hit it, and a kerb
+  that throws the car over into sand.
+- **Braking strips**: one braking line, then road, dirt, gravel, sand, snow and ice side by side with the
+  stopping distance marked off.
+- **Handling**: a slalom, a moose test of offset cone gates, and a skid pad with two circles. Cones are fence
+  posts: a car knocks them down instead of crashing.
+- **Service**: a customs workshop with two workbenches and two fuel pumps.
+- **Parking school** (south-west): parallel parking between parked cars along a kerb (a tight space, an easy one
+  and one for a truck), bays to reverse into at 90 degrees with neighbours either side, angled bays, a brick garage
+  to back into and a dead end for a three-point turn.
+- **Off-road park** (south-east): mud, logs, alternating bumps, a shallow ford, a stepped hill, sand, gravel and
+  a jump ramp.
+- **Circuit**: a ten-block-wide track round the whole site with kerbed corners and a start line; lamps are let
+  into the ground for night use.
+
 ## The fleet
 
 Since 1.4.0 the Golf has company, and since 1.5.0 each of the others is modelled on a real vehicle of the same years:
