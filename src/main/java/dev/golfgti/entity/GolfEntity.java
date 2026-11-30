@@ -916,7 +916,7 @@ public class GolfEntity extends Entity {
 	}
 
 	public void applyDriverState(CarStatePayload state) {
-		this.gear = MathHelper.clamp(state.gear(), -1, 5);
+		this.gear = MathHelper.clamp(state.gear(), -1, this.spec.topGear);
 		this.rpm = MathHelper.clamp(state.rpm(), 0f, 8000f);
 		this.speed = MathHelper.clamp(state.speed(), -80f, 80f);
 		this.steer = MathHelper.clamp(state.steer(), -1f, 1f);
@@ -930,6 +930,15 @@ public class GolfEntity extends Entity {
 	// ------------------------------------------------------------------ physics
 
 	private double torqueAt(double rpm) {
+		double[][] own = this.spec.curve;
+		if (own != null) {
+			for (int i = 1; i < own.length; i++) {
+				if (rpm <= own[i][0]) {
+					return own[i - 1][1] + (own[i][1] - own[i - 1][1]) * (rpm - own[i - 1][0]) / (own[i][0] - own[i - 1][0]);
+				}
+			}
+			return 0;
+		}
 		rpm /= this.spec.rev;
 		for (int i = 1; i < TORQUE_CURVE.length; i++) {
 			if (rpm <= TORQUE_CURVE[i][0]) {
@@ -1012,6 +1021,10 @@ public class GolfEntity extends Entity {
 		if (target == 0 || target == this.gear) {
 			return GATE_OPEN;
 		}
+		if (target > this.spec.topGear) {
+			// A slot this gearbox does not have
+			return GATE_BAULKED;
+		}
 		if (isManualClutch() && this.clutch > 0.35f) {
 			return GATE_NEEDS_CLUTCH;
 		}
@@ -1026,7 +1039,10 @@ public class GolfEntity extends Entity {
 
 	/** Puts the gear lever into a gear, if the box will take it. Called on the simulating side. */
 	public boolean selectGear(int gear) {
-		int target = MathHelper.clamp(gear, -1, 5);
+		if (gear > this.spec.topGear) {
+			return false;
+		}
+		int target = MathHelper.clamp(gear, -1, this.spec.topGear);
 		if (target == this.gear || gearGate(target) != GATE_OPEN) {
 			return false;
 		}
@@ -1058,7 +1074,7 @@ public class GolfEntity extends Entity {
 		if (!running || this.autoShiftCooldown > 0) {
 			return;
 		}
-		if (this.gear < 5 && this.rpm > this.spec.rpm(2600 + 3900 * this.throttle)) {
+		if (this.gear < this.spec.topGear && this.rpm > this.spec.rpm(2600 + 3900 * this.throttle)) {
 			selectGear(this.gear + 1);
 		} else if (this.gear > 1) {
 			double lowerRpm = this.rpm * this.spec.ratios[this.gear - 1] / this.spec.ratios[this.gear];
@@ -1155,7 +1171,7 @@ public class GolfEntity extends Entity {
 			}
 			if (manual && this.gear != 0 && this.clutch > 0.02f) {
 				double wheelRpm = vF / this.spec.tire * RPM_PER_RAD * total;
-				if (this.clutch > 0.98f && Math.abs(wheelRpm - r) < this.spec.rpm(200)) {
+				if (this.clutch > 0.98f && Math.abs(wheelRpm - r) < this.spec.rpmSpan(200)) {
 					// Clutch home: engine and wheels turn together, and a running engine that is dragged too low dies
 					r = wheelRpm;
 					if (running) {
@@ -1168,7 +1184,7 @@ public class GolfEntity extends Entity {
 					}
 				} else {
 					// Slipping: the clutch passes what its plates can carry, and the engine speeds up or bogs down
-					double clutchTorque = this.clutch * 260 * this.spec.torque * MathHelper.clamp((r - wheelRpm) / this.spec.rpm(150), -1, 1);
+					double clutchTorque = this.clutch * 260 * this.spec.torque * MathHelper.clamp((r - wheelRpm) / this.spec.rpmSpan(150), -1, 1);
 					double engineTorque;
 					if (running) {
 						double idle = MathHelper.clamp((this.spec.idleRpm + 100 - r) / 400, 0, 0.6);
@@ -1178,7 +1194,7 @@ public class GolfEntity extends Entity {
 					}
 					r = Math.max(0, r + (engineTorque - clutchTorque) / (0.16 * this.spec.torque) * dt * RPM_PER_RAD);
 					if (r > this.spec.limitRpm) {
-						r = this.spec.limitRpm - this.spec.rpm(350);
+						r = this.spec.limitRpm - this.spec.rpmSpan(350);
 					}
 					drive = clutchTorque * total * DRIVELINE_EFFICIENCY / this.spec.tire;
 					stalled |= running && r < this.spec.rpm(400);
@@ -1208,7 +1224,7 @@ public class GolfEntity extends Entity {
 				double rate = (target > r ? 9000 * (0.3 + thr) : 3500) * this.spec.rev * dt;
 				r += MathHelper.clamp(target - r, -rate, rate);
 				if (r > this.spec.limitRpm) {
-					r = this.spec.limitRpm - this.spec.rpm(350);
+					r = this.spec.limitRpm - this.spec.rpmSpan(350);
 				}
 			}
 
@@ -1745,7 +1761,7 @@ public class GolfEntity extends Entity {
 			}
 		} else if (engine == ENGINE_RUNNING) {
 			double kw = torqueAt(this.rpm) * this.throttle * this.rpm / 9549.0;
-			float fuel = getFuel() - (float) ((0.00028 + kw * 0.000105) / 20);
+			float fuel = getFuel() - (float) ((0.00028 * this.spec.fuelIdle + kw * 0.000105 * this.spec.fuelPower) / 20);
 			this.dataTracker.set(FUEL, Math.max(0f, fuel));
 			if (fuel <= 0 || getFluidHeight(FluidTags.WATER) > 0.9) {
 				this.dataTracker.set(ENGINE, ENGINE_OFF);
@@ -3144,7 +3160,7 @@ public class GolfEntity extends Entity {
 		if (nbt.contains("Switches", NbtElement.INT_TYPE)) {
 			this.dataTracker.set(FLAGS, nbt.getInt("Switches"));
 		}
-		this.gear = MathHelper.clamp(nbt.getInt("Gear"), -1, 5);
+		this.gear = MathHelper.clamp(nbt.getInt("Gear"), -1, this.spec.topGear);
 		this.dataTracker.set(GEAR, this.gear);
 		if (nbt.contains("Color", NbtElement.INT_TYPE)) {
 			this.dataTracker.set(COLOR, nbt.getInt("Color"));

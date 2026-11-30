@@ -14,24 +14,30 @@ One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to be
 
 ## The fleet
 
-Since 1.4.0 the Golf has company. Every vehicle is driven the same way and has the same ignition, gearbox, lights,
-fuel, damage, keys and head unit; they differ in size, weight, engine, driven wheels, seats and load space.
+Since 1.4.0 the Golf has company, and since 1.5.0 each of the others is modelled on a real vehicle of the same years:
+its length, width, height, wheelbase and track, its weight, its engine's torque curve, idle and red line, its gear
+ratios, final drive, tyre size, tank and turning circle, and the details that make it recognisable. Every vehicle is
+driven the same way and has the same ignition, gearbox, lights, fuel, damage, keys and head unit.
 
 ![The fleet](docs/fleet.png)
 
-| Vehicle | Drive | Seats | Load slots | Notes |
-| --- | --- | --- | --- | --- |
-| Golf GTI Mk2 | front | 4 | 27 | the original, and still the only one modelled in full detail |
-| Saloon | front | 4 | 27 | four doors and a boot |
-| Estate | front | 4 | 36 | long roof |
-| Coupé | rear | 2 | 18 | the quick one |
-| Pickup | rear | 2 | 36 | open load bed, light over the driven wheels |
-| Crew-Cab 4x4 | all | 4 | 36 | diesel, good on sand, snow and mud |
-| Box Lorry | rear | 2 | 54 | twin rear wheels; the box stays white whatever the cab is dyed |
-| Tipper Lorry | rear | 2 | 54 | three axles; **R** raises the body and tips the load out behind |
-| Bulldozer | tracks | 1 | 9 | turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks ahead and drops them |
+| Vehicle | Engine | Drive | Seats | Load slots | Recognisable by |
+| --- | --- | --- | --- | --- | --- |
+| Volkswagen Golf GTI Mk2 | 1.8 l, 112 PS | front | 4 | 27 | the original, and still the only one modelled in full detail |
+| Mercedes-Benz 190 E | 2.0 l, 122 PS | rear | 4 | 27 | chrome radiator shell and star, ribbed tail lamps, grey lower cladding |
+| Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails |
+| Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
+| Toyota Hilux | 2.4 l, 103 PS | rear | 2 | 36 | lettered grille and tailgate, chrome bumpers, side stripes, white steel wheels |
+| Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed |
+| Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter |
+| KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load |
+| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks |
 
 ![Tipper body raised](docs/tipper.png)
+
+What follows from the real figures: the 190 E and the Volvo are rear-wheel drive now, the KrAZ tops out a little
+above 60 km/h and takes a wide circle, the bulldozer has three gears and does 10 km/h flat out, and the diesels idle
+low, pull from low revs and use less fuel for their work. Rev counters and speedometers are scaled to each vehicle.
 
 Each has its own item and recipe. The lorries and the bulldozer are longer than their hitbox: you get in and hit them
 at the cab, and only the cab stops other entities, as with the Golf's nose and tail. The blade obeys `mobGriefing`

@@ -50,11 +50,18 @@ public final class VehicleSpec {
 	public final float height;
 
 	public final double mass;
-	/** Engine torque relative to the Golf's 155 N·m curve, and its rev range relative to the Golf's 6800 rpm. */
+	/** Peak engine torque relative to the Golf's 155 N·m, and the rev range relative to the Golf's 6800 rpm. */
 	public final double torque;
 	public final double rev;
 	public final float idleRpm;
 	public final float limitRpm;
+	/** The engine's own full-throttle torque curve as (rpm, N·m) points, or null to use the Golf's, scaled. */
+	public final double[][] curve;
+	/** Fuel used at idle and per unit of power, relative to the Golf's petrol engine. */
+	public final double fuelIdle;
+	public final double fuelPower;
+	/** Highest forward gear. */
+	public final int topGear;
 	/** Gear ratios, first to fifth, from index 1. */
 	public final double[] ratios;
 	public final double reverse;
@@ -106,13 +113,34 @@ public final class VehicleSpec {
 		this.width = json.get("width").getAsFloat();
 		this.height = json.get("height").getAsFloat();
 		this.mass = json.get("mass").getAsDouble();
-		this.torque = json.get("torque").getAsDouble();
-		this.rev = json.get("rev").getAsDouble();
-		this.idleRpm = (float) (900 * this.rev);
-		this.limitRpm = (float) (6800 * this.rev);
+		if (json.has("curve")) {
+			JsonArray points = json.getAsJsonArray("curve");
+			this.curve = new double[points.size()][];
+			for (int i = 0; i < this.curve.length; i++) {
+				this.curve[i] = doubles(points.get(i).getAsJsonArray());
+			}
+			this.idleRpm = json.get("idle").getAsFloat();
+			this.limitRpm = json.get("redline").getAsFloat();
+			this.rev = this.limitRpm / 6800.0;
+		} else {
+			this.curve = null;
+			this.rev = json.get("rev").getAsDouble();
+			this.idleRpm = (float) (900 * this.rev);
+			this.limitRpm = (float) (6800 * this.rev);
+		}
+		double peak = 0;
+		if (this.curve != null) {
+			for (double[] point : this.curve) {
+				peak = Math.max(peak, point[1]);
+			}
+		}
+		this.torque = this.curve != null ? peak / 155.0 : json.get("torque").getAsDouble();
+		this.fuelIdle = json.has("fuel_idle") ? json.get("fuel_idle").getAsDouble() : 1.0;
+		this.fuelPower = json.has("fuel_power") ? json.get("fuel_power").getAsDouble() : 1.0;
 		double[] gears = doubles(json.getAsJsonArray("ratios"));
 		this.ratios = new double[gears.length + 1];
 		System.arraycopy(gears, 0, this.ratios, 1, gears.length);
+		this.topGear = gears.length;
 		this.reverse = json.get("reverse").getAsDouble();
 		this.finalDrive = json.get("final_drive").getAsDouble();
 		this.tire = json.get("tire").getAsDouble();
@@ -229,8 +257,13 @@ public final class VehicleSpec {
 		return this.item;
 	}
 
-	/** Engine speed and torque figures scale with the size of the engine. */
+	/** The engine speed that corresponds to one of the Golf's: idle maps to idle and the red line to the red line. */
 	public double rpm(double golfRpm) {
+		return this.idleRpm + (golfRpm - 900) / 5900 * (this.limitRpm - this.idleRpm);
+	}
+
+	/** A difference of engine speeds, scaled to this engine's rev range. */
+	public double rpmSpan(double golfRpm) {
 		return golfRpm * this.rev;
 	}
 }

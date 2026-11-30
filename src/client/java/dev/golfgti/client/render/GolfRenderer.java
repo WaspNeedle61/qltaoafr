@@ -70,6 +70,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float windowL;
 		float windowR;
 		float tool;
+		float pods;
 		final WindscreenRain.State rain = new WindscreenRain.State();
 	}
 
@@ -77,6 +78,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 
 	private final CrashDeform deform = new CrashDeform();
 	private boolean frontBumperLost;
+	/** Where pop-up headlamps are this frame, or null if the car has none. */
+	private MatrixStack.Entry pods;
 
 	/** Panels that a crash can tear off, and the entity flags that say so. */
 	static final String[] PANELS = {"bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"};
@@ -193,6 +196,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			tool = hinged(matrices, CarMesh.anchor("tool_pivot"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-raised));
 		}
 
+		this.pods = CarMesh.has("pod") ? hinged(matrices, CarMesh.anchor("pod_hinge"), 0, 0, 0,
+				RotationAxis.POSITIVE_X.rotationDegrees(-CarMesh.anchor("pod_angle")[0] * cabin.pods)) : null;
+
 		// Fire blackens the paint and dulls everything else
 		float charred = car.getChar();
 		float dull = 1f - 0.82f * charred;
@@ -210,6 +216,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		drawTool("tool_paint", tool, crash, paint, light, red, green, blue);
+		if (this.pods != null) {
+			CarMesh.draw("pod_paint", this.pods, paint, light, NO_OVERLAY, red, green, blue, 1f);
+		}
 		VertexConsumer trim = vertexConsumers.getBuffer(RenderLayer.getEntityCutout(texture));
 		CarMesh.draw("body_paint", body, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
 		for (int i = 0; i < PANELS.length; i++) {
@@ -219,6 +228,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 
 		drawTool("tool_paint", tool, crash, trim, light, dull, dull, dull);
+		if (this.pods != null) {
+			CarMesh.draw("pod_paint", this.pods, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
 
 		// Scraped paint and road dirt lie on top of the same faces again
 		float scrapedRoof = car.getScrape(GolfEntity.SCRAPE_ROOF);
@@ -252,6 +264,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		drawTool("tool", tool, crash, solid, light, dull, dull, dull);
+		if (this.pods != null) {
+			CarMesh.draw("pod", this.pods, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
 		// The mirrors go with their doors, unless they have been knocked off already
 		if (attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L)) {
 			CarMesh.draw("mirror_l", at[3], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
@@ -512,9 +527,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float dt = fresh ? 0f : MathHelper.clamp(now - cabin.time, 0f, 4f);
 		cabin.time = now;
 
-		float kmh = Math.abs(car.getSpeed()) * 3.6f;
-		// The rev counter reads against the engine's own range
-		float rpm = MathHelper.lerp(tickDelta, car.prevRpm, car.getRpm()) / (float) car.spec.rev;
+		// The dials read against their own scales where the mesh gives them
+		float kmh = Math.abs(car.getSpeed()) * 3.6f * (CarMesh.hasAnchor("kmh_max") ? KMH_MAX / CarMesh.anchor("kmh_max")[0] : 1f);
+		float rpm = MathHelper.lerp(tickDelta, car.prevRpm, car.getRpm()) * RPM_MAX / (CarMesh.hasAnchor("rpm_max") ? CarMesh.anchor("rpm_max")[0] : RPM_MAX * (float) car.spec.rev);
 		float fuel = MathHelper.clamp(car.getFuel() / car.spec.tank, 0f, 1f);
 		float hand = car.hasSwitch(GolfEntity.F_HANDBRAKE) ? 1f : 0f;
 		float brake = car.hasDriveFlag(GolfEntity.D_BRAKE) ? 1f : 0f;
@@ -529,6 +544,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			cabin.windowL = car.hasSwitch(GolfEntity.F_WINDOW_L) ? 1f : 0f;
 			cabin.windowR = car.hasSwitch(GolfEntity.F_WINDOW_R) ? 1f : 0f;
 			cabin.tool = car.hasSwitch(GolfEntity.F_TOOL) ? 1f : 0f;
+			cabin.pods = car.getLights() == GolfEntity.LIGHTS_LOW ? 1f : 0f;
 			int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
 			cabin.leverX = cell[0] * CarMesh.anchor("gear_pattern")[0];
 			cabin.leverZ = cell[1] * CarMesh.anchor("gear_pattern")[1];
@@ -540,6 +556,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		cabin.handbrake = approach(cabin.handbrake, hand, 0.30f, dt);
 		cabin.brake = approach(cabin.brake, brake, 0.55f, dt);
 		cabin.throttle = approach(cabin.throttle, throttle, 0.45f, dt);
+		// Pop-up lamps rise in well under a second
+		cabin.pods = MathHelper.clamp(cabin.pods + (car.getLights() == GolfEntity.LIGHTS_LOW ? dt : -dt) / 12f, 0f, 1f);
 		// Hydraulics take a couple of seconds
 		cabin.tool = MathHelper.clamp(cabin.tool + (car.hasSwitch(GolfEntity.F_TOOL) ? dt : -dt) / 45f, 0f, 1f);
 		// About two seconds on the winder
@@ -627,6 +645,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 		if (lights == GolfEntity.LIGHTS_LOW) {
 			lamp("lt_low", body, glow, 1f, intact);
+			if (this.pods != null) {
+				lamp("pod_lt", this.pods, glow, 1f, intact);
+			}
 		}
 		if (car.isHighBeamOn()) {
 			lamp("lt_high", body, glow, 1f, intact);
