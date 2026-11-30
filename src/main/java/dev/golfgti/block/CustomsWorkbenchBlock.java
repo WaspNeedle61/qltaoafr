@@ -28,7 +28,7 @@ import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 
 /**
- * The customs workshop's tool chest, with the diagnostic computer on top: using it takes in the Golf or Porsche 944 parked nearest
+ * The customs workshop's tool chest, with the diagnostic computer on top: using it takes in the nearest parked car it has parts for
  * and opens its order sheet.
  */
 public class CustomsWorkbenchBlock extends HorizontalFacingBlock {
