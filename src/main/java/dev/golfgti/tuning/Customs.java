@@ -10,7 +10,7 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.Text;
 
-/** The workshop's till: checks an order against the car, the bay and the customer's emeralds, and fits what was paid for. */
+/** The workshop's till: checks an order against the car, the bay and the customer's emeralds, and fits or mends what was paid for. */
 public final class Customs {
 	private Customs() {
 	}
@@ -27,7 +27,13 @@ public final class Customs {
 		}
 		int price;
 		Tuning.Slot slot = null;
-		if (order.slot() == TunePayload.PAINT) {
+		boolean repair = order.slot() == TunePayload.REPAIR;
+		if (repair) {
+			price = car.repairCost();
+			if (price == 0 || car.isBroken(GolfEntity.P_FIRE)) {
+				return;
+			}
+		} else if (order.slot() == TunePayload.PAINT) {
 			if ((order.option() & 0xFFFFFF) == car.getFittedColor()) {
 				return;
 			}
@@ -49,7 +55,12 @@ public final class Customs {
 			player.getInventory().remove(stack -> stack.isOf(Items.EMERALD), price, player.playerScreenHandler.getCraftingInput());
 		}
 		Tuning.Work work;
-		if (slot == null) {
+		if (repair) {
+			car.workshopRepair();
+			work = Tuning.Work.WRENCH;
+			// Panels are beaten out and welded while the wheels go back on
+			player.getWorld().playSound(null, car.getX(), car.getY() + 0.8, car.getZ(), GolfGti.CUSTOMS_WELD, SoundCategory.BLOCKS, 0.8f, 1.0f);
+		} else if (slot == null) {
 			car.respray(order.option());
 			work = Tuning.Work.SPRAY;
 		} else {
