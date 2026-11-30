@@ -1969,7 +1969,7 @@ def lorry_rear(mesh, stock):
         mesh.box((min(side * (half - 0.26), side * half), yt + 0.02, zc - 0.03), (max(side * (half - 0.26), side * half), yt + 0.04, zc + 0.10), "satin")
 
 
-def lorry_cab(mesh, stock):
+def lorry_cab(mesh, stock, deck=None):
     """What goes on a cab roof: a visor with marker lamps, a bar of lamps, air horns; and the side guards under the body."""
     lo, hi = stock.bounds(["body_paint"])
     top = hi[1]
@@ -1989,8 +1989,12 @@ def lorry_cab(mesh, stock):
             x = (half - 0.22) * (k / 2.0 - 1)
             mesh.box((x - 0.05, yh + 0.0, zh + 0.0), (x + 0.05, yh + 0.045, zh + 0.07), "amber")
 
+    # A tipper's cab guard covers the roof: the lamps and horns stand on the guard (deck: its height and front edge)
+    roof, zg = (top, zh) if deck is None else (deck[0], deck[1] - 0.05)
+
     def light_bar(part):
-        z = zh - 0.22
+        top = roof
+        z = zg - 0.22
         y = top + 0.10
         mesh.begin(part, (0.0, top - 0.3, z))
         mesh.tube((-half + 0.06, y, z), (half - 0.06, y, z), 0.03, "chrome", wrap="round")
@@ -2007,14 +2011,14 @@ def lorry_cab(mesh, stock):
     # Air horns: two chromed trumpets on the roof, the longer one inboard
     mesh.begin("bonnet_1", (0.0, top - 0.3, zh - 0.5))
     for x, length in ((0.30, 0.62), (0.44, 0.48)):
-        z = zh - 0.50
-        y = top + 0.085
+        z = zg - 0.62
+        y = roof + 0.085
         mesh.tube((x, y, z - length * 0.5), (x, y, z + length * 0.2), 0.022, "chrome", wrap="round")
         mesh.tube((x, y, z + length * 0.2), (x, y, z + length * 0.5), 0.022, "chrome", radius_b=0.07, wrap="round")
         mesh.tube((x, y, z - length * 0.5), (x, y, z - length * 0.5 - 0.06), 0.04, "satin")
         mesh.disc((x, y, z + length * 0.5 - 0.004), (0, 0, 1), 0.068, "back")
         for zz in (z - length * 0.3, z + length * 0.1):
-            mesh.box((x - 0.012, top - 0.04, zz - 0.02), (x + 0.012, y, zz + 0.02), "satin")
+            mesh.box((x - 0.012, roof - 0.04, zz - 0.02), (x + 0.012, y, zz + 0.02), "satin")
     return top, zh, zr, half
 
 
@@ -2093,7 +2097,8 @@ def lorry(atlas, vehicle):
     radius = stock.anchors["wheel_radius"]
     lorry_front(mesh, stock)
     lorry_rear(mesh, stock)
-    top, zh, zr, half = lorry_cab(mesh, stock)
+    tipper = stock.bounds(["tool_paint"])[1] if "tool_paint" in stock.parts else None
+    top, zh, zr, half = lorry_cab(mesh, stock, deck=(tipper[1], tipper[2]) if tipper else None)
     wheels(mesh, "tread_mud")
     brakes(mesh)
     size_wheels(mesh, stock, radius)
@@ -2103,7 +2108,8 @@ def lorry(atlas, vehicle):
         lo, hi = stock.bounds(["tool_paint"])
         lorry_stacks(mesh, stock, top, zr, (hi[0] - 0.03, -hi[0] + 0.03))
         lorry_sides(mesh, stock, wheel_at, radius, hi[0] - 0.12)
-        rail = hi[1] - 0.41
+        # The top rail of the body is under the cab guard, which is the highest of it
+        rail = hi[1] - 0.79
         lorry_livery(mesh, hi[0] - 0.01, rail - 0.86, rail, lo[2] + 1.25, zr - 0.27, rear=False)
     else:
         # A box body: its sides, top and tail are the widest, highest and last of the body

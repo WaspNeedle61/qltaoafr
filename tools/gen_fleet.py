@@ -2914,7 +2914,7 @@ def mudguard(part, x0, x1, zc, yc, r, a0, a1, mat="paint", n=8, skirt=0.07):
 def dump_truck(v):
     """KrAZ-256B: long narrow bonnet between separate wings, lamps on the wings, a rock body with a cab guard."""
     B = loft(v)
-    interior(v, B)
+    v.get("interior_fn", interior)(v, B)
     screen_and_wipers(v, B)
     mirrors(v, B)
     wheels(v)
@@ -2974,6 +2974,8 @@ def dump_truck(v):
         box("body", (sx * 0.62 - 0.05, R - 0.1, v["axles"][2]), (sx * 0.62 + 0.05, R + 0.1, v["axles"][1]), "dark_steel")
     # Rock body, hinged at the tail: authored down, raised by the renderer. Its floor is swept up at the back, with no tailgate.
     half, b0, floor, rim = v["box_w"], zt - 0.22, top + 0.16, v["box_top"]
+    # The headboard stands high enough for the guard to clear the cab roof
+    guard_y = max(rim + 0.3, max(p[1] for p in v["roof"]) + 0.08)
     zk = z1 + 1.0
     lip = floor + 0.5
     for sx in (1, -1):
@@ -2988,11 +2990,11 @@ def dump_truck(v):
         for z in np.arange(zk + 0.4, b0 - 0.2, 0.75):
             box("tool", (min(sx * half, sx * (half + 0.08)), floor, z - 0.045), (max(sx * half, sx * (half + 0.08)), rim, z + 0.045), "paint")
         box("tool", (min(sx * half, sx * (half + 0.06)), rim - 0.1, z1), (max(sx * half, sx * (half + 0.06)), rim, b0), "paint")
-    paint("tool", [V(-half, floor, b0), V(half, floor, b0), V(half + 0.03, rim + 0.3, b0), V(-half - 0.03, rim + 0.3, b0)], (0, 0, 1), lining=None)
-    Q("tool", [V(-half, floor, b0 - 0.03), V(half, floor, b0 - 0.03), V(half, rim + 0.3, b0 - 0.03), V(-half, rim + 0.3, b0 - 0.03)], MAT["dark_steel"], (0, 0, -1))
+    paint("tool", [V(-half, floor, b0), V(half, floor, b0), V(half + 0.03, guard_y, b0), V(-half - 0.03, guard_y, b0)], (0, 0, 1), lining=None)
+    Q("tool", [V(-half, floor, b0 - 0.03), V(half, floor, b0 - 0.03), V(half, guard_y, b0 - 0.03), V(-half, guard_y, b0 - 0.03)], MAT["dark_steel"], (0, 0, -1))
     # Cab guard
     gz = v["roof"][1][0] + 0.1
-    gy = rim + 0.3
+    gy = guard_y
     paint("tool", [V(-half - 0.03, gy, b0), V(half + 0.03, gy, b0), V(half + 0.03, gy + 0.04, gz), V(-half - 0.03, gy + 0.04, gz)], (0, 1, 0), lining=None)
     Q("tool", [V(-half, gy - 0.015, b0), V(half, gy - 0.015, b0), V(half, gy + 0.025, gz), V(-half, gy + 0.025, gz)], MAT["dark_steel"], (0, -1, 0))
     paint("tool", [V(-half - 0.03, gy + 0.04, gz), V(half + 0.03, gy + 0.04, gz), V(half + 0.03, gy - 0.06, gz), V(-half - 0.03, gy - 0.06, gz)], (0, 0, 1), lining=None)
@@ -3021,6 +3023,8 @@ def dump_truck(v):
     rod("exhaust", (-0.7, 0.72, 0.5), (-1.15, 0.66, 0.5), 0.05, "dark_steel")
     ANCH["exhaust"] = (-1.2, 0.66, 0.5)
     ANCH["exhaust_mount"] = (-0.3, 0.8, 0.5)
+    if v.get("extras"):
+        v["extras"](v, B)
 
 
 # ---------------------------------------------------------------- dozer ----
@@ -6418,6 +6422,112 @@ VIEWS_814 = {
 }
 
 
+# ---------------------------------------------------------------- KrAZ-256B ----
+KZ = {}                   # the KrAZ's art
+
+
+def art_kraz(v):
+    A = KZ
+    A["wheel"] = v["wheel"] = v["wheel_rear"] = wheel_art_fleet("heavy", "YaShZ I-68A · 12.00 R 20 · 18 PR", (120, 124, 120), 10, rim=0.6)
+    v["tread"] = tread_art(mud=True)
+    v["brake_tex"] = well_art()
+    A["plate"] = plate_art("25-60 KPA", w=60, h=12, fg=(236, 236, 230, 255), bg=(20, 20, 22, 255))
+    A["name"] = txt_panel("KrAZ", 40, 10, 8.0, (226, 224, 214, 255), k=6)
+    A["works"] = oval_badge("KrAZ", 16, 9, bg=(150, 30, 26, 255), fg=(232, 228, 214, 255))
+    h = hp(14, 8, (0, 0, 0, 0), 6)
+    h.d.rectangle([0, 3.0, 13, 5.0], fill=(26, 26, 28, 255), outline=(90, 92, 96, 255), width=0.3)
+    circ(h.d, 2.2, 4.0, 2.0, fill=(40, 40, 43, 255), outline=(110, 112, 116, 255), width=0.3)
+    A["handle"] = h.commit()
+    A["latch"] = strip_art(10, 5, (30, 30, 32, 255), (120, 124, 128, 255), 3.0, (90, 92, 96, 255), k=6)
+    A["chequer"] = chequer_art(40, 14, k=3)
+    A["reflect"] = strip_art(60, 5, (214, 60, 40, 255), (240, 240, 236, 255), 10.0, (60, 20, 16, 255), k=2)
+    cabin_art(A, dict(brand="KrAZ", horn_size=2.4, dash=(70, 84, 76), card=(84, 62, 44), cloth=(88, 64, 44), cloth2=(60, 42, 28), carpet=(28, 28, 27),
+                      head=(170, 162, 140), kmh=["0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100"], rpm=["0", "5", "10", "15", "20", "25", "30"], red=5,
+                      vents="round", radio="MAYAK 549", heater="knobs", seat="vinyl", doors=(118,), switches=("LIGHTS", "FAN", "PTO"),
+                      rubber_mat=True, bright_trim=False, k=2, seed=130, fuel="DIESEL", odo="096318", rpm_unit="x100 rpm", panel=(30, 36, 32),
+                      gates={"1": (2.7, 1.9), "2": (2.7, 8.1), "3": (5.0, 1.9), "4": (5.0, 8.1), "5": (7.3, 1.9), "R": (7.3, 8.1)}))
+
+
+def brake_kraz():
+    drum_brake(0.56)
+
+
+def details_kraz(v, B):
+    """What the 256B has beyond its outline: bonnet furniture, the air cleaner, door handles, springs, the body's tipping gear."""
+    A = KZ
+    zn, zt = B.z_nose, B.z_tail
+    z_cowl = v["roof"][0][0]
+    d0, d1 = v["doors"]
+    R, top = v["R"], v["frame"]
+    fz = v["axles"][0]
+    # Radiator cap and the works' badge, bonnet latches, the horn under the left lamp
+    cyl("body", (0.0, ip(zn - 0.06, v["belt"]) + 0.09, zn - 0.07), 1, 0.035, 0.04, 8, "chrome")
+    zquad("body", -0.08, 0.08, 1.68, 1.77, zn + 0.012, A["works"], 1)
+    for sx in (1, -1):
+        for z in (zn - 0.35, z_cowl + 0.35):
+            side_decal(B, "body", z + 0.05, z - 0.05, 1.50, 1.55, A["latch"], sx, proud=0.01)
+        rod("body", (sx * 0.92, 1.36, fz + 0.52), (sx * 0.92, R + (R + 0.14) * 0.95, fz + 0.52), 0.02, "black", 5)
+    cyl("body", (0.72, 1.20, fz + 0.62), 2, 0.06, 0.10, 10, "black", r1=0.09)
+    # Oil-bath air cleaner on the right of the bonnet, its pipe into the side panel
+    cyl("body", (-0.74, 1.42, z_cowl + 0.55), 1, 0.13, 0.42, 12, "black", cap_mat="dark_steel")
+    cyl("body", (-0.74, 1.66, z_cowl + 0.55), 1, 0.15, 0.05, 12, "dark_steel")
+    rod("body", (-0.74, 1.50, z_cowl + 0.55), (-0.55, 1.50, z_cowl + 0.55), 0.045, "black", 6)
+    # Doors: handles, the step plates under them, grab rails on the cab's rear corners, marker lamps on the roof
+    zh = d1 + 0.14
+    yh = B.ring(zh)[2][1] - 0.18
+    for i, sx in enumerate((1, -1)):
+        side_decal(B, B.side_part(zh)[i], zh + 0.07, zh - 0.07, yh - 0.04, yh + 0.04, A["handle"], sx, proud=0.012)
+        xa, xb = sorted((sx * 1.0, sx * 1.28))
+        flat("body", xa, xb, 0.3, 0.9, 0.662, A["chequer"])
+        x = B.skin(d1 - 0.07, 2.1) + 0.03
+        rod("body", (sx * x, 1.90, d1 - 0.07), (sx * x, 2.40, d1 - 0.07), 0.012, "black", 5)
+        hx = B.ring(v["roof"][1][0] - 0.1)[3][0] * 0.78
+        hy = roof_y(B, v["roof"][1][0] - 0.1, hx)
+        box("body", (sx * hx - 0.04, hy, v["roof"][1][0] - 0.14), (sx * hx + 0.04, hy + 0.04, v["roof"][1][0] - 0.06), "amber")
+    # Springs, dampers and the tanks' straps; mud flaps behind the bogie; reflectors along the body
+    lorry_gear(v, top, zt, v["tail"], half=0.43)
+    for sx in (1, -1):
+        xa, xb = sorted((sx * 0.62, sx * 1.22))
+        box("body", (xa, R * 0.55, v["axles"][2] - R - 0.20), (xb, top - 0.05, v["axles"][2] - R - 0.17), "rubber")
+        c = A["reflect"].corners()
+        x = sx * (v["box_w"] + 0.031)
+        for zc in (zt - 1.0, v["tail"] + 1.6):
+            Q("tool", [V(x, top + 0.22, zc + 0.3), V(x, top + 0.22, zc - 0.3), V(x, top + 0.27, zc - 0.3), V(x, top + 0.27, zc + 0.3)], c, (sx, 0, 0))
+        # Hinge brackets of the body on the frame's tail, and the prop that holds it up
+        box("body", (sx * 0.43 - 0.07, top - 0.02, v["axles"][2] - 0.32), (sx * 0.43 + 0.07, top + 0.10, v["axles"][2] - 0.08), "dark_steel")
+    rod("body", (0.30, top + 0.02, zt - 0.5), (0.30, top + 0.02, zt - 1.6), 0.02, "hazard", 5)
+    # The ram's base and its hoses
+    box("body", (-0.16, top - 0.10, zt - 1.35), (0.16, top + 0.02, zt - 1.05), "dark_steel")
+    rod("body", (0.10, top - 0.04, zt - 1.05), (0.36, top - 0.10, zt - 0.4), 0.012, "black", 4)
+
+
+def interior_kraz(v, B):
+    """The 256B's cab: a painted steel dashboard with round dials, a big three-spoke wheel, brown vinyl, levers on the floor."""
+    A = KZ
+    C = cabin_fleet(v, B, A, dict(vinyl="vinyl_brown", column="floor", spokes=((-12, 0.016, 0.03), (192, 0.016, 0.03), (-90, 0.016, 0.03)), hub=(0.07, 0.07),
+                                  gaiter_ring="black", seat_hw=0.26, wall_mat="trim"))
+    sx, scush, sz = v["seats"][0]
+    # The tipping lever and the range lever beside the gear lever, a fire extinguisher on the back wall
+    for dx, mat, h in ((0.10, "red", 0.26), (-0.10, "black", 0.20)):
+        rod("body", (dx, C.tunnel_top, sz + 0.22), (dx * 1.1, C.tunnel_top + h, sz + 0.18), 0.008, "steel", 5)
+        cyl("body", (dx * 1.1, C.tunnel_top + h + 0.015, sz + 0.178), 1, 0.018, 0.035, 8, mat)
+    cyl("body", (-0.25, C.floor + 0.45, C.back + 0.08), 1, 0.06, 0.36, 10, "red", cap_mat="black")
+
+
+VIEWS_KRAZ = {
+    "front34": ((4.6, 2.6, 6.4), (0, 1.5, -0.6), 38, 0.0),
+    "nose": ((1.8, 1.8, 5.2), (0.1, 1.3, 2.4), 34, 0.0),
+    "rear34": ((-4.6, 2.9, -9.4), (0, 1.4, -2.2), 36, 0.0),
+    "side": ((9.0, 1.8, -1.4), (0, 1.5, -1.4), 34, 0.0),
+    "wheel_rear": ((4.0, 0.7, -3.0), (1.0, 0.6, -3.0), 26, 0.0),
+    "under_side": ((5.4, 0.25, -1.6), (0, 0.8, -1.6), 42, 0.0),
+    "dash": ((0.55, 2.28, -0.05), (0.1, 1.9, 0.8), 64, 0.0),
+    "cabin_r": ((0.55, 2.3, 0.0), (-1.0, 1.7, 0.2), 72, 0.0),
+    "door_l": ((0.0, 2.1, 0.15), (1.0, 1.7, 0.1), 64, 0.0),
+    "seats": ((0.0, 2.5, 0.5), (0.0, 1.4, -0.1), 75, 0.0),
+}
+
+
 VIEWS_240 = {
     "nose": ((1.5, 0.95, 4.1), (0.2, 0.6, 2.3), 30, 0.0),
     "front34": ((3.4, 1.4, 4.4), (0, 0.7, 0.6), 34, 0.0),
@@ -6530,7 +6640,8 @@ FLEET = [
          roof=[(0.95, 1.86), (0.80, 2.60), (-0.48, 2.62), (-0.55, 1.86)], tumble=0.06, crown=0.04, bonnet_z=0.97,
          doors=(0.85, -0.42), frame=1.22, tail=-5.35, box_w=1.22, box_top=2.10, steer_tilt=36.0, wheel_rim=0.24, wheel_spokes=3, handle_mat="black",
          seats=[(0.55, 1.50, 0.0), (-0.55, 1.50, 0.0)], floor=1.22, mirror_h=0.30, mirror_w=0.15, mirror_arm=0.16, mirror_up=0.2, lever_len=0.45, tunnel=0.2, headrests=False,
-         wheel=("hub6", (120, 124, 120)), tread=P_TREAD_MUD, dish=0.25, rim_r=0.56 * 0.6, fabric=((84, 62, 44), None, 8, False), kmh_max=100, rpm_max=3000, floor_mat="rubber",
+         dish=0.25, rim_r=0.56 * 0.6, kmh_max=100, rpm_max=3000, floor_mat="rubber",
+         art=art_kraz, interior_fn=interior_kraz, brake_fn=brake_kraz, extras=details_kraz, polar_wall=True, views=VIEWS_KRAZ,
          spec=dict(mass=11000, idle=550, redline=2275, curve=[[0, 450], [550, 650], [1000, 830], [1500, 883], [1800, 850], [2100, 802.6], [2275, 600], [2450, 150]],
                    ratios=[5.26, 2.90, 1.52, 1.00, 0.664], reverse=5.48, final_drive=10.10, tire=0.535, cd_a=6.6, turn=13.0,
                    drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1))),
