@@ -2,6 +2,7 @@ package dev.golfgti.entity;
 
 import dev.golfgti.GolfGti;
 import dev.golfgti.net.CarActionPayload;
+import dev.golfgti.tuning.Tuning;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CrashFxPayload;
 import java.util.UUID;
@@ -265,6 +266,8 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> SCRAPES = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** Fastened seat belts, one bit per seat. */
 	private static final TrackedData<Integer> BELTS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** What the customs workshop has fitted, packed as {@link Tuning} has it. */
+	private static final TrackedData<Long> MODS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.LONG);
 	public static final int SCRAPE_ROOF = 0;
 	public static final int SCRAPE_LEFT = 1;
 	public static final int SCRAPE_RIGHT = 2;
@@ -389,6 +392,14 @@ public class GolfEntity extends Entity {
 	public float bodyRoll;
 	public float prevBodyRoll;
 	public double visualY = Double.NaN;
+	/** Client only: fittings and paint shown instead of the real ones while the workshop's order sheet is open. */
+	public boolean previewing;
+	public long previewMods;
+	public int previewColor = -1;
+	private float boost;
+	private float lastThrottle;
+	private int popTicks;
+	private float boostPeak;
 	public double prevVisualY;
 	public float terrainPitch;
 	public float prevTerrainPitch;
@@ -451,6 +462,7 @@ public class GolfEntity extends Entity {
 		builder.add(DIRT, 0f);
 		builder.add(SCRAPES, 0);
 		builder.add(BELTS, 0);
+		builder.add(MODS, 0L);
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -481,7 +493,40 @@ public class GolfEntity extends Entity {
 	}
 
 	public int getColor() {
+		return this.previewing && this.previewColor >= 0 ? this.previewColor : this.dataTracker.get(COLOR);
+	}
+
+	/** The workshop's fittings; on the client, while its order sheet is open, the ones being tried on. */
+	public long getMods() {
+		return this.previewing ? this.previewMods : this.dataTracker.get(MODS);
+	}
+
+	/** What is really fitted, whatever is being tried on. */
+	public long getFittedMods() {
+		return this.dataTracker.get(MODS);
+	}
+
+	public int getFittedColor() {
 		return this.dataTracker.get(COLOR);
+	}
+
+	public int mod(Tuning.Slot slot) {
+		return slot.of(getMods());
+	}
+
+	public void fit(Tuning.Slot slot, int option) {
+		this.dataTracker.set(MODS, slot.with(this.dataTracker.get(MODS), option));
+	}
+
+	public void respray(int color) {
+		this.dataTracker.set(COLOR, color & 0xFFFFFF);
+		// A respray covers the scrapes
+		this.dataTracker.set(SCRAPES, 0);
+	}
+
+	/** Boost the turbocharger is making, 0 to 1. */
+	public float getBoost() {
+		return this.boost;
 	}
 
 	public float getFuel() {
@@ -976,7 +1021,7 @@ public class GolfEntity extends Entity {
 	}
 
 	private double totalRatio(int g) {
-		return g == 0 ? 0 : (g < 0 ? -this.spec.reverse : this.spec.ratios[g]) * this.spec.finalDrive;
+		return g == 0 ? 0 : (g < 0 ? -this.spec.reverse : this.spec.ratios[g]) * this.spec.finalDrive * Tuning.finalDrive(getMods());
 	}
 
 	private Surface surfaceUnder() {
@@ -1062,7 +1107,7 @@ public class GolfEntity extends Entity {
 			return false;
 		}
 		this.gear = target;
-		this.shiftTimer = target != 0 && Math.abs(this.speed) > 1 ? 0.22 : 0.05;
+		this.shiftTimer = target != 0 && Math.abs(this.speed) > 1 ? 0.22 * Tuning.shiftTime(getMods()) : 0.05;
 		this.autoShiftCooldown = 0.6;
 		return true;
 	}
@@ -1158,19 +1203,26 @@ public class GolfEntity extends Entity {
 		Surface surface = ground ? surfaceUnder() : Surface.ROAD;
 		this.surface = surface;
 		// Tracks and four-wheel drive find grip where road tyres do not
-		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * this.spec.offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
+		long mods = getMods();
+		double offroad = Math.min(1, this.spec.offroad + Tuning.offroad(mods));
+		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
+				* Tuning.grip(mods, Math.abs(vF)) : 0;
 		double drivenContact = this.spec.drive == VehicleSpec.DRIVE_FRONT ? contact(0, 2) : this.spec.drive == VehicleSpec.DRIVE_REAR ? contact(2, 4) : contact(0, 4);
 		// Hot brakes fade
 		// Hot brakes fade; worn pads never bite as they did
-		double fade = (this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3)) * (1.0 - 0.5 * getPadWear());
+		double fade = (this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3)) * (1.0 - 0.5 * getPadWear()) * Tuning.brakes(mods);
 		boolean manual = isManualClutch() && getControllingPassenger() != null;
 		this.clutch = manual ? this.clutch + MathHelper.clamp(1f - this.inClutch - this.clutch, -0.5f, 0.07f) : 1f;
 		boolean stalled = false;
 		boolean bumpStart = false;
 		double thr = running ? this.throttle : 0;
-		double power = enginePower();
+		// A turbocharger needs revs and an open throttle, and a moment to come on song
+		this.boost += (float) ((Tuning.boostTarget(mods, this.rpm, thr) - this.boost) * (Tuning.boostTarget(mods, this.rpm, thr) > this.boost ? Tuning.boostLag(mods) : 0.35));
+		double power = enginePower() * Tuning.enginePower(mods) * (1 + Tuning.boost(mods) * this.boost);
 		double pull = steeringPull();
-		double rolling = 0.013 * rollingDrag() * (1 + (surface.drag - 1) * (1 - 0.8 * this.spec.offroad));
+		double rolling = 0.013 * rollingDrag() * (1 + (surface.drag - 1) * (1 - 0.8 * offroad));
+		double airDrag = this.spec.drag * Tuning.drag(mods);
+		double cornering = Tuning.cornering(mods);
 		double r = this.rpm;
 		int flags = this.brake > 0.1f ? D_BRAKE : 0;
 
@@ -1251,7 +1303,7 @@ public class GolfEntity extends Entity {
 				}
 				drive = Math.signum(drive) * traction;
 			}
-			double resist = this.spec.drag * vF * vF;
+			double resist = airDrag * vF * vF;
 			if (ground) {
 				resist += rolling * this.spec.mass * G + this.brake * fade * grip * this.spec.mass * G + (handbrake ? 0.42 * grip * this.spec.mass * G : 0) + Math.min(hold, traction);
 			}
@@ -1280,14 +1332,14 @@ public class GolfEntity extends Entity {
 				double nf = vF * c + vL * s;
 				vL = -vF * s + vL * c;
 				vF = nf;
-				double lateral = grip * G * (rearLoose ? 0.35 : 1.0) * dt;
+				double lateral = grip * cornering * G * (rearLoose ? 0.35 : 1.0) * dt;
 				vL -= MathHelper.clamp(vL, -lateral, lateral);
 			}
 		}
 		if (this.autoShiftCooldown > 0) {
 			this.autoShiftCooldown -= 0.05;
 		}
-		this.brakeHeat = MathHelper.clamp(this.brakeHeat + (ground ? this.brake * (float) Math.abs(vF) * 0.0003f : 0f)
+		this.brakeHeat = MathHelper.clamp(this.brakeHeat + (ground ? this.brake * (float) Math.abs(vF) * 0.0003f * Tuning.brakeHeat(mods) : 0f)
 				- 0.001f - (float) Math.abs(vF) * 0.00004f, 0f, 1.2f);
 		if (this.engineRequestCooldown > 0) {
 			this.engineRequestCooldown--;
@@ -1903,7 +1955,7 @@ public class GolfEntity extends Entity {
 
 		if (severity >= MIN_IMPACT) {
 			// Crush grows a little faster than speed: about a quarter at 30 km/h, half at 50, total near 85
-			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough)), 1.25);
+			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough * Tuning.armour(getMods()))), 1.25);
 			contactF = -forward / severity;
 			contactL = -lateral / severity;
 			float front = Math.max(0f, contactF);
@@ -2874,8 +2926,10 @@ public class GolfEntity extends Entity {
 		float accel = (this.speed - this.animSpeed) * 20f;
 		this.animSpeed = this.speed;
 		float lateral = (float) -Math.toRadians(this.yawDelta * 20f) * this.speed;
-		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) - this.bodyPitch) * 0.3f;
-		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) - this.bodyRoll) * 0.3f;
+		// Stiffer springs hold the body flatter
+		float stiff = Tuning.bodyRoll(getMods());
+		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) * stiff - this.bodyPitch) * 0.3f;
+		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) * stiff - this.bodyRoll) * 0.3f;
 
 		// Each wheel follows the ground under it; the body rides on the plane through the four of them
 		double yaw = Math.toRadians(getYaw());
@@ -2930,6 +2984,35 @@ public class GolfEntity extends Entity {
 		flap(3, isLoose(L_HATCH) && !isBroken(P_HATCH), MathHelper.clamp(6f + Math.abs(accel) * 3f + airflow * 0.3f, 3f, 45f));
 
 		spawnEffects(fx, fz);
+		tunedEffects(fx, fz);
+	}
+
+	/** What a tuned car adds as the driver lifts off: the blow-off valve sneezes, an open exhaust crackles and spits flame. */
+	private void tunedEffects(double fx, double fz) {
+		long mods = getMods();
+		World world = getWorld();
+		boolean lifted = this.lastThrottle > 0.6f && this.throttle < 0.35f && isEngineRunning();
+		if (getControllingPassenger() == null) {
+			// Nobody is simulating the engine here: follow the boost from what the server relays
+			this.boost += (float) ((Tuning.boostTarget(mods, this.rpm, this.throttle) - this.boost) * 0.2);
+		}
+		if (lifted && Tuning.Slot.TURBO.of(mods) != 0 && this.boostPeak > 0.45f) {
+			world.playSound(getX(), getY() + 0.8, getZ(), GolfGti.TURBO_BLOWOFF, SoundCategory.NEUTRAL, 0.5f + 0.4f * this.boostPeak, Tuning.Slot.TURBO.of(mods) == 2 ? 0.85f : 1.05f, false);
+			this.boostPeak = 0f;
+		}
+		this.boostPeak = Math.max(this.boostPeak * 0.9f, this.boost);
+		if (lifted && Tuning.Slot.EXHAUST.of(mods) == 3 && this.rpm > 3800f) {
+			this.popTicks = 6 + this.random.nextInt(10);
+		}
+		if (this.popTicks > 0 && (--this.popTicks % 3 == 0 || this.random.nextInt(4) == 0) && isEngineRunning() && !isLoose(L_EXHAUST_LOST)) {
+			Vec3d p = toWorld(this.spec.exhaust[0], this.spec.exhaust[1] + 0.03, this.spec.exhaust[2] - 0.08);
+			world.playSound(p.x, p.y, p.z, GolfGti.EXHAUST_POP, SoundCategory.NEUTRAL, 0.55f + this.random.nextFloat() * 0.3f, 0.85f + this.random.nextFloat() * 0.4f, false);
+			for (int i = 0; i < 3; i++) {
+				world.addParticle(ParticleTypes.SMALL_FLAME, p.x, p.y, p.z, -fx * (0.05 + this.random.nextFloat() * 0.08) + getVelocity().x,
+						0.005, -fz * (0.05 + this.random.nextFloat() * 0.08) + getVelocity().z);
+			}
+		}
+		this.lastThrottle = this.throttle;
 	}
 
 	private void flap(int panel, boolean loose, float target) {
@@ -3131,13 +3214,11 @@ public class GolfEntity extends Entity {
 		}
 		if (stack.getItem() instanceof DyeItem dye) {
 			int color = dye.getColor().getEntityColor() & 0xFFFFFF;
-			if (color == getColor()) {
+			if (color == getFittedColor()) {
 				return ActionResult.PASS;
 			}
 			if (!world.isClient) {
-				this.dataTracker.set(COLOR, color);
-				// A respray covers the scrapes
-				this.dataTracker.set(SCRAPES, 0);
+				respray(color);
 				if (!player.getAbilities().creativeMode) {
 					stack.decrement(1);
 				}
@@ -3459,6 +3540,7 @@ public class GolfEntity extends Entity {
 		nbt.putFloat("Roll", this.roll);
 		nbt.putInt("Loose", getLoose());
 		nbt.putInt("Belts", this.dataTracker.get(BELTS));
+		nbt.putLong("Mods", this.dataTracker.get(MODS));
 		nbt.putFloat("Temp", this.tempExact);
 		nbt.putFloat("TyreWear", this.tyreWearExact);
 		nbt.putFloat("PadWear", this.padWearExact);
@@ -3502,6 +3584,7 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(ROLL, this.roll);
 		this.dataTracker.set(LOOSE, nbt.getInt("Loose"));
 		this.dataTracker.set(BELTS, nbt.getInt("Belts") & 15);
+		this.dataTracker.set(MODS, this.spec == VehicleSpec.GOLF ? nbt.getLong("Mods") : 0L);
 		this.tempExact = MathHelper.clamp(nbt.getFloat("Temp"), 0f, 1.3f);
 		this.tyreWearExact = MathHelper.clamp(nbt.getFloat("TyreWear"), 0f, 1f);
 		this.padWearExact = MathHelper.clamp(nbt.getFloat("PadWear"), 0f, 1f);
