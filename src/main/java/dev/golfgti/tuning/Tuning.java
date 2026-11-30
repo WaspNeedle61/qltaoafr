@@ -19,9 +19,9 @@ public final class Tuning {
 		BODY, PERFORMANCE
 	}
 
-	/** The workshop takes in the cars it has parts for: the Golf and the Porsche 944. */
+	/** The workshop takes in the cars it has parts for: the Golf, the Porsche 944 and the Mercedes-Benz 190 E. */
 	public static boolean fits(VehicleSpec spec) {
-		return spec == VehicleSpec.GOLF || spec.id.equals("coupe");
+		return spec == VehicleSpec.GOLF || spec.id.equals("coupe") || spec.id.equals("saloon");
 	}
 
 	public enum Slot {
@@ -211,9 +211,13 @@ public final class Tuning {
 
 	/** Speed, acceleration, braking and handling of a car with these fittings; a standard Golf is the yardstick. */
 	public static float[] stats(VehicleSpec spec, long mods) {
-		boolean golf = spec == VehicleSpec.GOLF;
-		return new float[] {clamp(statSpeed(mods) + (golf ? 0 : 0.16)), clamp(statAcceleration(mods) + (golf ? 0 : 0.14)),
-				clamp(statBraking(mods) + (golf ? 0 : 0.08)), clamp(statHandling(mods) + (golf ? 0 : 0.10))};
+		float[] start = switch (spec.id) {
+			case "coupe" -> new float[] {0.16f, 0.14f, 0.08f, 0.10f};
+			case "saloon" -> new float[] {0.03f, -0.03f, 0.03f, 0.02f};
+			default -> new float[4];
+		};
+		return new float[] {clamp(statSpeed(mods) + start[0]), clamp(statAcceleration(mods) + start[1]),
+				clamp(statBraking(mods) + start[2]), clamp(statHandling(mods) + start[3])};
 	}
 
 	public static float statSpeed(long mods) {
