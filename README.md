@@ -77,12 +77,17 @@ A crash is measured by the speed the collision takes out of the car and by where
 - **Loose parts**: a bonnet with a broken catch lifts in the wind, loose doors swing open in corners, and both can tear off.
 - **Dirt**: mud builds up on the lower body on loose ground and washes off in the rain.
 
+![wipers](docs/wipers.png)
 ![gear lever](docs/gear_lever.png)
 ![mirrors](docs/mirrors.png)
 ![head unit](docs/head_unit.png)
 ![fuel pump](docs/fuel_pump.png)
 ![warning lamps](docs/warning_lamps.png)
 ![kerb](docs/kerb.png)
+
+## Rain and wipers
+
+Rain stays outside the car: it falls onto the roof, not through the cabin, and there are no splashes on the ground under it. Out in the rain the windscreen gathers drops and a film of water, faster the faster you drive, until it is hard to see through. The wipers (**Y**) clear the part of the glass the blades sweep on every pass, and the drops start to gather there again; the corners the blades do not reach stay wet. When the rain stops, or under a roof, the glass dries by itself in about ten seconds.
 
 ## Head unit
 

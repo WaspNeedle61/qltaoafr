@@ -76,6 +76,7 @@ public final class CarMesh {
 		}
 		parts = newParts;
 		anchors = newAnchors;
+		WindscreenRain.reload();
 		measure();
 	}
 
@@ -178,6 +179,10 @@ public final class CarMesh {
 	/** Body-fixed parts drawn while a deformation is set are bent by it; pass null for animated parts. */
 	public static void setDeform(CrashDeform crash) {
 		deform = crash;
+	}
+
+	public static CrashDeform deform() {
+		return deform;
 	}
 
 	public static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a) {

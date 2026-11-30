@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the crash-damage textures: shattered glass, debris shards, scraped paint and road dirt.
+"""Draws the crash-damage textures: shattered glass, debris shards, scraped paint and road dirt,
+and the raindrops for the windscreen.
 
 Run from the repository root:  python3 tools/gen_damage.py
 The crack texture is stretched over each pane by the renderer, so it is one self-contained pane of cracks.
@@ -114,6 +115,34 @@ def dirt(rng):
     print("wrote dirt.png")
 
 
+def drops(rng):
+    """Raindrops on glass: a sheet of sixteen tiles, any of which the renderer puts on any patch of the windscreen."""
+    tiles, size, ss = 4, 32, 6
+    full = tiles * size * ss
+    img = Image.new("RGBA", (full, full), (176, 190, 206, 62))        # the film of water between the drops
+    d = ImageDraw.Draw(img)
+    for ty in range(tiles):
+        for tx in range(tiles):
+            for _ in range(rng.randint(5, 8)):
+                r = rng.uniform(1.3, 4.2) * ss
+                # whole drops only, so that tiles can meet anywhere
+                cx = (tx * size + rng.uniform(5.5, size - 5.5)) * ss
+                cy = (ty * size + rng.uniform(5.5, size - 7.5)) * ss
+                tall = rng.uniform(1.0, 1.5)
+                d.ellipse([cx - r, cy - r * tall, cx + r, cy + r * tall], fill=(52, 62, 76, 150))                       # dark rim
+                d.ellipse([cx - r * 0.82, cy - r * tall * 0.86, cx + r * 0.82, cy + r * tall * 0.80], fill=(150, 170, 192, 120))
+                d.ellipse([cx - r * 0.55, cy + r * tall * 0.05, cx + r * 0.55, cy + r * tall * 0.75], fill=(206, 220, 234, 150))  # light gathered at the foot
+                d.ellipse([cx - r * 0.5, cy - r * tall * 0.62, cx - r * 0.05, cy - r * tall * 0.22], fill=(255, 255, 255, 235))   # glint
+            for _ in range(rng.randint(8, 14)):
+                r = rng.uniform(0.4, 0.9) * ss
+                cx = (tx * size + rng.uniform(2, size - 2)) * ss
+                cy = (ty * size + rng.uniform(2, size - 2)) * ss
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(196, 210, 226, 150))
+    img = img.resize((tiles * size, tiles * size), Image.LANCZOS)
+    img.save(os.path.join(ROOT, "src/main/resources/assets/golfgti/textures/entity/drops.png"))
+    print("wrote drops.png")
+
+
 def main():
     rng = random.Random(1987)
     n = SIZE * SS
@@ -129,6 +158,8 @@ def main():
     shards(rng)
     scratches(rng)
     dirt(rng)
+    # its own dice, so that adding it left the other textures as they were
+    drops(random.Random(7))
 
 
 if __name__ == "__main__":

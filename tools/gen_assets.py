@@ -1307,7 +1307,7 @@ def build_dash():
 
     def sel(c):
         top = c[1] > 0.94 and c[2] > 0.62
-        return (lambda p: P_DASHTOP.uv(p[0], p[2])) if top else (lambda p: P_DASHFACE.uv(p[0], p[1]))
+        return (lambda p: P_DASHTOP.uv(p[0], p[2])) if top else (lambda p: P_DASHFACE.uv(p[0], max(p[1], 0.41)))
 
     grid("body", P, None, out=lambda c: V(0, 1, -1) if c[1] > 0.94 else V(0, 0.2, -1), skip=skip, sel=sel)
     # end caps at the doors
@@ -1750,6 +1750,10 @@ def build_wiper():
     n = V(0, -d[2], d[1])
     ANCHORS["wipers"] = [tuple(V(x, belt, a_base) + d * 0.035 + n * 0.012) for x in (0.55, -0.05)]
     ANCHORS["wiper_tilt"] = round(math.degrees(math.atan2(d[2], d[1])), 3)
+    # the rubber, from its inner end to its outer end along the arm, and the glass it wipes as a 9 x 5 grid of
+    # points, rows from the scuttle up (WindscreenRain in the renderer hangs the raindrops on these)
+    ANCHORS["wiper_blade"] = (0.10, 0.52, 0.0)
+    ANCHORS["screen"] = [tuple(screen_pt(True, c, y)) for y in np.linspace(0.975, 1.33, 5) for c in np.linspace(-0.93, 0.93, 9)]
 
 
 def build_rear_riser():

@@ -80,6 +80,17 @@ Version 1.2.0 (all run in game, see the pull request for what was observed)
   the body frame: on a slope the view does not pitch with the car.
 - Number plates have a black backing: their back faces showed through the culled bumper skin from below.
 
+Version 1.3.1 (all three seen in game)
+- White specks under the dashboard: the fascia runs down to the floor but its atlas panel `P_DASHFACE` ends at
+  y = 0.40, so the lowest rows sampled the neighbouring panel, the front number plate. The projection is clamped.
+- Rain in the cabin: `WorldRendererMixin` redirects the height the game draws each rain column down to
+  (`World.getTopY` in `renderWeather`) so that columns over a car stop at its roof, and drops the splash particles
+  of `tickRainSplashing` that would land under a car.
+- Wipers: `render/WindscreenRain`. A 40 x 16 grid of wetness per car over the windscreen (points from the `screen`
+  anchor), drawn with `textures/entity/drops.png` (`tools/gen_damage.py`); cells swept by a blade between two
+  frames are cleared (blade angle from `wiperAngle`, blade extent from the `wiper_blade` anchor). Client-side only,
+  each viewer has their own drops. The rear window and side glass stay dry.
+
 Version 1.3.0
 - Seen in game: wreckage can be stood on and is pushed by a player; key cutting and locking ("The car is locked");
   spare wheel fitted in creative; the fuel pump (20 to 25 l); head unit with playlist and shuffle buttons, the clock

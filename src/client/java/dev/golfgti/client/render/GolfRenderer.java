@@ -72,6 +72,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float brake;
 		float windowL;
 		float windowR;
+		final WindscreenRain.State rain = new WindscreenRain.State();
 	}
 
 	private final Map<GolfEntity, Cabin> cabins = new WeakHashMap<>();
@@ -282,6 +283,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				glassAt[3 + side].getPositionMatrix().translate(0f, -WINDOW_DROP * down, 0f);
 			}
 		}
+		// Rain gathers on the windscreen, and the wipers clear it
+		WindscreenRain.advance(cabin.rain, car, tickDelta, (present & CarMesh.PANE_FRONT) != 0);
+		if (WindscreenRain.isWet(cabin.rain)) {
+			WindscreenRain.draw(cabin.rain, body, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(WindscreenRain.TEXTURE)), light);
+		}
 		if (present != 0) {
 			drawGlass(body, glassAt, vertexConsumers.getBuffer(RenderLayer.getEntityNoOutline(TEXTURE)), light, glazed, present, false);
 		}
@@ -407,8 +413,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 
 		// Parked flat along the scuttle; one sweep goes up and back
 		float phase = MathHelper.lerp(tickDelta, car.prevWiperPhase, car.wiperPhase);
-		float sweep = MathHelper.sin(phase * MathHelper.PI);
-		float angle = 86f - 96f * sweep * sweep;
+		float angle = WindscreenRain.wiperAngle(phase);
 		for (int i = 0; i < 2; i++) {
 			float[] pivot = CarMesh.anchor("wipers." + i);
 			matrices.push();

@@ -7,7 +7,8 @@
     "EntityRenderDispatcherMixin",
     "GameRendererMixin",
     "SoundSystemMixin",
-    "SourceAccessor"],
+    "SourceAccessor",
+    "WorldRendererMixin"],
   "injectors": {
     "defaultRequire": 1
   }
