@@ -81,6 +81,28 @@ A fifth bar on its sheet shows how it copes off the road.
 
 ![The Dodge Ram 1500, rendered offline from its mesh](docs/dodge_ram.png)
 
+Since 1.12.0 the workshop takes in the rest of the fleet as well, each with parts of its own. Paint, finishes, window
+tint, neon, engine stages named after each vehicle's own engine, brakes, reinforcement and repairs work on all of them.
+
+| Vehicle | What its sheet holds |
+| --- | --- |
+| **Volvo 240 Estate** | the road-car list of the 190 E; the spoiler slot is its **Roof**: roof spoiler, roof rack, roof box |
+| **Land Rover Defender 130** | the Ram's off-road list (bull bar, winch bumper, steps, lift kits, mud tyres); **Load Gear**: roll bar with lamps, cab roof rack with lamps, expedition rack; bonnet: louvred vents or a raised air intake (snorkel) |
+| **Mercedes-Benz 814**, **KrAZ-256B** | chrome bull bar, bull bar with spot lamps, steel bumper; tow coupling or chevron underrun bar; side underrun rails; **Cab Roof**: sun visor with marker lamps, roof light bar, or both; twin chrome air horns; chrome wheel trims, polished alloys or black steel wheels, on the twin rear wheels and the KrAZ's third axle too; one, two or straight-through chrome stacks; **Body Livery**: haulage stripe, hazard chevrons, carbon panels, on the box or the tipper body; heavy-duty springs or a raised chassis; all-terrain or mud-terrain tyres |
+| **Caterpillar D7G** | **Blade**: semi-U wings, a rock guard, or a U blade with both; **Ripper**: three shanks behind the drawbar; **Cab Guard**: forestry sweeps and screens; **Work Lamps**: a lamp bar on the canopy; a tall chrome stack; liveries: black hood, hazard chevrons, contractor stripes. Wheels, wheel colour, tyres, suspension and skirts are not offered: it runs on tracks |
+
+None of the 1.12.0 work has been run in the game: it was checked only by compiling and by offline renders of the meshes.
+
+![The Volvo 240 Estate, rendered offline from its mesh](docs/volvo_240.png)
+
+![The Land Rover Defender 130, rendered offline from its mesh](docs/defender_130.png)
+
+![The Mercedes-Benz 814, rendered offline from its mesh](docs/mercedes_814.png)
+
+![The KrAZ-256B, rendered offline from its mesh](docs/kraz_256b.png)
+
+![The Caterpillar D7G, rendered offline from its mesh](docs/cat_d7g.png)
+
 The workshop comes with two more blocks to build it from: the **Workshop Bay Floor** tread plate and the lit
 **Customs Neon Sign**. Everything fitted is saved with the car. Parts take the car's colour where they are painted,
 bend with it in a crash, and go with the panel they are bolted to.
@@ -130,13 +152,13 @@ driven the same way and has the same ignition, gearbox, lights, fuel, damage, ke
 | --- | --- | --- | --- | --- | --- |
 | Volkswagen Golf GTI Mk2 | 1.8 l, 112 PS | front | 4 | 27 | the original, modelled in full detail |
 | Mercedes-Benz 190 E | 2.0 l, 122 PS | rear | 4 | 27 | since 1.10.0 modelled in detail inside and out; chrome radiator shell and star, ribbed tail lamps, grey lower cladding |
-| Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails |
+| Volvo 240 Estate | 2.3 l, 116 PS | rear | 4 | 45 | slashed grille, deep black bumpers, tall tail lamps, roof rails; since 1.12.0 modelled in detail inside and out: dashboard and dials, door cards, rear bench and load floor, running gear underneath |
 | Porsche 944 S2 | 3.0 l, 211 PS | rear | 2 | 18 | since 1.9.0 modelled in detail inside and out; pop-up headlamps that rise with the dipped beam, flared arches, glass hatch |
 | Dodge Ram 1500 (2000) | 5.9 l V8, 245 hp | all four | 2 | 36 | since 1.11.0 in place of the Toyota Hilux, modelled in detail inside and out: tall bonnet over dropped wings, chrome crosshair grille, stamped DODGE tailgate |
-| Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed |
-| Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter |
-| KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load |
-| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks |
+| Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed; since 1.12.0 modelled in detail inside and out: hinges, vents and badges on the flat panels, a plain dashboard, the ladder frame and coil springs underneath |
+| Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter; since 1.12.0 modelled in detail inside and out: a cab with its own dials, lettering on the box, chassis, tanks and leaf springs |
+| KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load; since 1.12.0 modelled in detail inside and out: painted steel dashboard, brown vinyl, air cleaner and bonnet latches, tipping gear, springs and tanks |
+| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks; since 1.12.0 modelled in detail: slatted radiator guard, engine doors, final drives, tanks on the fenders, ROPS frame, a worn blade with a bolted edge, and a platform with dials, a switch panel and levers |
 
 ![Tipper body raised](docs/tipper.png)
 

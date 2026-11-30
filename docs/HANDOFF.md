@@ -287,3 +287,51 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
   each strip of ground does, and on wooden fences being smashable for the cones.
 - Not run in Minecraft: the command syntax, block states and whether every chunk of the site is loaded when the
   function runs are unchecked.
+
+## 1.12.0: the rest of the fleet in detail, and in the workshop
+
+**Nothing in this version was run in Minecraft.** It was verified only with `./gradlew build` (JDK 21) and the offline
+renders `tools/gen_fleet.py` writes to `tools/out/`. Everything below needs a look in the game.
+
+Models (`tools/gen_fleet.py`):
+- Shared helpers the five vehicles are built from: `cabin_art` / `cabin_fleet` (dashboard, dials via `cluster_art_fleet`
+  and table `CLF`, door cards, seats, pedals, column), `wheel_art_fleet`, `tread_art`, `drum_brake`, `leaf_spring`,
+  `coil_spring`, `damper`, `silencer`, `ladder_frame`, `lorry_gear`, `badge`, `plate_art`, `strip_art`, `chequer_art`.
+- Per vehicle an `art_*`, `details_*` (FLEET key `extras`), `interior_*` (`interior_fn`), `brake_*` (`brake_fn`) and a
+  `VIEWS_*` set (`views`): `240` (estate), `defender` (crew_pickup), `814` (box_truck), `kraz` (dump_truck), `d7g`
+  (bulldozer). Close-ups: `python3 tools/gen_fleet.py <id> --views=front34,dash,...`.
+- The bulldozer has no lofted shell: `bulldozer()` hands its dimensions to `details_d7g` and calls `station_d7g` in
+  place of `dozer_station` (kept as the fallback).
+- Ids, FLEET dimensions and specs, part names and anchors are unchanged. `crew_pickup` gained the anchor
+  `bed = [z_front, z_rear, floor_y, rail_top_y, inner_half_width]`. The `dial_*` anchors moved with the new dashboards,
+  and `bonnet_center` / `exhaust_center` follow the parts' bounds. `data/golfgti/fleet.json` must not change for a
+  model edit: check it with `git diff` (a part poking past the old bounds moves nose/tail/half_width; the D7G's
+  drawbar jaws were shortened for this reason).
+- Quads: estate 7053, crew_pickup 6762, box_truck 6428, dump_truck 5458, bulldozer 2280 (plus its track pads).
+  The detailed-art block of the 2048x4096 atlas is 9 % free: the next vehicle's art will need a taller atlas or
+  smaller `k` values.
+- After every vehicle the other meshes were compared with the previous commit, geometry and anchors, ignoring atlas
+  coordinates: identical each time.
+
+Workshop:
+- `Tuning.fits` takes the whole fleet. `Tuning.offroader` (pickup, crew_pickup), `Tuning.truck` (box_truck,
+  dump_truck), `Tuning.dozer` (tracked). `Tuning.applies(spec, slot)` hides slots (the dozer: wheels, rim colour,
+  tyres, suspension, skirts; lorries: rim colour), `Tuning.slots(spec)` is what `CustomsScreen` lists, and
+  `Tuning.options(spec, slot)` is the per-vehicle option count `Customs` validates orders against (1 for a hidden
+  slot, so the server refuses it). Names: `Tuning.variant` picks the `estate`, `defender`, `offroad`, `truck` and
+  `dozer` sets of `tools/gen_customs_lang.py`.
+- Parts (`tools/gen_customs.py`, FITTED): `fitted(..., estate_roof)`, `defender`, `lorry`, `dozer`. Anchors of a
+  `*_customs.json` are flags read by `CarMesh`: `additive` (parts beside the standard bumpers), `bed` (spoiler slot on
+  the body), `tool_livery` (part liveries ride on the tipper body), `tool_front` (front slot rides on the blade),
+  `roof` (bonnet slot stands on the cab roof or canopy and stays when the bonnet is lifted or lost).
+- Twin rear wheels: `GolfRenderer.drawWheels` draws the customs model's rear rim and tyre parts (`rim_N_rear`,
+  `tyre_rear`) at the rear axle and on `wheels.4+` (the KrAZ's third axle); `lorry_wheels` builds them.
+- Liveries on lorries and the dozer are parts (`mod_livery_N`), not textures; `Tuning.options` caps them at 3.
+
+To check in the game, in rough order of risk: alloys and trims on the 814's twin rears and both KrAZ rear axles
+(offset, spin); the workshop sheet for the D7G (five slots absent, option counts, prices); blade fittings following
+the blade as it lowers; tipper liveries following the body as it tips; air horns and lamp bars staying on the roof
+with the bonnet open; the forestry screens (the `mesh` tile may read as solid); z-fighting of decals standing 1-4 mm
+off panels (engine doors and guard on the D7G, the 814's box lettering); dial needles on all five new instrument
+panels; seat and camera positions against the new interiors; the Defender's `bed` anchor (nothing reads it yet);
+lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehicles in view.
