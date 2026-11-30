@@ -250,3 +250,14 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
 - Verified only by `./gradlew build` and by offline renders (`tools/out/fleet_coupe_*.png` from `gen_fleet.py`, and a
   throwaway flat-shaded render of the customs parts on the 944). At the owner's request nothing here was run in
   Minecraft: the 944's new model, its parts in the workshop and the order sheet on a 944 are all unchecked in-game.
+
+## 1.10.0: the Mercedes-Benz 190 E in detail, and in the workshop
+
+- `tools/gen_fleet.py` models the 190 E (`saloon`) to the 944's level: see `details_190e` and the saloon's interior
+  code. The 944's helpers it shares (`brake_944`, `cluster_944`, `pedals_944`, `plate9`) took parameters; the
+  high-density art of both cars is packed by a max-rects packer into rows 790-2048 of the fleet atlas (14% free).
+  Every other vehicle's geometry and anchors were compared with the previous commit and are identical.
+- `tools/gen_customs.py`: `FITTED = ("coupe", "saloon")` lists the fleet cars that get workshop parts; `fitted()`
+  builds them from the car's own mesh. Add an id there and to `Tuning.fits` to take in another car.
+- Verified only by `./gradlew build` and offline renders, as for 1.9.0; nothing about the 190 E has been run in
+  Minecraft.
