@@ -143,6 +143,30 @@ def drops(rng):
     print("wrote drops.png")
 
 
+def torn(rng):
+    """The ragged edge of ripped sheet steel: bright where it parted, with teeth cut into the top by the alpha.
+    It repeats along the tear; the renderer lays it on flaps that stand on the torn edges of the shell."""
+    w = h = 64
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = img.load()
+    phase = [rng.uniform(0, 6.28) for _ in range(3)]
+    spike = [rng.random() for _ in range(w)]
+    for x in range(w):
+        a = 2 * math.pi * x / w
+        tooth = 0.27 + 0.13 * math.sin(3 * a + phase[0]) + 0.08 * math.sin(7 * a + phase[1]) + 0.05 * math.sin(13 * a + phase[2])
+        tooth += 0.16 if spike[x] > 0.86 else -0.10 if spike[x] < 0.12 else 0.0
+        top = int(h * min(0.55, max(0.02, tooth)))
+        for y in range(top, h):
+            t = (y - top) / max(1, h - top)
+            base = 172 - 108 * min(1.0, t * 1.7) + rng.uniform(-9, 9)
+            if rng.random() < 0.07 * (1 - t):
+                px[x, y] = (int(base + 16), int(base * 0.78), int(base * 0.58), 255)
+            else:
+                px[x, y] = (int(base), int(base), int(base + 3), 255)
+    img.save(os.path.join(ROOT, "src/main/resources/assets/golfgti/textures/entity/torn.png"))
+    print("wrote torn.png")
+
+
 def main():
     rng = random.Random(1987)
     n = SIZE * SS
@@ -160,6 +184,7 @@ def main():
     dirt(rng)
     # its own dice, so that adding it left the other textures as they were
     drops(random.Random(7))
+    torn(random.Random(31))
 
 
 if __name__ == "__main__":

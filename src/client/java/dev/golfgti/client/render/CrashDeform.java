@@ -55,11 +55,30 @@ public final class CrashDeform {
 		this.sideLeft = car.getZoneDamage(GolfEntity.Z_SIDE_L);
 		this.sideRight = car.getZoneDamage(GolfEntity.Z_SIDE_R);
 		this.roof = car.getZoneDamage(GolfEntity.Z_ROOF);
+		this.torn = cuts == null ? 0 : (car.isBroken(GolfEntity.P_FRONT_CLIP) ? CarMesh.SECTION_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_CLIP) ? CarMesh.SECTION_REAR : 0)
+				| (car.isBroken(GolfEntity.P_ROOF) ? CarMesh.SECTION_ROOF : 0);
+		if (this.torn != 0) {
+			return true;
+		}
 		return this.frontLeft + this.frontRight + this.rearLeft + this.rearRight + this.sideLeft + this.sideRight + this.roof > 0f;
 	}
 
-	/** Reads the crush a piece of wreckage carried away with it, packed as the car keeps it. */
-	public boolean set(long packed) {
+	/** Where the shell parts (see CarMesh), or null for one that does not. */
+	private static float[] cuts;
+	/** Sections whose tear the metal next to is bent by: CarMesh's SECTION_FRONT, SECTION_REAR, SECTION_ROOF. */
+	private int torn;
+
+	public static void setCuts(float[] planes) {
+		cuts = planes;
+	}
+
+	/** Reads the crush a piece of wreckage carried away with it, packed as the car keeps it, and which tear it has. */
+	public boolean set(long packed, int tornAt) {
+		this.torn = cuts != null ? tornAt : 0;
+		return set(packed) || this.torn != 0;
+	}
+
+	private boolean set(long packed) {
 		this.frontLeft = (packed >> GolfEntity.Z_FRONT_L * 8 & 255) / 255f;
 		this.frontRight = (packed >> GolfEntity.Z_FRONT_R * 8 & 255) / 255f;
 		this.rearLeft = (packed >> GolfEntity.Z_REAR_L * 8 & 255) / 255f;
@@ -137,9 +156,30 @@ public final class CrashDeform {
 			crush = Math.max(crush, this.roof * h);
 		}
 
+		float shade = 1f - 0.45f * Math.min(1f, crush);
+		if (this.torn != 0) {
+			// Metal does not part cleanly: beside a tear it is pulled out of shape and scraped bare
+			float w = 0f;
+			if ((this.torn & CarMesh.SECTION_FRONT) != 0) {
+				w = Math.max(w, 1f - Math.abs(pz - cuts[0]) / 0.30f);
+			}
+			if ((this.torn & CarMesh.SECTION_REAR) != 0) {
+				w = Math.max(w, 1f - Math.abs(pz - cuts[1]) / 0.30f);
+			}
+			if ((this.torn & CarMesh.SECTION_ROOF) != 0 && py > cuts[2] - 0.04f) {
+				w = Math.max(w, 1f - Math.abs(py - cuts[2] - 0.13f) / 0.22f);
+			}
+			if (w > 0f) {
+				w *= w;
+				ox += w * (0.06f * crumple(pz, py, 11f) + 0.035f * Math.signum(px));
+				oy += w * 0.055f * crumple(px, pz, 12f);
+				oz += w * 0.07f * crumple(px, py, 13f);
+				shade *= 1f - 0.4f * w;
+			}
+		}
 		this.x = ox;
 		this.y = oy;
 		this.z = oz;
-		this.shade = 1f - 0.45f * Math.min(1f, crush);
+		this.shade = shade;
 	}
 }

@@ -21,6 +21,8 @@ import net.minecraft.util.math.RotationAxis;
 import org.joml.Quaternionf;
 
 public class GolfRenderer extends EntityRenderer<GolfEntity> {
+	/** Ripped sheet steel, for the edges where the shell has been torn. */
+	static final Identifier TORN = GolfGti.id("textures/entity/torn.png");
 	private static final Identifier CRACKS = GolfGti.id("textures/entity/cracks.png");
 	private static final Identifier DIRT = GolfGti.id("textures/entity/dirt.png");
 	private static final Identifier SCRATCHES = GolfGti.id("textures/entity/scratches.png");
@@ -135,6 +137,11 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			sagPitch += (i < 2 ? -1.5f : 1.5f) * sag;
 		}
 		float pitch = MathHelper.lerp(tickDelta, car.prevTerrainPitch, car.terrainPitch) + MathHelper.lerp(tickDelta, car.prevBodyPitch, car.bodyPitch) + sagPitch;
+		if (roll == 0f && tumble == 0f) {
+			// A shell that has lost an end lies on its belly there
+			pitch += car.tornPitch();
+			matrices.translate(0, car.tornDrop(), 0);
+		}
 		float lean = MathHelper.lerp(tickDelta, car.prevTerrainRoll, car.terrainRoll) + MathHelper.lerp(tickDelta, car.prevBodyRoll, car.bodyRoll) + sagRoll;
 		float heave = MathHelper.lerp(tickDelta, car.prevHeave, car.heave);
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
@@ -157,7 +164,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.setDeform(crash);
 		// Sections that have been torn off the shell are left out of everything fixed to it
 		int torn = (car.isBroken(GolfEntity.P_FRONT_CLIP) ? CarMesh.SECTION_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_CLIP) ? CarMesh.SECTION_REAR : 0)
-				| (car.isBroken(GolfEntity.P_ROOF) ? CarMesh.SECTION_ROOF : 0);
+				| (car.isBroken(GolfEntity.P_ROOF) ? CarMesh.SECTION_ROOF : 0) | (car.isBroken(GolfEntity.P_ROOF | GolfEntity.P_REAR_CLIP) ? CarMesh.SECTION_ROOF_REAR : 0);
 		CarMesh.setCut(torn);
 
 		// Panels are fixed, hanging loose on their hinges, or gone
@@ -294,6 +301,23 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		drawWheels(car, tickDelta, matrices, solid, light, dull, heave);
 		drawCabinParts(car, tickDelta, matrices, solid, light);
 		CarMesh.setDeform(crash);
+		if (torn != 0) {
+			// Ragged metal along every edge the shell was torn at, and what hangs out of the bulkhead
+			VertexConsumer ragged = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TORN));
+			float bare = 0.9f * dull;
+			if ((torn & CarMesh.SECTION_FRONT) != 0) {
+				CarMesh.draw("tear_c1", body, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+			}
+			if ((torn & CarMesh.SECTION_REAR) != 0) {
+				CarMesh.draw("tear_c2", body, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+			}
+			if ((torn & CarMesh.SECTION_ROOF) != 0) {
+				CarMesh.draw("tear_c4", body, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+				if ((torn & CarMesh.SECTION_REAR) == 0) {
+					CarMesh.draw("tear_r4", body, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+				}
+			}
+		}
 		CarMesh.setCut(torn);
 
 		// Glass cracks first; crushed far enough, or in a fire, the pane is gone altogether
@@ -304,13 +328,18 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_L) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_LEFT)
 				| (burnt || car.getZoneDamage(GolfEntity.Z_SIDE_R) > 0.8f || top > 0.4f ? 0 : CarMesh.PANE_RIGHT);
 		if (car.isBroken(GolfEntity.P_ROOF)) {
-			present &= ~CarMesh.PANE_FRONT;
+			// No glass outlives the roof
+			present &= ~(CarMesh.PANE_FRONT | CarMesh.PANE_LEFT | CarMesh.PANE_RIGHT);
 		}
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		// Wound down, a door glass sinks into its door
 		MatrixStack.Entry[] glassAt = at.clone();
 		boolean[] glazed = attached.clone();
+		if (car.isBroken(GolfEntity.P_ROOF)) {
+			glazed[3] = false;
+			glazed[4] = false;
+		}
 		for (int side = 0; side < 2; side++) {
 			float down = side == 0 ? cabin.windowL : cabin.windowR;
 			if (down > 0.97f) {

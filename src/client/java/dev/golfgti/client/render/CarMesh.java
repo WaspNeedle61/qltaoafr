@@ -8,7 +8,9 @@ import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.entity.VehicleSpec;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.util.math.MatrixStack;
@@ -75,6 +77,8 @@ public final class CarMesh {
 	public static final int SECTION_FRONT = 1;
 	public static final int SECTION_REAR = 2;
 	public static final int SECTION_ROOF = 4;
+	/** The roof over the rear clip, which leaves with whichever of the two goes first. */
+	public static final int SECTION_ROOF_REAR = 8;
 	/** Sections left out of what is drawn, or the one section that alone is drawn. */
 	private static int cut;
 	private static int only;
@@ -118,12 +122,9 @@ public final class CarMesh {
 				LOGGER.error("Could not load car mesh {}", location, e);
 			}
 			if (model.cuts != null) {
-				// Long faces, such as the roof skin, are cut where the shell parts so that each piece goes with its section
+				// The shell is cut along its tear lines, so that each piece of it goes with its section
 				for (String name : new String[] {"body_paint", "body", "glass"}) {
-					float[] data = model.parts.get(name);
-					if (data != null) {
-						model.parts.put(name, split(split(data, model.cuts[0]), model.cuts[1]));
-					}
+					tear(model, name);
 				}
 			}
 			MODELS.put(spec.id, model);
@@ -159,35 +160,92 @@ public final class CarMesh {
 			CrashDeform.setBounds(model.nose, model.tail, model.width, crumple != null ? crumple[0] : 0.75f, crumple != null ? crumple[1] : -1.35f, crumple != null ? crumple[2] : 1.12f);
 		}
 		WindscreenRain.reload();
+		CrashDeform.setCuts(model.cuts);
 		sectionPart = null;
 	}
 
-	/** Cuts in two every quad that a plane across the car passes through between its opposite edges. */
-	private static float[] split(float[] data, float plane) {
+	/** How far a tear wanders from its plane at a point of the body: a ragged line, not a saw cut. */
+	private static float jag(float a, float b) {
+		return 0.05f * (float) Math.sin(a * 9.1f + b * 4.3f) + 0.035f * (float) Math.sin(b * 17.3f - a * 5.7f + 1.3f);
+	}
+
+	/**
+	 * How far a point lies beyond one of the tear lines: ahead of the front one, behind the rear one, above the roof's.
+	 * The roof parts a hand's breadth up the pillars, which leaves their stumps standing; of the trim inside, only
+	 * what is on the pillars or above the occupants' heads goes with it.
+	 */
+	private static float beyond(int line, String part, float[] cuts, float x, float y, float z) {
+		if (line == SECTION_FRONT) {
+			return z - cuts[0] - jag(x, y);
+		}
+		if (line == SECTION_REAR) {
+			return cuts[1] + jag(x + 3f, y) - z;
+		}
+		if (part.equals("glass")) {
+			return 1f;
+		}
+		float stump = y - cuts[2] - 0.13f - jag(z, x);
+		return part.equals("body") ? Math.abs(x) > 0.76f ? Math.max(stump, y - cuts[3]) : y - cuts[3] : stump;
+	}
+
+	private record Split(float[] data, byte[] tags) {
+	}
+
+	private static byte retag(byte tag, int line, boolean far) {
+		if (!far) {
+			return tag;
+		}
+		return (byte) (line != SECTION_REAR ? line : tag == SECTION_ROOF ? SECTION_ROOF_REAR : SECTION_REAR);
+	}
+
+	/**
+	 * Cuts every quad that a tear line passes through between its opposite edges, and marks what lies beyond the
+	 * line. The cuts made in untouched shell are noted, as that is where torn metal will show.
+	 */
+	private static Split cutAlong(float[] data, byte[] tags, int line, String part, float[] cuts, List<float[]> edges) {
 		float[] out = new float[data.length * 2];
+		byte[] outTags = new byte[tags.length * 2];
+		float[] s = new float[4];
 		int n = 0;
-		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
-			int first = -1;
-			int ahead = 0;
+		for (int i = 0; i < tags.length; i++) {
+			int q = i * QUAD_FLOATS;
+			byte tag = tags[i];
+			if (line == SECTION_REAR && tag == SECTION_FRONT) {
+				System.arraycopy(data, q, out, n, QUAD_FLOATS);
+				outTags[n / QUAD_FLOATS] = tag;
+				n += QUAD_FLOATS;
+				continue;
+			}
+			int far = 0;
+			float sum = 0f;
 			for (int v = 0; v < 4; v++) {
-				boolean here = data[q + v * 5 + 2] > plane;
-				ahead += here ? 1 : 0;
+				s[v] = beyond(line, part, cuts, data[q + v * 5], data[q + v * 5 + 1], data[q + v * 5 + 2]);
+				far += s[v] > 0f ? 1 : 0;
+				sum += s[v];
+			}
+			int first = -1;
+			for (int v = 0; v < 4; v++) {
 				// The corner that starts a pair lying on one side, the one before it being on the other
-				if (here == data[q + (v + 1) % 4 * 5 + 2] > plane && here != data[q + (v + 3) % 4 * 5 + 2] > plane) {
+				if (s[v] > 0f == s[(v + 1) % 4] > 0f && s[v] > 0f != s[(v + 3) % 4] > 0f) {
 					first = v;
 				}
+			}
+			float tb = 0f;
+			float td = 0f;
+			if (far == 2 && first >= 0) {
+				tb = s[(first + 1) % 4] / (s[(first + 1) % 4] - s[(first + 2) % 4]);
+				td = s[(first + 3) % 4] / (s[(first + 3) % 4] - s[first]);
+			}
+			if (far != 2 || first < 0 || tb < 0.03f || tb > 0.97f || td < 0.03f || td > 0.97f) {
+				System.arraycopy(data, q, out, n, QUAD_FLOATS);
+				outTags[n / QUAD_FLOATS] = retag(tag, line, sum > 0f);
+				n += QUAD_FLOATS;
+				continue;
 			}
 			int a = q + first * 5;
 			int b = q + (first + 1) % 4 * 5;
 			int c = q + (first + 2) % 4 * 5;
 			int d = q + (first + 3) % 4 * 5;
-			float tb = ahead == 2 && first >= 0 ? (plane - data[b + 2]) / (data[c + 2] - data[b + 2]) : 0f;
-			float td = ahead == 2 && first >= 0 ? (plane - data[d + 2]) / (data[a + 2] - data[d + 2]) : 0f;
-			if (ahead != 2 || first < 0 || tb < 0.03f || tb > 0.97f || td < 0.03f || td > 0.97f) {
-				System.arraycopy(data, q, out, n, QUAD_FLOATS);
-				n += QUAD_FLOATS;
-				continue;
-			}
 			// a, b, the cut between b and c, the cut between d and a; then the other half
 			for (int k = 0; k < 5; k++) {
 				float p = data[b + k] + (data[c + k] - data[b + k]) * tb;
@@ -205,9 +263,125 @@ public final class CarMesh {
 				out[n + k] = data[q + k];
 				out[n + QUAD_FLOATS + k] = data[q + k];
 			}
+			outTags[n / QUAD_FLOATS] = retag(tag, line, s[first] > 0f);
+			outTags[n / QUAD_FLOATS + 1] = retag(tag, line, s[first] <= 0f);
+			if (edges != null && tag == 0) {
+				edges.add(new float[] {out[n + 10], out[n + 11], out[n + 12], out[n + 15], out[n + 16], out[n + 17], data[q + 20], data[q + 21], data[q + 22]});
+			}
 			n += 2 * QUAD_FLOATS;
 		}
-		return java.util.Arrays.copyOf(out, n);
+		return new Split(java.util.Arrays.copyOf(out, n), java.util.Arrays.copyOf(outTags, n / QUAD_FLOATS));
+	}
+
+	/** Cuts one part of the shell along the three tear lines; from the outer skin it also makes the torn edges. */
+	private static void tear(Model model, String name) {
+		float[] data = model.parts.get(name);
+		if (data == null) {
+			return;
+		}
+		float[] cuts = model.cuts;
+		boolean skin = name.equals("body_paint");
+		List<float[]> roof = skin ? new ArrayList<>() : null;
+		List<float[]> front = skin ? new ArrayList<>() : null;
+		List<float[]> rear = skin ? new ArrayList<>() : null;
+		Split split = cutAlong(data, new byte[data.length / QUAD_FLOATS], SECTION_ROOF, name, cuts, roof);
+		split = cutAlong(split.data, split.tags, SECTION_FRONT, name, cuts, front);
+		split = cutAlong(split.data, split.tags, SECTION_REAR, name, cuts, rear);
+		model.parts.put(name, split.data);
+		model.sections.put(name, split.tags);
+		if (!skin) {
+			return;
+		}
+		// Of the roof's tear, what is over the rear clip belongs to that, and nothing is ahead of the screen
+		List<float[]> roofCabin = new ArrayList<>();
+		List<float[]> roofRear = new ArrayList<>();
+		for (float[] e : roof) {
+			float x = (e[0] + e[3]) / 2f;
+			float y = (e[1] + e[4]) / 2f;
+			float z = (e[2] + e[5]) / 2f;
+			if (beyond(SECTION_FRONT, name, cuts, x, y, z) <= 0f) {
+				(beyond(SECTION_REAR, name, cuts, x, y, z) > 0f ? roofRear : roofCabin).add(e);
+			}
+		}
+		// Each tear has two sides: "c" is on what stays, "s" on the section that goes
+		model.parts.put("tear_c1", guts(flaps(front, 0f, 0f, 1f), cuts[0]));
+		model.parts.put("tear_s1", flaps(front, 0f, 0f, -1f));
+		model.parts.put("tear_c2", flaps(rear, 0f, 0f, -1f));
+		model.parts.put("tear_s2", flaps(rear, 0f, 0f, 1f));
+		model.parts.put("tear_c4", flaps(roofCabin, 0f, 1f, 0f));
+		model.parts.put("tear_s4", flaps(roofCabin, 0f, -1f, 0f));
+		model.parts.put("tear_r4", flaps(roofRear, 0f, 1f, 0f));
+		model.parts.put("tear_s8", flaps(roofRear, 0f, -1f, 0f));
+	}
+
+	private static float ragged(float x, float y, float z) {
+		return 0.5f + 0.5f * (float) Math.sin(x * 31.7f + y * 47.3f + z * 23.1f);
+	}
+
+	/**
+	 * Tongues of ripped sheet standing on a torn edge: they lean out over the gap and curl in towards the middle
+	 * of the car. They are mapped onto the torn-steel texture, which repeats along the edge and has the teeth.
+	 */
+	private static float[] flaps(List<float[]> edges, float dx, float dy, float dz) {
+		float[] out = new float[edges.size() * QUAD_FLOATS];
+		int n = 0;
+		for (float[] e : edges) {
+			for (int end = 0; end < 2; end++) {
+				float x = e[end * 3];
+				float y = e[end * 3 + 1];
+				float z = e[end * 3 + 2];
+				float length = 0.07f + 0.10f * ragged(x, y, z);
+				float u = (x * 0.7f + y * 1.3f + z * 0.9f) * 3f;
+				int base = n + end * 5;
+				int tip = n + (3 - end) * 5;
+				out[base] = x;
+				out[base + 1] = y;
+				out[base + 2] = z;
+				out[base + 3] = u;
+				out[base + 4] = 1f;
+				out[tip] = x + (dx - 0.55f * e[6]) * length;
+				out[tip + 1] = y + (dy - 0.55f * e[7]) * length;
+				out[tip + 2] = z + (dz - 0.55f * e[8]) * length;
+				out[tip + 3] = u;
+				out[tip + 4] = 0f;
+			}
+			out[n + 20] = e[6];
+			out[n + 21] = e[7];
+			out[n + 22] = e[8];
+			n += QUAD_FLOATS;
+		}
+		return out;
+	}
+
+	/** What is left hanging out of the bulkhead when the engine goes: lengths of loom, hose and cable. */
+	private static float[] guts(float[] flaps, float plane) {
+		float[][] runs = {{0.52f, 0.86f, 0.42f}, {0.30f, 1.00f, 0.55f}, {0.08f, 0.74f, 0.30f}, {-0.16f, 0.94f, 0.48f}, {-0.40f, 0.80f, 0.36f}, {-0.58f, 1.02f, 0.58f}, {0.20f, 0.60f, 0.22f}};
+		float[] out = java.util.Arrays.copyOf(flaps, flaps.length + runs.length * 2 * QUAD_FLOATS);
+		int n = flaps.length;
+		for (float[] run : runs) {
+			float x = run[0];
+			float y = run[1];
+			float length = run[2];
+			float half = 0.012f + 0.01f * ragged(x, y, plane);
+			float sway = 0.12f * (ragged(y, x, plane) - 0.5f);
+			// Out of the bulkhead and over, then down under its own weight
+			float[][] path = {{x, y, plane - 0.04f}, {x + sway, y - length * 0.25f, plane + 0.14f}, {x + sway * 1.6f, y - length, plane + 0.10f}};
+			for (int k = 0; k < 2; k++) {
+				float[] from = path[k];
+				float[] to = path[k + 1];
+				float[][] corners = {{from[0] - half, from[1], from[2]}, {from[0] + half, from[1], from[2]}, {to[0] + half, to[1], to[2]}, {to[0] - half, to[1], to[2]}};
+				for (int v = 0; v < 4; v++) {
+					out[n + v * 5] = corners[v][0];
+					out[n + v * 5 + 1] = corners[v][1];
+					out[n + v * 5 + 2] = corners[v][2];
+					out[n + v * 5 + 3] = x * 5f + (v == 1 || v == 2 ? 0.04f : 0f);
+					out[n + v * 5 + 4] = v < 2 ? 0.98f : 0.8f;
+				}
+				out[n + 22] = 1f;
+				n += QUAD_FLOATS;
+			}
+		}
+		return out;
 	}
 
 	/** Leaves the given sections of the shell out of everything drawn from now on; 0 draws it whole again. */
@@ -216,9 +390,9 @@ public final class CarMesh {
 		only = 0;
 	}
 
-	/** Draws nothing but one section of the shell, for wreckage; 0 draws everything again. */
-	public static void setOnly(int section) {
-		only = section;
+	/** Draws nothing of the shell but the given sections, for wreckage; 0 draws everything again. */
+	public static void setOnly(int sections) {
+		only = sections;
 		cut = 0;
 	}
 
@@ -229,22 +403,20 @@ public final class CarMesh {
 		}
 		if (!part.equals(sectionPart)) {
 			sectionPart = part;
-			sectionOf = current.sections.computeIfAbsent(part, key -> sections(key, data));
+			sectionOf = current.sections.computeIfAbsent(part, key -> sections(data));
 		}
 		int section = sectionOf[q / QUAD_FLOATS];
-		return only != 0 ? section != only : (section & cut) != 0;
+		return only != 0 ? (section & only) == 0 : (section & cut) != 0;
 	}
 
-	private static byte[] sections(String part, float[] data) {
+	/** For what is fixed to the shell without being part of it: each piece goes with the end of the car it is on. */
+	private static byte[] sections(float[] data) {
 		float[] cuts = current.cuts;
 		byte[] out = new byte[data.length / QUAD_FLOATS];
-		// Only the shell has a roof to lose: its skin and glass above the waist, its trim above the heads
-		float roof = part.equals("body_paint") || part.equals("glass") ? cuts[2] : part.equals("body") ? cuts[3] : Float.MAX_VALUE;
 		for (int i = 0; i < out.length; i++) {
 			int q = i * QUAD_FLOATS;
-			float y = (data[q + 1] + data[q + 6] + data[q + 11] + data[q + 16]) / 4f;
 			float z = (data[q + 2] + data[q + 7] + data[q + 12] + data[q + 17]) / 4f;
-			out[i] = (byte) (z > cuts[0] ? SECTION_FRONT : z < cuts[1] ? SECTION_REAR : y > roof ? SECTION_ROOF : 0);
+			out[i] = (byte) (z > cuts[0] ? SECTION_FRONT : z < cuts[1] ? SECTION_REAR : 0);
 		}
 		return out;
 	}
@@ -255,10 +427,10 @@ public final class CarMesh {
 			float[] lo = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
 			float[] hi = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
 			float[] data = parts.get("body_paint");
-			if (data == null || current.cuts == null) {
+			byte[] of = current.sections.get("body_paint");
+			if (data == null || of == null) {
 				return new float[] {0f, 0.5f, 0f, 0f};
 			}
-			byte[] of = sections("body_paint", data);
 			for (int i = 0; i < of.length; i++) {
 				if (of[i] != key) {
 					continue;

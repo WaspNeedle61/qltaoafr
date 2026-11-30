@@ -2318,6 +2318,10 @@ public class GolfEntity extends Entity {
 		if (!this.spec.tears || !(getWorld() instanceof ServerWorld world) || (this.dataTracker.get(PARTS) & section) != 0) {
 			return;
 		}
+		if (section == P_ROOF) {
+			// The tailgate hangs from the roof
+			tearOff(P_HATCH, thrown, force);
+		}
 		int parts = this.dataTracker.get(PARTS);
 		int loose = getLoose();
 		int record = parts | (isLoose(L_EXHAUST_LOST) ? DebrisEntity.NO_EXHAUST : 0);
@@ -2383,6 +2387,36 @@ public class GolfEntity extends Entity {
 		}
 		playSound(GolfGti.CRASH, 1.3f, 0.5f + this.random.nextFloat() * 0.15f);
 		sendFx(at.add(0, 0.6, 0), thrown, 40f, FX_METAL | FX_SPARKS | (section == P_ROOF ? FX_GLASS : 0));
+	}
+
+	/** How far the floor has to come down to lie on the road. */
+	private static final double BELLY = 0.21;
+
+	/**
+	 * With an end torn off, the shell drops onto its belly there. How far the body tips, in degrees and nose down
+	 * negative, about the wheels it has left; with both ends gone it lies flat.
+	 */
+	public float tornPitch() {
+		boolean front = isBroken(P_FRONT_CLIP);
+		boolean rear = isBroken(P_REAR_CLIP);
+		if (!this.spec.tears || front == rear) {
+			return 0f;
+		}
+		return (float) Math.toDegrees(front ? -Math.asin(BELLY / (this.spec.cutFront - this.spec.rearAxle)) : Math.asin(BELLY / (this.spec.frontAxle - this.spec.cutRear)));
+	}
+
+	/** How far the body sinks with it, so that the wheels it still has stay on the road. */
+	public float tornDrop() {
+		boolean front = isBroken(P_FRONT_CLIP);
+		boolean rear = isBroken(P_REAR_CLIP);
+		if (!this.spec.tears || !front && !rear) {
+			return 0f;
+		}
+		if (front && rear) {
+			return (float) -BELLY;
+		}
+		double sin = Math.abs(Math.sin(Math.toRadians(tornPitch())));
+		return (float) -(Math.abs(front ? this.spec.rearAxle : this.spec.frontAxle) * sin);
 	}
 
 	/** Seats that are still there to be sat in. */
@@ -3337,7 +3371,7 @@ public class GolfEntity extends Entity {
 	@Override
 	protected Vec3d getPassengerAttachmentPos(Entity passenger, EntityDimensions dimensions, float scaleFactor) {
 		double[] seat = this.spec.seats[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, this.spec.seats.length - 1)];
-		double lift = Double.isNaN(this.visualY) ? 0 : this.visualY - getY();
+		double lift = (Double.isNaN(this.visualY) ? 0 : this.visualY - getY()) + (this.roll == 0f && this.tumblePitch == 0f ? tornDrop() : 0f);
 		// Under a flattened roof the occupants are pressed down into their seats
 		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
 		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;

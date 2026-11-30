@@ -100,11 +100,14 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		float green = MathHelper.lerp(charred, (color >> 8 & 255) / 255f, GolfRenderer.SOOT);
 		float blue = MathHelper.lerp(charred, (color & 255) / 255f, GolfRenderer.SOOT);
 		int gone = debris.getShellParts();
+		// The roof over the rear clip went with whichever of the two was torn off first
+		boolean overRear = section == CarMesh.SECTION_REAR ? (gone & GolfEntity.P_ROOF) == 0 : section == CarMesh.SECTION_ROOF && (gone & GolfEntity.P_REAR_CLIP) == 0;
+		int shown = section | (overRear ? CarMesh.SECTION_ROOF_REAR : 0);
 		String[] panels = section == CarMesh.SECTION_FRONT ? new String[] {"bonnet", "bumper_front"} : section == CarMesh.SECTION_REAR ? new String[] {"hatch", "bumper_rear"} : new String[0];
 		int[] bits = section == CarMesh.SECTION_FRONT ? new int[] {GolfEntity.P_BONNET, GolfEntity.P_BUMPER_F} : new int[] {GolfEntity.P_HATCH, GolfEntity.P_BUMPER_R};
 		Identifier texture = CarMesh.texture();
-		CarMesh.setDeform(this.deform.set(debris.getCrush()) ? this.deform : null);
-		CarMesh.setOnly(section);
+		CarMesh.setDeform(this.deform.set(debris.getCrush(), section) ? this.deform : null);
+		CarMesh.setOnly(shown);
 		VertexConsumer paint = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.paint()));
 		CarMesh.draw("body_paint", entry, paint, light, NO_OVERLAY, red, green, blue, 1f);
 		for (int i = 0; i < panels.length; i++) {
@@ -141,11 +144,23 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 			CarMesh.draw(wheel, matrices.peek(), solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 			matrices.pop();
 		}
+		// The ragged edge it was torn along
+		CarMesh.setDeform(this.deform.set(debris.getCrush(), section) ? this.deform : null);
+		VertexConsumer ragged = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(GolfRenderer.TORN));
+		float bare = 0.9f * dull;
+		CarMesh.draw("tear_s" + section, entry, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+		if (section == CarMesh.SECTION_ROOF && overRear) {
+			CarMesh.draw("tear_s8", entry, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+		}
+		if (section == CarMesh.SECTION_REAR && !overRear) {
+			CarMesh.draw("tear_r4", entry, ragged, light, NO_OVERLAY, bare, bare, bare, 1f);
+		}
+		CarMesh.setDeform(null);
 		if (charred < 0.5f) {
 			// What glass it had: the windscreen in the roof, the back window and the hatch's in the tail
 			VertexConsumer glass = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(texture));
-			CarMesh.setDeform(this.deform.set(debris.getCrush()) ? this.deform : null);
-			CarMesh.setOnly(section);
+			CarMesh.setDeform(this.deform.set(debris.getCrush(), section) ? this.deform : null);
+			CarMesh.setOnly(shown);
 			if ((gone & (section == CarMesh.SECTION_ROOF ? GolfEntity.P_WINDSCREEN : GolfEntity.P_REAR_GLASS)) == 0) {
 				CarMesh.draw("glass", entry, glass, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 				if (section == CarMesh.SECTION_REAR && (gone & GolfEntity.P_HATCH) == 0) {
