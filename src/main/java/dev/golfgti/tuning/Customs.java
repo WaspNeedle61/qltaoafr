@@ -3,7 +3,6 @@ package dev.golfgti.tuning;
 import dev.golfgti.GolfGti;
 import dev.golfgti.block.CustomsWorkbenchBlock;
 import dev.golfgti.entity.GolfEntity;
-import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.net.TunePayload;
 import net.minecraft.item.Items;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -21,7 +20,7 @@ public final class Customs {
 	}
 
 	public static void order(ServerPlayerEntity player, TunePayload order) {
-		if (!(player.getWorld().getEntityById(order.car()) instanceof GolfEntity car) || car.spec != VehicleSpec.GOLF || !car.isAlive()
+		if (!(player.getWorld().getEntityById(order.car()) instanceof GolfEntity car) || !Tuning.fits(car.spec) || !car.isAlive()
 				|| car.squaredDistanceTo(player) > 16 * 16 || !CustomsWorkbenchBlock.inBay(player.getWorld(), car)) {
 			player.sendMessage(Text.translatable("golfgti.msg.customs_no_car"), true);
 			return;

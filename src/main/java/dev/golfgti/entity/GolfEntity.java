@@ -3584,7 +3584,7 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(ROLL, this.roll);
 		this.dataTracker.set(LOOSE, nbt.getInt("Loose"));
 		this.dataTracker.set(BELTS, nbt.getInt("Belts") & 15);
-		this.dataTracker.set(MODS, this.spec == VehicleSpec.GOLF ? nbt.getLong("Mods") : 0L);
+		this.dataTracker.set(MODS, Tuning.fits(this.spec) ? nbt.getLong("Mods") : 0L);
 		this.tempExact = MathHelper.clamp(nbt.getFloat("Temp"), 0f, 1.3f);
 		this.tyreWearExact = MathHelper.clamp(nbt.getFloat("TyreWear"), 0f, 1f);
 		this.padWearExact = MathHelper.clamp(nbt.getFloat("PadWear"), 0f, 1f);
