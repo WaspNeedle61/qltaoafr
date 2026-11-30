@@ -1738,26 +1738,79 @@ def size_wheels(mesh, stock, radius):
                     data[i + 2] = round(data[i + 2] * round_, 4)
 
 
-def roof_span(stock, x=0.3):
+def roof_span(stock, x=0.3, names=("body_paint",)):
     """Top of the roof and where it runs from and to along the car at this x."""
-    lo, hi = stock.bounds(["body_paint"])
+    lo, hi = stock.bounds(names)
     top = hi[1]
-    zs = [z / 20.0 for z in range(int(lo[2] * 20), int(hi[2] * 20) + 1) if (stock.height(["body_paint"], x, z / 20.0) or 0) > top - 0.09]
+    zs = [z / 20.0 for z in range(int(lo[2] * 20), int(hi[2] * 20) + 1) if (stock.height(names, x, z / 20.0) or 0) > top - 0.09]
     return top, max(zs), min(zs)
 
 
-def roof_bars(mesh, part, stock, stations, half, lift=0.085, material="satin"):
+def roof_bars(mesh, part, stock, stations, half, lift=0.085, material="satin", names=("body_paint",)):
     """Cross bars on feet that stand on the roof; returns the height of their tops."""
-    top = stock.bounds(["body_paint"])[1][1]
+    top = stock.bounds(names)[1][1]
     high = 0.0
     for z in stations:
-        y0 = stock.height(["body_paint"], half, z, top)
-        y = stock.height(["body_paint"], 0.0, z, top) + lift
+        y0 = stock.height(names, half, z, top)
+        y = stock.height(names, 0.0, z, top) + lift
         high = max(high, y + 0.018)
         mesh.box((-half - 0.05, y - 0.018, z - 0.03), (half + 0.05, y + 0.018, z + 0.03), material, part=part)
         for side in (1, -1):
             mesh.box((side * half - 0.035, y0 - 0.02, z - 0.045), (side * half + 0.035, y - 0.018, z + 0.045), "plastic", part=part)
     return high
+
+
+def roof_basket(mesh, part, stock, za, zb, half, names=("body_paint",)):
+    """A rack on the roof: three bars under a basket of tubes."""
+    y = roof_bars(mesh, part, stock, (za, (za + zb) / 2, zb), half, names=names)
+    for side in (1, -1):
+        x = side * (half - 0.02)
+        mesh.tube((x, y + 0.012, za + 0.12), (x, y + 0.012, zb - 0.12), 0.014, "satin", part=part)
+        mesh.tube((x, y + 0.11, za + 0.12), (x, y + 0.11, zb - 0.12), 0.016, "satin", part=part)
+        for k in range(5):
+            zk = za + 0.12 + (zb - za - 0.24) * k / 4
+            mesh.tube((x, y + 0.012, zk), (x, y + 0.11, zk), 0.01, "satin", segs=6, part=part)
+    for zk in (za + 0.12, zb - 0.12):
+        mesh.tube((-half + 0.02, y + 0.11, zk), (half - 0.02, y + 0.11, zk), 0.016, "satin", part=part)
+    for k in range(1, 8):
+        zk = za + 0.12 + (zb - za - 0.24) * k / 8
+        mesh.tube((-half + 0.02, y + 0.012, zk), (half - 0.02, y + 0.012, zk), 0.009, "satin", segs=6, part=part)
+    return y
+
+
+def snorkel(mesh, part, stock):
+    """A raised air intake: out of the right-hand wing, up the screen pillar, a mushroom head above the roof."""
+    top = stock.bounds(["body_paint", "body"])[1][1]
+    zc = stock.anchors["wipers"][0][2]
+    yw = stock.anchors["wipers"][0][1]
+    x = -(stock.side(["body_paint"], zc + 0.3, yw - 0.3, yw - 0.05, 1.0) + 0.045)
+    grid = stock.anchors["screen"]
+    zh = min(p[2] for p in grid)
+    mesh.begin(part, (0.0, yw, zc))
+    mesh.box((x - 0.045, yw - 0.26, zc + 0.14), (x + 0.045, yw - 0.06, zc + 0.46), "plastic", part=part)
+    mesh.tube((x, yw - 0.12, zc + 0.20), (x, yw + 0.06, zc + 0.02), 0.05, "plastic", part=part)
+    mesh.tube((x, yw + 0.06, zc + 0.02), (x * 0.985, top - 0.06, zh + 0.03), 0.045, "plastic", part=part)
+    mesh.tube((x * 0.985, top - 0.06, zh + 0.03), (x * 0.985, top + 0.16, zh + 0.03), 0.045, "plastic", part=part)
+    mesh.tube((x * 0.985, top + 0.16, zh + 0.03), (x * 0.985, top + 0.25, zh + 0.03), 0.085, "satin", segs=14, part=part)
+    mesh.disc((x * 0.985, top + 0.251, zh + 0.03), (0, 1, 0), 0.085, "mesh", up=(0, 0, 1), part=part)
+    mesh.box((x * 0.985 - 0.012, top - 0.2, zh + 0.0), (x * 0.985 + 0.05, top - 0.17, zh + 0.06), "steel", part=part)
+
+
+def defender(atlas, vehicle):
+    """The Defender takes the Ram's set, with a rack on the cab roof and a snorkel of its own."""
+    mesh = fitted_offroad(atlas, vehicle)
+    stock = Stock(vehicle)
+    for part in ("spoiler_2", "bonnet_2", "bonnet_2_paint"):
+        mesh.parts.pop(part, None)
+    shell = ("body_paint", "body")
+    top, zf, zr = roof_span(stock, names=shell)
+    half = stock.side(shell, (zf + zr) / 2, top - 0.2, top + 0.1, 0.8) - 0.09
+    mesh.begin("spoiler_2", (0.0, top - 0.3, (zf + zr) / 2))
+    y = roof_basket(mesh, "spoiler_2", stock, zf - 0.12, zr + 0.12, half, names=shell)
+    for lx in (-0.45, -0.15, 0.15, 0.45):
+        rally_lamp(mesh, "spoiler_2", lx, y + 0.235, zf - 0.02)
+    snorkel(mesh, "bonnet_2", stock)
+    return mesh
 
 
 def estate_roof(mesh, stock):
@@ -1777,20 +1830,7 @@ def estate_roof(mesh, stock):
 
     # 2: a rack: three bars under a basket of tubes
     mesh.begin("spoiler_2", (0.0, top - 0.3, (zf + zr) / 2))
-    za, zb = zf - 0.45, zr + 0.3
-    y = roof_bars(mesh, "spoiler_2", stock, (za, (za + zb) / 2, zb), half)
-    for side in (1, -1):
-        x = side * (half - 0.02)
-        mesh.tube((x, y + 0.012, za + 0.12), (x, y + 0.012, zb - 0.12), 0.014, "satin")
-        mesh.tube((x, y + 0.11, za + 0.12), (x, y + 0.11, zb - 0.12), 0.016, "satin")
-        for k in range(5):
-            zk = za + 0.12 + (zb - za - 0.24) * k / 4
-            mesh.tube((x, y + 0.012, zk), (x, y + 0.11, zk), 0.01, "satin", segs=6)
-    for zk in (za + 0.12, zb - 0.12):
-        mesh.tube((-half + 0.02, y + 0.11, zk), (half - 0.02, y + 0.11, zk), 0.016, "satin")
-    for k in range(1, 8):
-        zk = za + 0.12 + (zb - za - 0.24) * k / 8
-        mesh.tube((-half + 0.02, y + 0.012, zk), (half - 0.02, y + 0.012, zk), 0.009, "satin", segs=6)
+    roof_basket(mesh, "spoiler_2", stock, zf - 0.45, zr + 0.3, half)
 
     # 3: a roof box on two bars, its lid in the car's colour
     za, zb = zf - 0.55, zr + 0.75
@@ -1830,7 +1870,8 @@ def fitted(atlas, vehicle, spoilers=None):
 # Fleet vehicles the workshop takes in besides the Golf: the Porsche 944, the Mercedes-Benz 190 E, and the Dodge Ram
 # with its off-road parts. "bed" has what is in the spoiler slot drawn on the body: in a load bed, or on an estate's roof.
 FITTED = {"coupe": (fitted, {"additive": 1}), "saloon": (fitted, {"additive": 1}), "pickup": (fitted_offroad, {"additive": 1, "bed": 1}),
-          "estate": (lambda atlas, vehicle: fitted(atlas, vehicle, estate_roof), {"additive": 1, "bed": 1})}
+          "estate": (lambda atlas, vehicle: fitted(atlas, vehicle, estate_roof), {"additive": 1, "bed": 1}),
+          "crew_pickup": (defender, {"additive": 1, "bed": 1})}
 
 
 def golf(atlas):

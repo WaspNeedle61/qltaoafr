@@ -84,6 +84,10 @@ VARIANTS = OrderedDict([
         ("Stage 3: Aftercooled 3306 DITA", "Ступень 3: 3306 DITA с охлаждением наддува"), ("Stage 4: Pulling Build", "Ступень 4: для трактор-пуллинга")])),
     ("spoiler_estate", (("Roof", "Крыша"), [
         ("Bare", "Без оснащения"), ("Roof Spoiler", "Спойлер над дверью багажника"), ("Roof Rack", "Багажник-корзина"), ("Roof Box", "Бокс на крыше")])),
+    ("spoiler_defender", (("Load Gear", "Оснащение"), [
+        ("None", "Нет"), ("Roll Bar with Lamps", "Дуга с фарами"), ("Cab Roof Rack with Lamps", "Багажник на крыше кабины с фарами"), ("Expedition Rack", "Экспедиционный багажник")])),
+    ("bonnet_defender", (None, [
+        ("Standard", "Стандартный"), ("Louvred Vents", "Жабры"), ("Raised Air Intake", "Шноркель")])),
     ("front_bumper_truck", (None, [
         ("Standard", "Стандартный"), ("Chrome Bull Bar", "Хромированный кенгурятник"), ("Bull Bar with Spot Lamps", "Кенгурятник с прожекторами"), ("Steel Bumper", "Стальной бампер")])),
     ("rear_bumper_truck", (None, [

@@ -421,5 +421,13 @@
   "golfgti.customs.livery_dozer.0": "None",
   "golfgti.customs.livery_dozer.1": "Black Hood",
   "golfgti.customs.livery_dozer.2": "Hazard Chevrons",
-  "golfgti.customs.livery_dozer.3": "Contractor Stripes"
+  "golfgti.customs.livery_dozer.3": "Contractor Stripes",
+  "golfgti.customs.slot.spoiler_defender": "Load Gear",
+  "golfgti.customs.spoiler_defender.0": "None",
+  "golfgti.customs.spoiler_defender.1": "Roll Bar with Lamps",
+  "golfgti.customs.spoiler_defender.2": "Cab Roof Rack with Lamps",
+  "golfgti.customs.spoiler_defender.3": "Expedition Rack",
+  "golfgti.customs.bonnet_defender.0": "Standard",
+  "golfgti.customs.bonnet_defender.1": "Louvred Vents",
+  "golfgti.customs.bonnet_defender.2": "Raised Air Intake"
 }

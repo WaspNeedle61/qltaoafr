@@ -421,5 +421,13 @@
   "golfgti.customs.livery_dozer.0": "Нет",
   "golfgti.customs.livery_dozer.1": "Чёрный капот",
   "golfgti.customs.livery_dozer.2": "Сигнальные шевроны",
-  "golfgti.customs.livery_dozer.3": "Полосы подрядчика"
+  "golfgti.customs.livery_dozer.3": "Полосы подрядчика",
+  "golfgti.customs.slot.spoiler_defender": "Оснащение",
+  "golfgti.customs.spoiler_defender.0": "Нет",
+  "golfgti.customs.spoiler_defender.1": "Дуга с фарами",
+  "golfgti.customs.spoiler_defender.2": "Багажник на крыше кабины с фарами",
+  "golfgti.customs.spoiler_defender.3": "Экспедиционный багажник",
+  "golfgti.customs.bonnet_defender.0": "Стандартный",
+  "golfgti.customs.bonnet_defender.1": "Жабры",
+  "golfgti.customs.bonnet_defender.2": "Шноркель"
 }

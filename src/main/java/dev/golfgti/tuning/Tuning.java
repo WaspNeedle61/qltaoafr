@@ -92,6 +92,10 @@ public final class Tuning {
 		if (slot == Slot.ENGINE) {
 			return spec == VehicleSpec.GOLF ? "" : spec.id;
 		}
+		if (spec.id.equals("crew_pickup") && (slot == Slot.SPOILER || slot == Slot.BONNET)) {
+			// The Defender carries a rack on its cab roof, and breathes through a snorkel
+			return "defender";
+		}
 		if (offroader(spec)) {
 			return switch (slot) {
 				case FRONT_BUMPER, REAR_BUMPER, SKIRTS, SPOILER, WHEELS, EXHAUST, SUSPENSION, TYRES, ARMOUR -> "offroad";
@@ -119,6 +123,7 @@ public final class Tuning {
 		boolean renamed = switch (variant) {
 			case "offroad" -> slot == Slot.SKIRTS || slot == Slot.SPOILER;
 			case "estate" -> true;
+			case "defender" -> slot == Slot.SPOILER;
 			case "truck" -> slot == Slot.SKIRTS || slot == Slot.SPOILER || slot == Slot.BONNET || slot == Slot.LIVERY;
 			case "dozer" -> slot == Slot.FRONT_BUMPER || slot == Slot.REAR_BUMPER || slot == Slot.SPOILER || slot == Slot.BONNET;
 			default -> false;
