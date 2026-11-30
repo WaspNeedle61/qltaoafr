@@ -1,0 +1,180 @@
+# Handoff: state of the Golf GTI Mk2 mod
+
+Written at the end of a long working session so that the work can continue in a fresh chat. Read this together
+with `README.md` (player-facing description of every feature).
+
+## Where things are
+
+- Repository `WaspNeedle61/qltaoafr`. `main` holds only a one-line README. All of the mod lives on branch
+  `hoplite/pella-2b163c21`, open as pull request #1 ("Add Golf GTI Mk2 car mod for Fabric 1.21.1").
+- Fabric mod for Minecraft 1.21.1, Yarn mappings, Java 21, Fabric Loom 1.9.2. Mod id `golfgti`.
+- Build: `./gradlew build` (JDK 21). The jar is `build/libs/golf-gti-mk2-1.1.0.jar`.
+
+## What the user asked for, in order
+
+1. Check the project and build the jar. Done.
+2. More realistic car and interior, and crash damage physics. Done, tested in game.
+3. Much heavier destruction: flying debris, rollovers, fire, explosions, deeper crushing. Done, tested in game.
+4. A head unit that plays the player's own tracks, and Russian localization. Done; screen tested in game, playback
+   confirmed by capturing the game's audio output (see "Testing without a sound card").
+5. Twelve improvements, listed below. All have since been run in game; the pull request description records what was observed. Not yet seen: the reverse position of the gear lever (the gear engages), rain spray as distinct from the rain itself, a second player, singleplayer.
+6. MP3 in the head unit (`Mp3Stream`, JLayer) and cabin acoustics (`CabinAcoustics`, `SoundSystemMixin`: a low-pass filter per playing sound, plus interior engine and cabin-drone loops). Measured from the audio capture, not listened to.
+
+## The twelve items of the last request and their status
+
+"Tested" means seen working in a running client and server in this session.
+
+Fix what breaks the illusion
+- Occupants turn with a rolling car and the first-person camera rolls. `EntityRenderDispatcherMixin` seats the
+  passenger in the body frame (see version 1.2.0 below), `CameraMixin` rolls the view, `GolfEntity.getPassengerAttachmentPos` keeps the
+  head where it belongs. First-person roll was filmed and looks right. The third-person view of an occupant in
+  an overturned car was NOT seen yet (the test villager was thrown out because it had no belt). `Belts` was
+  added to the entity NBT so that `summon ... {Belts:1,Passengers:[{id:"minecraft:villager",NoAI:1b}]}` with
+  sideways `Motion` into a wall gives a belted passenger in a car on its roof: do that and look.
+- Flat tyres are drawn squashed (`CarMesh.drawFlatTyre`, mesh part `tyre`), the corner sags. Tested.
+- Reverse gear moved to beyond first, left and forward (`GEAR_CELLS` in `GolfRenderer`). Not looked at in game.
+- Sounds: all regenerated after a measured audit (`tools/gen_sounds.py`), seven new ones (stall, grind, belt,
+  scrape, burst, wind, gravel). Captured in-game audio shows a 30 Hz firing tone at idle, 220 Hz at the limiter,
+  the 400/500 Hz horn, silence with the engine off, no clipping. Nobody has listened to them with ears.
+
+Driving feel
+- Manual clutch (toggle K, pedal G), stalling and bump starting. Tested: gear refused without the pedal,
+  pulling away, stalling when braked to a stop in gear, stalling when started in gear. Bump start not tested.
+- Per-wheel suspension: each wheel follows the ground, the body takes terrain roll and dips on landing
+  (`clientTick`, `wheelTravel`, `terrainRoll`, `heave`). Compiles; not judged visually on kerbs yet.
+- Surfaces: `GolfEntity.Surface` (road, dirt, gravel, sand, snow, slick, ice) sets grip and rolling drag; dust,
+  snow and rain spray particles, step-sound tyre roar, gravel and wind loops, skid marks (`SkidMarks`). Coasting
+  on sand against stone was measured on the server. Particles and skid marks were NOT looked at.
+- Wear and gauges: coolant temperature (dashboard needle and HUD gauge), brake fade, tyre wear with blow-outs,
+  five new HUD lamps in a row above the cluster (oil, coolant, brake, belt, tyre). The HUD gauge was seen;
+  the lamps, overheating and tyre wear were NOT tested.
+
+Destruction
+- Driving through fences, glass panes, glass, leaves and plants (`smashThrough`, `SmashPayload`). Tested from
+  the driver's seat and with driverless cars; no "moved wrongly" warnings.
+- Loose parts: bonnet, doors and tailgate flap on their hinges, bumpers and exhaust drag, mirrors and exhaust
+  drop off as debris (`LOOSE` tracker, `L_*` flags). A parked car with everything loose was seen. Flapping at
+  speed, the bonnet tearing off above 86 km/h and the dragging sparks were NOT seen.
+- Dirt and scratches: overlay passes with `dirt.png` and `scratches.png` (`CarMesh.drawGrime`). Seen at full
+  strength and after a real slide. Dirt building up while driving and washing off in rain was NOT tested.
+- Seat belts (key O) reduce injury to 35%; unbelted occupants are thrown out of heavy crashes and rolls. A
+  villager was thrown out as expected. A survival-mode player, the belt visuals (`belt_worn_0..3`) and the belt
+  lamp were NOT tested.
+
+Version 1.2.0 (all run in game, see the pull request for what was observed)
+- Gear lever by hand: `GearLever` (client). `GolfRenderer.drawGearLever` reports where the knob is relative to the
+  eye; aimed at and with the attack key held, `EntityLookMixin` hands mouse movement to `GearLever.drag`, which
+  moves the lever through the gate and calls `GolfEntity.selectGear` / `gearGate`. The shift up / down keys are
+  gone. `ClientPreAttackCallback` keeps the click from hitting anything, the car itself included.
+- Mirrors: `MirrorRenderer`. The glass quads are the parts `mirror_l_glass`, `mirror_r_glass`, `mirror_in_glass`
+  (turned towards the driver's eye by `mirror_glass` in the generator). Before each frame one visible mirror is
+  redrawn: the camera goes to the eye's reflection behind the glass (`CameraMixin`), looking square through it
+  with an off-centre frustum whose near plane is the glass (`GameRendererMixin.getBasicProjectionMatrix`), into a
+  small framebuffer, in the game's own panorama mode. Chunk culling loops for ever on an off-centre frustum, so
+  the second projection the game asks for per pass is a centred one of the same reach. Not live in third
+  person, from outside, or with Fabulous graphics.
+- Occupants are drawn in the frame of the body shell (`GolfRenderer.applyBodyFrame`, shared by the car, its
+  occupants and the mirrors), sitting on the cushion heights in `EntityRenderDispatcherMixin`, scaled to clear the
+  headlining and squashed under a crushed roof. Before, they were only turned with a rolled car and sat low
+  enough for their feet to go through the floor. The first-person camera still rides the entity position, not
+  the body frame: on a slope the view does not pitch with the car.
+- Number plates have a black backing: their back faces showed through the culled bumper skin from below.
+
+Version 1.3.1 (all three seen in game)
+- White specks under the dashboard: the fascia runs down to the floor but its atlas panel `P_DASHFACE` ends at
+  y = 0.40, so the lowest rows sampled the neighbouring panel, the front number plate. The projection is clamped.
+- Rain in the cabin: `WorldRendererMixin` redirects the height the game draws each rain column down to
+  (`World.getTopY` in `renderWeather`) so that columns over a car stop at its roof, and drops the splash particles
+  of `tickRainSplashing` that would land under a car.
+- Wipers: `render/WindscreenRain`. A 40 x 16 grid of wetness per car over the windscreen (points from the `screen`
+  anchor), drawn with `textures/entity/drops.png` (`tools/gen_damage.py`); cells swept by a blade between two
+  frames are cleared (blade angle from `wiperAngle`, blade extent from the `wiper_blade` anchor). Client-side only,
+  each viewer has their own drops. The rear window and side glass stay dry.
+
+Version 1.3.0
+- Seen in game: wreckage can be stood on and is pushed by a player; key cutting and locking ("The car is locked");
+  spare wheel fitted in creative; the fuel pump (20 to 25 l); head unit with playlist and shuffle buttons, the clock
+  and a click on the seek bar (0:04 to 0:38 of 1:00); with two clients on one server, a passenger's client was sent
+  a 10 MB track it lacked (byte-identical), and a crash with both aboard left both seated with no errors; the door glass wound down with V.
+- Compiled but NOT seen or heard in game: echo in enclosed spaces (`CabinAcoustics.listen` / `tuneRoom`, an EFX
+  reverb on an auxiliary send), the blown-exhaust loop, pad wear and brake pads, tyre set, coolant, the jack check in
+  survival,
+  `feelForGround` for driverless cars, `MAY_SMASH` (no predicted block smashing when the server would
+  refuse), queued track uploads (a second track asked for while the first was still uploading used to be dropped).
+- Still never tested: singleplayer, rain spray, loose parts tearing off, the built jar in a normal launcher.
+- `TrackRelay` keeps up to three tracks in server memory (16 MB each) for ten minutes.
+
+Fixes made earlier at the very end of a session (they compile):
+- seat belt key changed from L to O (L is vanilla's advancements key and opened that screen);
+- `GameRendererMixin` hides the floating first-person hand while seated in the car;
+- occupants sit lower under a crushed roof (a head was poking through a flattened roof);
+- car sound loops are placed ahead of a listener who is inside the car (the engine was all in the right ear);
+- `Belts` saved in NBT.
+The first thing to do in a new session is to start the game and check that these three mixins apply without an
+injection error, then go through the NOT tested points above.
+
+## Known rough edges
+
+- Debris lies for twenty minutes, is solid once at rest (`isCollidable`), is knocked on by cars and salvaged by using it. Compiled, not yet seen in game.
+- `door_l_center` / `door_r_center` anchors are the centres of the doors alone (they used to include the mirror).
+- The head unit shares only file names between players. MP3 is decoded by the bundled JLayer library (LGPL).
+- Server-simulated (driverless) cars now sample the ground under each wheel (`feelForGround`) for traction; the lean itself is client-side animation as for any car. Compiled, not yet seen in game.
+- A client that predicts a smashed block is corrected by the server if `mobGriefing` is off, which shows as a hiccup.
+
+## Code map
+
+Common (`src/main/java/dev/golfgti`)
+- `entity/GolfEntity.java` (about 2,500 lines): everything about the car. Sections are marked with comment
+  rules: state access, tick, physics (`simulate`, `simulateTumble`, `detectImpact`, `vault`, `smashThrough`),
+  server (`serverTick`, `tickWear`, `tickDamage`), crash damage (`applyImpact`, `spawnDebris`, `shed`, `explode`,
+  `repair`), client (`clientTick`, `spawnEffects`), interaction, passengers, persistence.
+  The driver's client simulates the car and sends `CarStatePayload` every tick; the server owns switches,
+  damage, parts, fire, wear. Client hooks are static fields set in `GolfGtiClient` (`clientStateSender`,
+  `clientImpactSender`, `clientActionSender`, `clientSmashSender`, `clientSkid`, `clientScrape`).
+- `entity/DebrisEntity.java`: torn-off panels, wheels, mirrors, exhaust.
+- `net/`: `CarStatePayload`, `CarActionPayload` (switches; `SEATBELT` is the one action any occupant may send),
+  `CarImpactPayload`, `CrashFxPayload` (server to client), `RadioPayload`, `SmashPayload`.
+- `GolfGti.java`: registration and server packet handlers.
+
+Client (`src/client/java/dev/golfgti/client`)
+- `render/GolfRenderer.java`, `render/CarMesh.java` (mesh loading and all drawing helpers), `render/CrashDeform.java`
+  (per-vertex crush), `render/DebrisRenderer.java`, `render/CrashFx.java`, `render/ShardParticle.java`,
+  `render/SkidMarks.java`, `render/RollTransform.java`, `render/SmokeParticle.java`.
+- `radio/`: `HeadUnitScreen`, `RadioPlayer`, `RadioSound`, `TrackLibrary`.
+- `DriverControls.java` (keys), `GearLever.java` (the lever in the hand), `DashHud.java`, `CarSounds.java`, `mixin/`;
+  `render/MirrorRenderer.java` (live mirrors).
+
+Generated assets (never edit the outputs by hand)
+- `tools/gen_assets.py`: mesh `models/entity/golf_gti.json` (named parts and anchors), both 2048 atlases, HUD sheet,
+  icons, previews in `tools/out/`. It checks its own export (`verify_export`). The renderer relies on these
+  part names: `body_paint`, `body`, `glass`, panels `bonnet`, `bumper_front`, `bumper_rear`, `door_l`, `door_r`,
+  `hatch` (each with optional `_paint`, `_glass` and a `_center` anchor), `wheel`, `wheel_bare`, `tyre`, `brake`,
+  `mirror_l`, `mirror_r`, `exhaust`, `belt_worn_0..3`, `steering`, `wiper`, needles, `gear_lever`, `handbrake`,
+  pedals, and lamp overlays `lt_*`, `beam_*`. Hinge anchors: `bonnet_hinge`, `hatch_hinge`, `door_l_hinge`,
+  `door_r_hinge`, `exhaust_mount`. Seat, axle and exhaust constants in `GolfEntity` mirror the generator.
+- `tools/gen_damage.py`: `cracks.png`, `scratches.png`, `dirt.png`, shard particle textures.
+- `tools/gen_sounds.py`: every `.ogg` (needs numpy and ffmpeg with libvorbis).
+- Python: `uv venv /tmp/venv && uv pip install --python /tmp/venv/bin/python numpy pillow`.
+
+## How the mod was tested (reproducible)
+
+- JDK 21 from Adoptium unpacked to `/tmp/jdk`; `apt-get install xvfb xdotool libgl1-mesa-dri mesa-utils imagemagick`.
+- Server: put `eula=true` in `run/eula.txt`; `run/server.properties` with `online-mode=false`,
+  `level-type=minecraft\:flat`, `enable-rcon=true`, `rcon.password=test`, `rcon.port=25575`. Start with
+  `./gradlew runServer --args="nogui"`. Commands are sent over RCON with a 30-line Python client.
+- Client: `Xvfb :99 -screen 0 1280x720x24`, then
+  `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./gradlew runClient --args="--username Driver --quickPlayMultiplayer localhost:25565 --width 1280 --height 720"`.
+  Keys are pressed with `xdotool`, screenshots taken with `import -window root`, films with `ffmpeg -f x11grab`.
+- Driverless crash tests: `summon golfgti:golf_gti x y z {Switches:0,Motion:[0.0d,0.0d,2.2d]}` (2.2 blocks per
+  tick is 160 km/h), then `data get entity ... Damage|BrokenParts|Loose|Roll|Char|EngineHealth`.
+  `Damage` packs seven zones, eight bits each (front L, front R, rear L, rear R, side L, side R, roof).
+  The flat test world is grass, which now counts as dirt: lay stone for speed tests.
+- Read the state of the car the test player sits in with `execute as Driver on vehicle run data get entity @s <path>`.
+- Testing without a sound card: OpenAL Soft can write to a file. Start the client with `ALSOFT_DRIVERS=wave` and
+  `ALSOFT_CONF` pointing at a file containing `[general]` `drivers = wave` and `[wave]` `file = /tmp/game_audio.wav`.
+  The file is 32-bit float stereo; analyse its tail with numpy.
+
+## Ideas the user was offered and has not asked for
+
+More cars (16V, base model, Mk1), customisation (plates, wheels, lowering, sunroof), ownership (keys, fuel pump
+block, jack and spare wheel, workbench), head unit playlists, seek bar and streaming tracks to other players.

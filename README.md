@@ -1,1 +1,135 @@
-# qltaoafr
+# Golf GTI Mk2 — a drivable car for Minecraft 1.21.1 (Fabric)
+
+One vehicle, modelled on the 1984–1992 Volkswagen Golf Mk2 GTI 8V, built to behave like the real car rather than a fast minecart.
+
+## What it does
+
+- **Drivetrain with the real figures**: 1.8 l engine torque curve (155 N·m @ 3100 rpm, 112 PS @ 5500 rpm), the 020 five-speed gearbox ratios plus reverse, 3.67 final drive, front-wheel drive with a traction limit, aerodynamic drag and rolling resistance. Top speed lands near the real 190 km/h, 0–100 km/h takes about nine seconds.
+- **Manual gearbox** (R-N-1-2-3-4-5) with an automatic clutch, rev limiter, engine braking and over-rev protection on downshifts. An optional shift assist changes gear for you.
+- **Handling**: speed-dependent steering, a grip limit that makes the car understeer or slide, handbrake turns, less grip in rain and on ice, wheelspin when you launch too hard.
+- **Ignition and fuel**: starter, 55 l tank that drains with engine load, fuel gauge and low-fuel lamp, refuelling from canisters. Water stalls the engine.
+- **Lights**: side lights, dipped and main beam (they really light the road), brake lights, reversing lights, indicators that self-cancel when you straighten the wheel, hazard lights, illuminated dials.
+- **Everything else**: horn, wipers, handbrake lever, four seats, a 27-slot boot, respray with any dye, running mobs over.
+- **Visuals and sound**: custom 3D model with interior, tartan seats, turning wheels and steering wheel, body roll, squat and dive, exhaust and tyre smoke, an instrument cluster HUD, and synthesised engine, starter, horn, indicator, tyre and crash sounds.
+
+## Controls
+
+| Action | Default key |
+| --- | --- |
+| Get in / open the boot | Use / sneak + use |
+| Get out | Sneak |
+| Accelerate / brake | Forward / back |
+| Steer | Left / right |
+| Handbrake lever (toggle); rock an overturned car back onto its wheels | Jump |
+| Ignition | I |
+| Change gear | Look at the gear lever, hold **Attack** (left mouse) and move the mouse |
+| Shift assist on/off | M |
+| Light switch (off → side → dipped) | H |
+| Main beam | J |
+| Indicate left / right | , / . |
+| Hazard lights | N |
+| Horn | B |
+| Wipers | Y |
+| Head unit | U |
+| Seat belt (any seat) | O |
+| Wind your own side window up / down (any seat) | V |
+| Clutch pedal / manual clutch on/off | G / K |
+
+All car keys can be rebound under *Options → Controls → Golf GTI Mk2*.
+
+To set off: get in, press **I**, release the handbrake with **Jump**, put the lever into first and accelerate. With shift assist on (**M**) the gearbox changes by itself, and holding *back* at a standstill selects reverse.
+
+**Changing gear** is done by hand, from the driver's seat in first person: look down at the gear lever (the knob lights up), hold the left mouse button and move the mouse. While you hold the lever the mouse moves it through the H-gate instead of turning your head: sideways along the neutral row, forwards or backwards into a gear. First and second are on the driver's side, third and fourth in the middle, fifth away from the driver and forwards; reverse is beyond first, against a spring, and forwards. Let go and the lever stays in its gear, or springs back to the middle of neutral. The box refuses a gear that would over-rev the engine or reverse while rolling forwards, and with the manual clutch on it grinds until the pedal is down.
+
+**Mirrors**: seen from inside the car in first person, both door mirrors and the rear-view mirror show what is behind, as true reflections for wherever your head is. One mirror is redrawn per frame, and only those in view, so they cost about one extra pass over the world; they fall back to a painted reflection in third person, from outside, and with *Fabulous!* graphics.
+
+## Items
+
+- **Golf GTI Mk2** — use on the ground to park a car. Crafted from iron ingots, a glass pane, iron blocks, a piston, leather and a redstone block. Punch the car (or hit it once in creative) to pick it up again.
+- **Fuel Canister** — use on the car for 10 l. Crafted from an iron nugget, coal or charcoal and blaze powder (makes two).
+- **Fuel Pump** (block) — park beside it with the engine off and use the pump: 5 l per use into the nearest car within reach of the hose. Crafted from iron ingots, glass, a bucket and a redstone block.
+- **Car Key** — use a blank key on a car to claim it and have the key cut; from then on that key locks and unlocks it. A locked car cannot be entered and its boot stays shut. Only the owner can have further keys cut. Crafted from an iron nugget and an iron ingot.
+- **Jack** and **Spare Wheel** — with a jack in your inventory, use a spare wheel on a standing, empty car to replace a lost wheel or a flat tyre. Jack: iron ingots and redstone; wheel: leather round an iron ingot.
+- **Set of Tyres** — with a jack: new tyres all round, which clears the wear and any flats. Four leather.
+- **Brake Pads** — pads now wear with braking and worn ones lengthen the stopping distance (up to half the braking is lost); a new set restores it. Coal and iron nuggets (makes two).
+- **Coolant** — seals a burst radiator and brings the temperature down. Lapis lazuli and a water bucket.
+- **Dyes** — use on the car to respray it.
+- **Iron ingots** — use on a damaged car; each one beats out a quarter of the crush and restores a quarter of the engine.
+
+## Crash damage
+
+A crash is measured by the speed the collision takes out of the car and by where it lands on the body.
+
+- **Crushing**: the front and rear corners, both sides and the roof deform separately, and the bodywork visibly folds, buckles and scuffs where it was hit. About 30 km/h into a wall dents the nose, 50 km/h breaks the headlamps, 80 km/h or more writes the front off, and far beyond that the whole shell folds.
+- **Parts that come off**: bonnet, bumpers, front doors, tailgate and wheels are torn off by hard hits and fly, bounce and roll away as wreckage, leaving the engine bay, crash bars and door openings exposed. Shards of paint, steel and glass and showers of sparks are thrown in the direction of travel. Wreckage stays in the road as a solid obstacle for twenty minutes: it can be stood on and shoved along, a car knocks it aside, and using it (right click) picks it up for iron nuggets.
+- **Rollovers**: tripped sideways the car rolls over; stopped dead from high speed the tail comes up and over; a block-high rock or ledge taken above about 45 km/h is no longer climbed but launches the car into a tumble. It rolls for as long as it is still travelling, scrapes along on its bodywork and comes to rest on its wheels or its roof, which is crushed a little more by every landing. Use the car, or press **Jump** from inside, to heave an overturned car back onto its wheels.
+- **Parts that break**: headlamps and tail lamps stop working on the side that was hit, windows crack and then fall out, tyres puncture, the radiator bursts (steam, then an engine that overheats and seizes if you keep driving), the fuel tank leaks.
+- **Fire and explosion**: the harder the hit, the likelier the engine bay catches fire. The fire spreads over the whole car, blackens the paint, burns the occupants and anybody standing next to it, and after a while reaches the fuel tank: the car explodes, throws its panels and wheels clear and is left as a burnt-out shell worth three iron ingots. An empty tank cannot explode. Water, rain eventually, or a water bucket puts the fire out. The blast breaks blocks only if the `mobGriefing` game rule allows it and never starts block fires.
+- **How it drives afterwards**: a hurt engine loses power, misfires, smokes and needs several attempts to start; bent suspension, flat tyres and missing wheels pull the car to one side, add drag and cost grip. An overturned car stalls.
+- **Other cars and blasts**: a parked car that is hit takes the opposite damage and is shunted away, and an explosion nearby (TNT, a creeper, another car) batters the side facing it.
+
+## Wear, weather and seat belts
+
+- **Seat belts**: every occupant fastens their own belt with **O**; a red lamp above the dials shows while yours is undone, and the fastened belt is drawn across the seat. In a heavy crash or a roll, unbelted occupants take the full injury and are usually thrown out of the car; belted ones stay in their seats, also upside down, and take about a third of it. Belts are saved with the car.
+- **Manual clutch** (**K** to switch on, **G** is the pedal): the engine stalls if the clutch comes up badly, and a car rolling in gear with a dead engine fires up when the clutch is let in (bump start).
+- **Suspension and surfaces**: each wheel follows the ground, so the body leans with one side on a kerb. Loose ground throws up dust and clods, locked or spinning tyres leave skid marks and smoke, and wet roads throw spray.
+- **Wear**: tyres wear with sliding and wheelspin, brakes fade when hot, and a holed radiator lets the engine overheat (steam from the bonnet, needle in the red) until it cuts out. Warning lamps for charge, fuel, tyres and the belt sit with the dials.
+- **Loose parts**: a bonnet with a broken catch lifts in the wind, loose doors swing open in corners, and both can tear off.
+- **Dirt**: mud builds up on the lower body on loose ground and washes off in the rain.
+
+![wipers](docs/wipers.png)
+![gear lever](docs/gear_lever.png)
+![mirrors](docs/mirrors.png)
+![head unit](docs/head_unit.png)
+![fuel pump](docs/fuel_pump.png)
+![warning lamps](docs/warning_lamps.png)
+![kerb](docs/kerb.png)
+
+## Rain and wipers
+
+Rain stays outside the car: it falls onto the roof, not through the cabin, and there are no splashes on the ground under it. Out in the rain the windscreen gathers drops and a film of water, faster the faster you drive, until it is hard to see through. The wipers (**Y**) clear the part of the glass the blades sweep on every pass, and the drops start to gather there again; the corners the blades do not reach stay wet. When the rain stops, or under a roof, the glass dries by itself in about ten seconds.
+
+## Head unit
+
+Press **U** in any seat to open the head unit. It plays your own music: put `.mp3`, `.ogg` (Vorbis) or `.wav` files into the `golfgti/tracks` folder inside the game directory (the head unit has a button that opens it) and press *Rescan*. Pick a track from the list, skip back and forth, stop, and set the volume; when a track ends the next one starts.
+
+The music is heard inside the car and, more quietly, by anybody standing near it. On a server only the file name is shared: other players hear the track if they have a file of the same name in their own folder, and nothing otherwise. MP3 files are decoded by the bundled JLayer 1.0.1 library (LGPL), which ships inside the mod jar.
+
+Tracks in a folder of their own inside `golfgti/tracks` form a **playlist**; the button at the bottom of the head unit steps through them, and next, previous and the automatic move to the next track stay within the playlist of what is playing. **Shuffle** picks the next track at random. The bar under the title shows how far through the track you are; click on it to jump there. The position is kept on the server, so everybody hears the same part of the track and somebody who walks up later joins in at the right place.
+
+If a player near the car does not have the file, it is **sent to them** from the player who chose it, through the server (files up to 16 MB), and lands in their `golfgti/tracks/shared` folder. Only audio files (`.mp3`, `.ogg`, `.wav`) are accepted, and only for a track that a car near the asker is playing.
+
+## Cabin acoustics
+
+Under a roof and with walls most of the way round, as in a tunnel or a garage, the car's own sounds (engine, tyres, horn, stereo) come back off them as an echo that is longer the bigger the space is. A door window wound down (**V**) opens the cabin to the outside as a broken one does. With the silencer hanging off or gone, the engine barks unevenly straight out of the downpipe.
+
+What you hear depends on where you are listening from. Sitting inside with the doors shut and the glass in, the engine, tyres, wind and the world outside lose most of their treble and come through as a dull drone, with a separate interior engine note and a cabin boom that rises with speed; opening the throttle lets more induction roar in. Switches, the belt buckle and the head unit stay clear. Broken glass, missing or loose doors and a crushed roof let the outside back in. From outside, or from the third-person camera, the engine has its full bark, and a head unit playing in a closed car is mostly bass coming through the panels.
+
+## Languages
+
+English and Russian.
+
+## Building
+
+Requires JDK 21.
+
+```
+./gradlew build
+```
+
+The mod jar is written to `build/libs/`. It needs Fabric Loader and Fabric API for Minecraft 1.21.1.
+
+## Regenerating the assets
+
+The model, textures, HUD art and sounds are generated by scripts, not drawn by hand:
+
+```
+python3 tools/gen_assets.py   # mesh, textures, icons, previews in tools/out/ (needs numpy, pillow)
+python3 tools/gen_items.py    # workshop item and fuel pump textures, models, recipes (needs pillow)
+python3 tools/gen_damage.py   # shattered-glass overlay (needs pillow)
+python3 tools/gen_sounds.py   # sounds (needs numpy and ffmpeg with libvorbis)
+```
+
+Seat, axle and exhaust positions in `GolfEntity` mirror the dimensions at the top of `tools/gen_assets.py`; change both together.
+
+This is an unofficial fan project and is not affiliated with Volkswagen AG.

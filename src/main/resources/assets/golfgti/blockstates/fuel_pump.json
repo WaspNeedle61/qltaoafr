@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "golfgti:block/fuel_pump"
+    },
+    "facing=east": {
+      "model": "golfgti:block/fuel_pump",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "golfgti:block/fuel_pump",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "golfgti:block/fuel_pump",
+      "y": 270
+    }
+  }
+}
