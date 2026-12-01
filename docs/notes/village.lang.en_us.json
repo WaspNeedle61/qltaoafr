@@ -1,0 +1,13 @@
+{
+  "block.golfgti.dealer_desk": "Sales Counter",
+  "entity.minecraft.villager.golfgti.dealer": "Car Dealer",
+  "entity.minecraft.villager.golfgti.mechanic": "Mechanic",
+  "golfgti.dealer.title": "Golf Customs Dealership",
+  "golfgti.dealer.buy": "Buy",
+  "golfgti.dealer.mass": "%s kg",
+  "golfgti.dealer.no_dealer": "Nobody is behind the counter.",
+  "golfgti.dealer.too_far": "You are too far from the dealer.",
+  "golfgti.dealer.cant_afford": "You need %s emeralds.",
+  "golfgti.dealer.bought": "You bought a %s for %s emeralds. It is parked outside, and its key is in your inventory.",
+  "golfgti.dealer.bought_item": "You bought a %s for %s emeralds. There was no room outside, so you were handed it as an item."
+}

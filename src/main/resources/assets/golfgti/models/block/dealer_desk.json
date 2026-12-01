@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "golfgti:block/dealer_desk_top",
+    "front": "golfgti:block/dealer_desk_front",
+    "side": "golfgti:block/dealer_desk_side"
+  }
+}

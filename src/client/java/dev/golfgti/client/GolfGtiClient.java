@@ -44,6 +44,7 @@ public class GolfGtiClient implements ClientModInitializer {
 				context.client().setScreen(new CustomsScreen(car));
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(dev.golfgti.net.OpenDealerPayload.ID, (payload, context) -> context.client().setScreen(new DealerScreen(payload.dealer())));
 		GolfEntity.clientScrape = CrashFx::scrape;
 		GolfEntity.clientActionSender = action -> ClientPlayNetworking.send(new CarActionPayload(action));
 		GolfEntity.clientSmashSender = pos -> ClientPlayNetworking.send(new SmashPayload(pos));

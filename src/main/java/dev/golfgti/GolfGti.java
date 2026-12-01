@@ -178,6 +178,7 @@ public class GolfGti implements ModInitializer {
 				entries.add(CUSTOMS_WORKBENCH_ITEM);
 				entries.add(CUSTOMS_FLOOR_ITEM);
 				entries.add(CUSTOMS_SIGN_ITEM);
+				entries.add(dev.golfgti.village.Village.DEALER_DESK_ITEM);
 				entries.add(TIMING_LINE_ITEM);
 				entries.add(TIMING_SECTOR_ITEM);
 				entries.add(CAR_KEY);
@@ -216,6 +217,7 @@ public class GolfGti implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		dev.golfgti.village.Village.init();
 		PayloadTypeRegistry.playC2S().register(CarStatePayload.ID, CarStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarActionPayload.ID, CarActionPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarImpactPayload.ID, CarImpactPayload.CODEC);

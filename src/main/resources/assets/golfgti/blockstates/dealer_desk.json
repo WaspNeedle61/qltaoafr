@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "golfgti:block/dealer_desk"
+    },
+    "facing=east": {
+      "model": "golfgti:block/dealer_desk",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "golfgti:block/dealer_desk",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "golfgti:block/dealer_desk",
+      "y": 270
+    }
+  }
+}

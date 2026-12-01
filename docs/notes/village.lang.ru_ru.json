@@ -1,0 +1,13 @@
+{
+  "block.golfgti.dealer_desk": "Прилавок продавца",
+  "entity.minecraft.villager.golfgti.dealer": "Автодилер",
+  "entity.minecraft.villager.golfgti.mechanic": "Механик",
+  "golfgti.dealer.title": "Автосалон Golf Customs",
+  "golfgti.dealer.buy": "Купить",
+  "golfgti.dealer.mass": "%s кг",
+  "golfgti.dealer.no_dealer": "За прилавком никого нет.",
+  "golfgti.dealer.too_far": "Вы слишком далеко от продавца.",
+  "golfgti.dealer.cant_afford": "Нужно изумрудов: %s.",
+  "golfgti.dealer.bought": "Вы купили %s за %s изумрудов. Машина стоит на площадке, ключ у вас в инвентаре.",
+  "golfgti.dealer.bought_item": "Вы купили %s за %s изумрудов. Места на площадке не нашлось, поэтому машина выдана предметом."
+}
