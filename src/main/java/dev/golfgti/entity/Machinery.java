@@ -1,6 +1,7 @@
 package dev.golfgti.entity;
 
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockEntityProvider;
 import net.minecraft.block.BlockState;
@@ -39,6 +40,8 @@ public final class Machinery {
 	public static final int BLADE_FLOAT = 2;
 	/** Two bits: 0 level, 1 low on the left, 2 low on the right. */
 	public static final int TILT_SHIFT = 2;
+	/** Length of the tow rope, in blocks. */
+	public static final float ROPE_LENGTH = 5f;
 
 	/** Heap of the tipper bed in model space: where the load sits. */
 	public static final float BED_HALF = 1.38f;
@@ -58,6 +61,9 @@ public final class Machinery {
 	/** What a lowered blade has pushed up before it. */
 	private final SimpleInventory pile = new SimpleInventory(15);
 	private boolean bladeWasDown;
+	/** Who tows this vehicle, and for how long they have been out of reach. */
+	UUID towLeader;
+	int towLost;
 	/** Client: how far each track has run, in blocks. */
 	public float trackL;
 	public float trackR;
@@ -148,6 +154,7 @@ public final class Machinery {
 			this.car.setMachineBits(this.car.machineBits() & ~CARGO_DOOR);
 			this.car.playSound(SoundEvents.BLOCK_IRON_DOOR_CLOSE, 0.8f, 0.8f);
 		}
+		Tow.tick(this.car);
 		if (++this.loadCheck >= 5) {
 			this.loadCheck = 0;
 			refreshLoad();
@@ -368,6 +375,9 @@ public final class Machinery {
 	/** Right-click on the vehicle with whatever is in hand; null to let the ordinary handling go on. */
 	public ActionResult interact(PlayerEntity player, ItemStack stack, Hand hand) {
 		World world = this.car.getWorld();
+		if (stack.isOf(MachineryRegistry.TOW_ROPE)) {
+			return Tow.useRope(this.car, player, stack);
+		}
 		if (this.car.isOverturned() || this.car.isLocked()) {
 			return null;
 		}
@@ -427,6 +437,9 @@ public final class Machinery {
 
 	public void write(NbtCompound nbt) {
 		nbt.putInt("Machinery", this.car.machineBits());
+		if (this.towLeader != null) {
+			nbt.putUuid("TowLeader", this.towLeader);
+		}
 		if (isBlade()) {
 			nbt.put("BladePile", this.pile.toNbtList(this.car.getRegistryManager()));
 		}
@@ -434,6 +447,7 @@ public final class Machinery {
 
 	public void read(NbtCompound nbt) {
 		this.car.setMachineBits(nbt.getInt("Machinery"));
+		this.towLeader = nbt.containsUuid("TowLeader") ? nbt.getUuid("TowLeader") : null;
 		if (isBlade()) {
 			this.pile.readNbtList(nbt.getList("BladePile", NbtElement.COMPOUND_TYPE), this.car.getRegistryManager());
 		}

@@ -13,5 +13,13 @@
   "golfgti.msg.blade_float_off": "Blade cutting",
   "golfgti.msg.blade_tilt_0": "Blade level",
   "golfgti.msg.blade_tilt_1": "Blade tilted left",
-  "golfgti.msg.blade_tilt_2": "Blade tilted right"
+  "golfgti.msg.blade_tilt_2": "Blade tilted right",
+  "item.golfgti.tow_rope": "Tow Rope",
+  "golfgti.msg.tow_first": "Rope tied on. Now use it on the vehicle to be towed",
+  "golfgti.msg.tow_cancel": "Rope untied",
+  "golfgti.msg.tow_lost": "The first vehicle is gone",
+  "golfgti.msg.tow_busy": "Already tied to something",
+  "golfgti.msg.tow_far": "Too far apart",
+  "golfgti.msg.tow_linked": "Towing",
+  "golfgti.msg.tow_released": "Rope released"
 }

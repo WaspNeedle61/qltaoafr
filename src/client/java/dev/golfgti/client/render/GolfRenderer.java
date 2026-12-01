@@ -165,6 +165,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
 		CarMesh.select(car);
 		CarMesh.setTear(car.getUuid().hashCode());
+		TowRope.draw(car, tickDelta, matrices, vertexConsumers, light);
 		Identifier texture = CarMesh.texture();
 		matrices.push();
 		float heave = applyBodyFrame(car, tickDelta, matrices);

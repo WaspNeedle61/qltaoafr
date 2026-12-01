@@ -13,5 +13,13 @@
   "golfgti.msg.blade_float_off": "Отвал режет",
   "golfgti.msg.blade_tilt_0": "Отвал ровно",
   "golfgti.msg.blade_tilt_1": "Отвал перекошен влево",
-  "golfgti.msg.blade_tilt_2": "Отвал перекошен вправо"
+  "golfgti.msg.blade_tilt_2": "Отвал перекошен вправо",
+  "item.golfgti.tow_rope": "Буксирный трос",
+  "golfgti.msg.tow_first": "Трос закреплён. Теперь примените его к буксируемой машине",
+  "golfgti.msg.tow_cancel": "Трос отвязан",
+  "golfgti.msg.tow_lost": "Первая машина пропала",
+  "golfgti.msg.tow_busy": "Уже на буксире",
+  "golfgti.msg.tow_far": "Слишком далеко друг от друга",
+  "golfgti.msg.tow_linked": "Буксировка",
+  "golfgti.msg.tow_released": "Трос отцеплен"
 }

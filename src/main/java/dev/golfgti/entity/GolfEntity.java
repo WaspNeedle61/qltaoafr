@@ -279,6 +279,8 @@ public class GolfEntity extends Entity {
 	/** Machinery state: see {@link Machinery}. */
 	private static final TrackedData<Integer> MACH = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** Mass of what a tipper or box body carries, in kilograms. */
+	/** Entity id of the vehicle this one is towed by, 0 for none. */
+	private static final TrackedData<Integer> TOW_LEADER = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> LOAD = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** One of whatever there is most of in the load, for drawing the heap. */
 	private static final TrackedData<ItemStack> LOAD_SHOWN = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.ITEM_STACK);
@@ -489,6 +491,7 @@ public class GolfEntity extends Entity {
 		builder.add(MODS, 0L);
 		builder.add(MACH, 0);
 		builder.add(LOAD, 0);
+		builder.add(TOW_LEADER, 0);
 		builder.add(LOAD_SHOWN, ItemStack.EMPTY);
 	}
 
@@ -504,6 +507,14 @@ public class GolfEntity extends Entity {
 
 	public void setMachineBits(int bits) {
 		this.dataTracker.set(MACH, bits);
+	}
+
+	public int towLeaderId() {
+		return this.dataTracker.get(TOW_LEADER);
+	}
+
+	public void setTowLeaderId(int id) {
+		this.dataTracker.set(TOW_LEADER, id);
 	}
 
 	public int loadKg() {

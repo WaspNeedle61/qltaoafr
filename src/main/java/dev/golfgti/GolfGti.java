@@ -8,6 +8,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.sound.BlockSoundGroup;
 import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.MachineryRegistry;
 import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
@@ -186,6 +187,7 @@ public class GolfGti implements ModInitializer {
 				entries.add(TYRE_SET);
 				entries.add(BRAKE_PADS);
 				entries.add(COOLANT);
+				entries.add(MachineryRegistry.TOW_ROPE);
 			})
 			.build());
 
@@ -216,6 +218,7 @@ public class GolfGti implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		MachineryRegistry.init();
 		PayloadTypeRegistry.playC2S().register(CarStatePayload.ID, CarStatePayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarActionPayload.ID, CarActionPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(CarImpactPayload.ID, CarImpactPayload.CODEC);
