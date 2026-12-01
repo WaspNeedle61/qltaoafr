@@ -8,6 +8,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.sound.BlockSoundGroup;
 import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.HitPartEntity;
 import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.item.GolfItem;
 import dev.golfgti.net.CarActionPayload;
@@ -68,6 +69,16 @@ public class GolfGti implements ModInitializer {
 					.maxTrackingRange(8)
 					.trackingTickInterval(2)
 					.build("debris"));
+
+	/** One cell of a long vehicle's hit area. */
+	public static final EntityType<HitPartEntity> HIT_PART = Registry.register(Registries.ENTITY_TYPE, id("hit_part"),
+			EntityType.Builder.<HitPartEntity>create(HitPartEntity::new, SpawnGroup.MISC)
+					.dimensions(1f, 1f)
+					.maxTrackingRange(10)
+					.trackingTickInterval(20)
+					.disableSummon()
+					.makeFireImmune()
+					.build("hit_part"));
 
 	public static final Block HEADLIGHT_GLOW = Registry.register(Registries.BLOCK, id("headlight_glow"),
 			new HeadlightGlowBlock(AbstractBlock.Settings.create()

@@ -104,7 +104,7 @@ public class DebrisEntity extends Entity {
 	@Override
 	public void onTrackedDataSet(TrackedData<?> data) {
 		super.onTrackedDataSet(data);
-		if (KIND.equals(data)) {
+		if (KIND.equals(data) || MODEL.equals(data)) {
 			calculateDimensions();
 		}
 	}
@@ -112,6 +112,12 @@ public class DebrisEntity extends Entity {
 	@Override
 	public EntityDimensions getDimensions(EntityPose pose) {
 		float[] size = SIZES[getKind()];
+		if (isShell()) {
+			VehicleSpec from = VehicleSpec.byId(getModel());
+			if (from.tears) {
+				size = TornBody.lying(from, getKind());
+			}
+		}
 		return EntityDimensions.fixed(size[0], size[1]);
 	}
 
@@ -166,6 +172,16 @@ public class DebrisEntity extends Entity {
 	public void setShell(int parts, long crush) {
 		this.dataTracker.set(SHELL_PARTS, parts);
 		this.dataTracker.set(CRUSH, crush);
+	}
+
+	/** Kilograms: a torn section weighs what it took off the vehicle; a panel or wheel, what it is. */
+	public double mass() {
+		if (isShell()) {
+			VehicleSpec from = VehicleSpec.byId(getModel());
+			int section = getKind() == FRONT_CLIP ? GolfEntity.P_FRONT_CLIP : getKind() == REAR_CLIP ? GolfEntity.P_REAR_CLIP : GolfEntity.P_ROOF;
+			return Math.max(30, from.mass * TornBody.share(from, section));
+		}
+		return getKind() == WHEEL ? 18 : 12;
 	}
 
 	/** A whole section of the body rather than a panel. */
@@ -235,7 +251,8 @@ public class DebrisEntity extends Entity {
 			if (carX * carX + carZ * carZ > 0.01) {
 				if (isShell()) {
 					// Half a car is shoved along, not flicked aside
-					setVelocity(carX * 0.85, getVelocity().y, carZ * 0.85);
+					double carry = car.mass() / (car.mass() + mass());
+					setVelocity(carX * carry, getVelocity().y, carZ * carry);
 					continue;
 				}
 				setVelocity(carX * 1.15 + (this.random.nextDouble() - 0.5) * 0.1, 0.22, carZ * 1.15 + (this.random.nextDouble() - 0.5) * 0.1);

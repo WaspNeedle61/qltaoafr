@@ -1349,7 +1349,7 @@ public class GolfEntity extends Entity {
 			}
 
 			// Only the weight on the driven wheels gives traction: a little under 60% of it on a front-wheel-drive car
-			double traction = grip * this.spec.mass * G * this.spec.drivenShare * drivenWheels() * drivenContact;
+			double traction = grip * mass() * G * this.spec.drivenShare * drivenWheels() * drivenContact;
 			if (Math.abs(drive) > traction) {
 				if (Math.abs(drive) > traction * 1.04 && absV < 14) {
 					flags |= D_WHEELSPIN;
@@ -1358,13 +1358,13 @@ public class GolfEntity extends Entity {
 			}
 			double resist = airDrag * vF * vF;
 			if (ground) {
-				resist += rolling * this.spec.mass * G + this.brake * fade * grip * this.spec.mass * G + (handbrake ? 0.42 * grip * this.spec.mass * G : 0) + Math.min(hold, traction);
+				resist += rolling * mass() * G + this.brake * fade * grip * mass() * G + (handbrake ? 0.42 * grip * mass() * G : 0) + Math.min(hold, traction);
 			}
 			if (water) {
 				resist += 2500 + 600 * absV;
 			}
-			vF += drive / this.spec.mass * dt;
-			double dec = resist / this.spec.mass * dt;
+			vF += drive / mass() * dt;
+			double dec = resist / mass() * dt;
 			vF = Math.abs(vF) <= dec ? 0 : vF - Math.signum(vF) * dec;
 
 			if (ground) {
@@ -1855,7 +1855,7 @@ public class GolfEntity extends Entity {
 		Vec3d horizontal = new Vec3d(motion.x, 0, motion.z);
 		double ax = Math.abs(fx);
 		double az = Math.abs(fz);
-		for (double[] slice : this.spec.outline) {
+		for (double[] slice : outline()) {
 			double middle = (slice[0] + slice[1]) / 2;
 			double length = (slice[1] - slice[0]) / 2;
 			// A little narrower than the bodywork, so that a car as wide as a gap still goes through it
@@ -1891,7 +1891,7 @@ public class GolfEntity extends Entity {
 		double ax = Math.abs(fx);
 		double az = Math.abs(fz);
 		List<Box> out = new ArrayList<>();
-		for (double[] slice : this.spec.outline) {
+		for (double[] slice : outline()) {
 			int cells = Math.max(1, (int) Math.round(slice[2] * 4));
 			double hw = slice[2] / cells;
 			double hl = (slice[1] - slice[0]) / 2;
@@ -2034,7 +2034,7 @@ public class GolfEntity extends Entity {
 		double yaw = Math.toRadians(getYaw());
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
-		double reach = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
+		double reach = Math.max(outlineNose(), -outlineTail()) + 1.0;
 		Box zone = new Box(getX() - reach, getY(), getZ() - reach, getX() + reach, getY() + this.spec.outlineTop + 2.0, getZ() + reach);
 		float turned = this.carriedKnown ? MathHelper.wrapDegrees(getYaw() - this.carriedYaw) : 0f;
 		double cos = Math.cos(Math.toRadians(turned));
@@ -2058,8 +2058,8 @@ public class GolfEntity extends Entity {
 				// distance by which the two sides differ about a moving vehicle
 				double along = (entity.getX() - getX()) * fx + (entity.getZ() - getZ()) * fz;
 				double across = (entity.getX() - getX()) * fz - (entity.getZ() - getZ()) * fx;
-				if (!world.isClient && entity.getY() > getY() + 0.6 && along < this.spec.outlineNose + 2 && along > this.spec.outlineTail - 2
-						&& Math.abs(across) < this.spec.sliceAt(along)[2] + 1) {
+				if (!world.isClient && entity.getY() > getY() + 0.6 && along < outlineNose() + 2 && along > outlineTail() - 2
+						&& Math.abs(across) < sliceAt(along)[2] + 1) {
 					this.aboard.put(entity, entity.getPos());
 					if (player instanceof ServerPlayerEntity rider && rider.networkHandler != null) {
 						((dev.golfgti.mixin.FloatingAccessor) rider.networkHandler).golfgti$setFloatingTicks(0);
@@ -2097,12 +2097,12 @@ public class GolfEntity extends Entity {
 			}
 			double along = dx * fx + dz * fz;
 			double across = dx * fz - dz * fx;
-			double ahead = this.spec.outlineNose + r - along;
-			double behind = along - this.spec.outlineTail + r;
+			double ahead = outlineNose() + r - along;
+			double behind = along - outlineTail() + r;
 			if (ahead <= 0 || behind <= 0) {
 				continue;
 			}
-			double[] slice = this.spec.sliceAt(along);
+			double[] slice = sliceAt(along);
 			double beside = slice[2] + r - Math.abs(across);
 			if (beside <= 0) {
 				continue;
@@ -2162,7 +2162,7 @@ public class GolfEntity extends Entity {
 		double[] start = {(from.x - getX()) * fz - (from.z - getZ()) * fx, from.y - getY(), (from.x - getX()) * fx + (from.z - getZ()) * fz};
 		double[] end = {(to.x - getX()) * fz - (to.z - getZ()) * fx, to.y - getY(), (to.x - getX()) * fx + (to.z - getZ()) * fz};
 		double best = -1;
-		for (double[] slice : this.spec.outline) {
+		for (double[] slice : outline()) {
 			double[] low = {-slice[2], 0.15, slice[0]};
 			double[] high = {slice[2], slice[3], slice[1]};
 			double enter = 0;
@@ -2241,6 +2241,7 @@ public class GolfEntity extends Entity {
 		if (this.impactGuard > 0) {
 			this.impactGuard--;
 		}
+		tickHitParts();
 		tickWear(absSpeed);
 		tickDamage();
 		if (this.spec.tool == VehicleSpec.TOOL_TIPPER && hasSwitch(F_TOOL) && this.age % 4 == 0) {
@@ -3291,6 +3292,7 @@ public class GolfEntity extends Entity {
 	@Override
 	public void remove(RemovalReason reason) {
 		if (!getWorld().isClient) {
+			discardHitParts();
 			for (BlockPos pos : this.glow) {
 				if (getWorld().getBlockState(pos).isOf(GolfGti.HEADLIGHT_GLOW)) {
 					getWorld().setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
@@ -3865,6 +3867,100 @@ public class GolfEntity extends Entity {
 	public Box getVisibilityBoundingBox() {
 		double reach = Math.max(2.0, Math.max(this.spec.nose, -this.spec.tail) - this.spec.width / 2 + 1.0);
 		return getBoundingBox().expand(reach, this.spec.height > 2f ? 1.4 : 0.6, reach);
+	}
+
+	// ------------------------------------------------------------------ torn body and hit cells
+
+	private int bodyKey = -1;
+	private List<double[]> bodyOutline;
+	private double bodyMass;
+	private HitParts.Cell[] bodyCells = new HitParts.Cell[0];
+	private final List<HitPartEntity> hitParts = new ArrayList<>();
+	private int hitPartsKey = -1;
+	private DamageSource lastBlast;
+
+	private void refreshBody() {
+		int key = TornBody.sections(this.dataTracker.get(PARTS));
+		if (key != this.bodyKey || this.bodyOutline == null) {
+			this.bodyKey = key;
+			this.bodyOutline = TornBody.outline(this.spec, key);
+			this.bodyMass = TornBody.mass(this.spec, key);
+			this.bodyCells = HitParts.layout(this.bodyOutline);
+		}
+	}
+
+	/** The outline of what is left of the vehicle: whole, or with the torn sections gone. */
+	public List<double[]> outline() {
+		refreshBody();
+		return this.bodyOutline;
+	}
+
+	public double outlineNose() {
+		List<double[]> outline = outline();
+		return outline.get(outline.size() - 1)[1];
+	}
+
+	public double outlineTail() {
+		return outline().get(0)[0];
+	}
+
+	/** The slice of the remaining outline at this distance along the vehicle; beyond its ends, the last one. */
+	public double[] sliceAt(double along) {
+		List<double[]> outline = outline();
+		double tail = outlineTail();
+		int index = (int) Math.floor((along - tail) / (outlineNose() - tail) * outline.size());
+		return outline.get(Math.max(0, Math.min(outline.size() - 1, index)));
+	}
+
+	/** Mass in kilograms of what is left of the vehicle: torn sections took their share with them. */
+	public double mass() {
+		refreshBody();
+		return this.bodyMass;
+	}
+
+	/** The cells that make up the vehicle's hit area, in its own frame. */
+	public HitParts.Cell[] hitCells() {
+		refreshBody();
+		return this.bodyCells;
+	}
+
+	/** Server: keeps one hit cell entity per cell, made again whenever the shape of the vehicle changes. */
+	private void tickHitParts() {
+		refreshBody();
+		boolean intact = this.hitPartsKey == this.bodyKey && this.hitParts.size() == this.bodyCells.length;
+		for (int i = 0; intact && i < this.hitParts.size(); i++) {
+			intact = !this.hitParts.get(i).isRemoved();
+		}
+		if (intact) {
+			return;
+		}
+		discardHitParts();
+		this.hitPartsKey = this.bodyKey;
+		for (int i = 0; i < this.bodyCells.length; i++) {
+			HitPartEntity part = new HitPartEntity(GolfGti.HIT_PART, getWorld());
+			part.attach(this, i);
+			part.follow();
+			getWorld().spawnEntity(part);
+			this.hitParts.add(part);
+		}
+	}
+
+	private void discardHitParts() {
+		for (HitPartEntity part : this.hitParts) {
+			part.discard();
+		}
+		this.hitParts.clear();
+	}
+
+	/** A blow, shot or explosion on a hit cell lands on the vehicle; a blast that reaches several cells counts once. */
+	public boolean damageThroughPart(DamageSource source, float amount) {
+		if (source.isIn(DamageTypeTags.IS_EXPLOSION)) {
+			if (this.lastBlast == source) {
+				return true;
+			}
+			this.lastBlast = source;
+		}
+		return damage(source, amount);
 	}
 
 	// ------------------------------------------------------------------ passengers
