@@ -101,11 +101,11 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 	}
 
 	/**
-	 * What the customs workshop had fitted to a panel of a Golf, which comes off with it: a bumper of the
-	 * workshop's in place of the standard one, the spoiler on the tailgate, the vents or scoop on the bonnet.
+	 * What the customs workshop had fitted to a panel of a car whose shell tears, which comes off with it: a bumper
+	 * of the workshop's in place of the standard one, the spoiler on the tailgate, the vents or scoop on the bonnet.
 	 */
 	private static String fitted(DebrisEntity debris, String panel) {
-		if (!debris.getModel().equals(VehicleSpec.GOLF.id)) {
+		if (!VehicleSpec.byId(debris.getModel()).tears) {
 			return null;
 		}
 		long mods = debris.getMods();
@@ -175,6 +175,12 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		}
 		if (section == CarMesh.SECTION_REAR && (gone & DebrisEntity.NO_EXHAUST) == 0) {
 			CarMesh.draw("exhaust", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
+		if (section == CarMesh.SECTION_FRONT && CarMesh.has("pod")) {
+			// Pop-up headlamps stay in the nose, shut
+			CarMesh.draw("pod_paint", entry, paint, light, NO_OVERLAY, red, green, blue, 1f);
+			CarMesh.draw("pod_paint", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw("pod", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		CarMesh.setOnly(0);
 		for (String part : custom) {

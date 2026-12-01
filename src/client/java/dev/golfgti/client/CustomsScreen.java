@@ -38,6 +38,7 @@ public class CustomsScreen extends Screen {
 	private static final int ICON_EMERALD = 24;
 	private static final int ICON_BACK = 25;
 	private static final int ICON_REPAIR = 26;
+	private static final int ICON_PRESET = 2;
 	private static final int ORANGE = 0xFFFF8A1E;
 	private static final int WHITE = 0xFFF2F2F2;
 	private static final int GREY = 0xFF9A9CA2;
@@ -45,9 +46,12 @@ public class CustomsScreen extends Screen {
 	private final GolfEntity car;
 	/** The slots the workshop offers for this vehicle: a crawler's sheet has no wheels or tyres on it. */
 	private final Tuning.Slot[] slots;
+	/** The bundles on offer for this vehicle, as indices into {@link Tuning#PRESETS}. */
+	private final int[] presetIds;
 	/** The slot whose options are listed, if any; otherwise the paint chart, or the list of slots. */
 	private Tuning.Slot slot;
 	private boolean paints;
+	private boolean presets;
 	private int selected;
 	private int scroll;
 	private int topSelected;
@@ -68,6 +72,7 @@ public class CustomsScreen extends Screen {
 		super(Text.translatable("golfgti.customs.title"));
 		this.car = car;
 		this.slots = Tuning.slots(car.spec);
+		this.presetIds = java.util.stream.IntStream.range(0, Tuning.PRESETS.size()).filter(i -> Tuning.PRESETS.get(i).offered(car.spec)).toArray();
 	}
 
 	@Override
@@ -101,11 +106,25 @@ public class CustomsScreen extends Screen {
 	}
 
 	private int rows() {
-		return this.paints ? Tuning.PAINTS.length : this.slot != null ? Tuning.options(this.car.spec, this.slot) : 2 + this.slots.length;
+		return this.paints ? Tuning.PAINTS.length : this.presets ? this.presetIds.length : this.slot != null ? Tuning.options(this.car.spec, this.slot) : lead() + this.slots.length;
+	}
+
+	/** Rows above the slots on the top list: repair, paint and, where there are bundles, those. */
+	private int lead() {
+		return this.presetIds.length > 0 ? 3 : 2;
 	}
 
 	private boolean atTop() {
-		return !this.paints && this.slot == null;
+		return !this.paints && !this.presets && this.slot == null;
+	}
+
+	private Tuning.Preset preset(int row) {
+		return Tuning.PRESETS.get(this.presetIds[row]);
+	}
+
+	/** Whether the bundle is already all on the car. */
+	private boolean fitted(int row) {
+		return preset(row).apply(this.car.spec, this.car.getFittedMods()) == this.car.getFittedMods();
 	}
 
 	private void clampScroll() {
@@ -149,8 +168,11 @@ public class CustomsScreen extends Screen {
 			if (this.selected == 1) {
 				this.paints = true;
 				this.selected = Math.max(0, fittedPaint());
+			} else if (this.selected == 2 && lead() == 3) {
+				this.presets = true;
+				this.selected = 0;
 			} else {
-				this.slot = this.slots[this.selected - 2];
+				this.slot = this.slots[this.selected - lead()];
 				this.selected = this.slot.of(this.car.getFittedMods());
 			}
 			this.scroll = 0;
@@ -159,12 +181,12 @@ public class CustomsScreen extends Screen {
 			preview();
 			return;
 		}
-		boolean owned = this.paints ? this.selected == fittedPaint() : this.slot.of(this.car.getFittedMods()) == this.selected;
+		boolean owned = this.paints ? this.selected == fittedPaint() : this.presets ? fitted(this.selected) : this.slot.of(this.car.getFittedMods()) == this.selected;
 		if (owned || this.awaiting > 0) {
 			click(GolfGti.CUSTOMS_NAV, 0.8f, 0.6f);
 			return;
 		}
-		int price = this.paints ? Tuning.PAINT_PRICE : Tuning.price(this.car.spec, this.slot, this.selected);
+		int price = this.paints ? Tuning.PAINT_PRICE : this.presets ? presetPrice(this.selected) : Tuning.price(this.car.spec, this.slot, this.selected);
 		if (!free() && emeralds() < price) {
 			this.shortFlash = 14;
 			click(GolfGti.CUSTOMS_DENY, 1f, 0.7f);
@@ -175,7 +197,12 @@ public class CustomsScreen extends Screen {
 		this.awaitMods = this.car.getFittedMods();
 		this.awaitColor = this.car.getFittedColor();
 		ClientPlayNetworking.send(this.paints ? new TunePayload(this.car.getId(), TunePayload.PAINT, Tuning.PAINTS[this.selected])
+				: this.presets ? new TunePayload(this.car.getId(), TunePayload.PRESET, this.presetIds[this.selected])
 				: new TunePayload(this.car.getId(), this.slot.ordinal(), this.selected));
+	}
+
+	private int presetPrice(int row) {
+		return preset(row).price(this.car.spec, this.car.getFittedMods());
 	}
 
 	/** Has everything on the car put right, for what its state makes that cost. */
@@ -202,6 +229,7 @@ public class CustomsScreen extends Screen {
 			return;
 		}
 		this.paints = false;
+		this.presets = false;
 		this.slot = null;
 		this.selected = this.topSelected;
 		this.scroll = this.topScroll;
@@ -213,7 +241,8 @@ public class CustomsScreen extends Screen {
 	/** Dresses the car in what is picked out, bought or not. */
 	private void preview() {
 		this.car.previewing = true;
-		this.car.previewMods = this.slot != null ? this.slot.with(this.car.getFittedMods(), this.selected) : this.car.getFittedMods();
+		this.car.previewMods = this.presets ? preset(this.selected).apply(this.car.spec, this.car.getFittedMods())
+				: this.slot != null ? this.slot.with(this.car.getFittedMods(), this.selected) : this.car.getFittedMods();
 		this.car.previewColor = this.paints ? Tuning.PAINTS[this.selected] : -1;
 	}
 
@@ -427,10 +456,14 @@ public class CustomsScreen extends Screen {
 		if (this.paints) {
 			return Text.translatable("golfgti.customs.paint." + Tuning.PAINT_KEYS[row]);
 		}
+		if (this.presets) {
+			return Text.translatable(preset(row).nameKey());
+		}
 		if (this.slot != null) {
 			return Text.translatable(Tuning.optionKey(this.car.spec, this.slot, row));
 		}
-		return Text.translatable(row == 0 ? "golfgti.customs.slot.repair" : row == 1 ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, this.slots[row - 2]));
+		return Text.translatable(row == 0 ? "golfgti.customs.slot.repair" : row == 1 ? "golfgti.customs.slot.paint" : row == 2 && lead() == 3 ? "golfgti.customs.slot.presets"
+				: Tuning.nameKey(this.car.spec, this.slots[row - lead()]));
 	}
 
 	private void drawList(DrawContext context, int panel) {
@@ -448,8 +481,9 @@ public class CustomsScreen extends Screen {
 			context.drawText(this.textRenderer, this.car.getDisplayName(), x + 8, 31, 0xFF1A1A1C, false);
 		} else {
 			icon(context, ICON_BACK, x + 4, 14, 16);
-			icon(context, this.paints ? ICON_PAINT : 1 + this.slot.ordinal(), x + panel - 26, 12, 20);
-			context.drawText(this.textRenderer, Text.translatable(this.paints ? "golfgti.customs.slot.paint" : Tuning.nameKey(this.car.spec, this.slot)), x + 24, 14, 0xFFFFFFFF, true);
+			icon(context, this.paints ? ICON_PAINT : this.presets ? ICON_PRESET : 1 + this.slot.ordinal(), x + panel - 26, 12, 20);
+			context.drawText(this.textRenderer, Text.translatable(this.paints ? "golfgti.customs.slot.paint" : this.presets ? "golfgti.customs.slot.presets"
+					: Tuning.nameKey(this.car.spec, this.slot)), x + 24, 14, 0xFFFFFFFF, true);
 			context.drawText(this.textRenderer, Text.translatable("golfgti.customs.back"), x + 24, 27, 0xFF1A1A1C, false);
 		}
 
@@ -461,12 +495,12 @@ public class CustomsScreen extends Screen {
 			int row = this.scroll + i;
 			int y = top + i * ROW;
 			boolean picked = row == this.selected;
-			boolean owned = row == fitted;
+			boolean owned = this.presets ? fitted(row) : row == fitted;
 			context.drawTexture(SKIN, x, y, panel, ROW, 0f, picked ? 24f : owned ? 48f : 0f, 200, 24, 256, 256);
 			int ink = picked ? 0xFF141416 : WHITE;
 			int textX = x + 8;
 			if (atTop()) {
-				icon(context, row == 0 ? ICON_REPAIR : row == 1 ? ICON_PAINT : 1 + this.slots[row - 2].ordinal(), x + 4, y + 2, 16);
+				icon(context, row == 0 ? ICON_REPAIR : row == 1 ? ICON_PAINT : row == 2 && lead() == 3 ? ICON_PRESET : 1 + this.slots[row - lead()].ordinal(), x + 4, y + 2, 16);
 				textX = x + 25;
 			} else if (this.paints) {
 				context.fill(x + 6, y + 4, x + 18, y + 16, 0xFF000000 | Tuning.PAINTS[row]);
@@ -490,7 +524,7 @@ public class CustomsScreen extends Screen {
 			} else if (owned) {
 				icon(context, ICON_TICK, x + panel - 20, y + 2, 16);
 			} else {
-				int price = this.paints ? Tuning.PAINT_PRICE : Tuning.price(this.car.spec, this.slot, row);
+				int price = this.paints ? Tuning.PAINT_PRICE : this.presets ? presetPrice(row) : Tuning.price(this.car.spec, this.slot, row);
 				String label = price == 0 ? "\u2014" : Integer.toString(price);
 				boolean dear = !free() && price > emeralds();
 				int right = x + panel - 6;

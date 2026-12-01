@@ -430,5 +430,11 @@
   "golfgti.customs.bonnet_defender.0": "Standard",
   "golfgti.customs.bonnet_defender.1": "Louvred Vents",
   "golfgti.customs.bonnet_defender.2": "Raised Air Intake",
-  "golfgti.customs.spoiler_dozer.2": "Killdozer Armour"
+  "golfgti.customs.spoiler_dozer.2": "Killdozer Armour",
+  "golfgti.customs.slot.presets": "Tuning Packages",
+  "golfgti.customs.preset.street": "Street",
+  "golfgti.customs.preset.rally": "Rally / Off-Road",
+  "golfgti.customs.preset.track": "Track",
+  "golfgti.customs.preset.show": "Show",
+  "golfgti.customs.preset.sleeper": "Sleeper"
 }

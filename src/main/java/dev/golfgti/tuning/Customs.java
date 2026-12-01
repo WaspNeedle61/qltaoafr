@@ -27,6 +27,7 @@ public final class Customs {
 		}
 		int price;
 		Tuning.Slot slot = null;
+		Tuning.Preset preset = null;
 		boolean repair = order.slot() == TunePayload.REPAIR;
 		if (repair) {
 			price = car.repairCost();
@@ -38,6 +39,15 @@ public final class Customs {
 				return;
 			}
 			price = Tuning.PAINT_PRICE;
+		} else if (order.slot() == TunePayload.PRESET) {
+			if (order.option() < 0 || order.option() >= Tuning.PRESETS.size()) {
+				return;
+			}
+			preset = Tuning.PRESETS.get(order.option());
+			if (!preset.offered(car.spec) || preset.apply(car.spec, car.getFittedMods()) == car.getFittedMods()) {
+				return;
+			}
+			price = preset.price(car.spec, car.getFittedMods());
 		} else if (order.slot() >= 0 && order.slot() < Tuning.Slot.ALL.length) {
 			slot = Tuning.Slot.ALL[order.slot()];
 			if (order.option() < 0 || order.option() >= Tuning.options(car.spec, slot) || slot.of(car.getFittedMods()) == order.option()) {
@@ -60,6 +70,11 @@ public final class Customs {
 			work = Tuning.Work.WRENCH;
 			// Panels are beaten out and welded while the wheels go back on
 			player.getWorld().playSound(null, car.getX(), car.getY() + 0.8, car.getZ(), GolfGti.CUSTOMS_WELD, SoundCategory.BLOCKS, 0.8f, 1.0f);
+		} else if (preset != null) {
+			for (java.util.Map.Entry<Tuning.Slot, Integer> part : preset.parts(car.spec).entrySet()) {
+				car.fit(part.getKey(), part.getValue());
+			}
+			work = Tuning.Work.WRENCH;
 		} else if (slot == null) {
 			car.respray(order.option());
 			work = Tuning.Work.SPRAY;
