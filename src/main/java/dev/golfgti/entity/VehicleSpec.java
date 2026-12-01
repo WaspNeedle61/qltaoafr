@@ -123,6 +123,15 @@ public final class VehicleSpec {
 	public final double cutRoof;
 	public final double cutLining;
 
+	/** A bus: its front doors stand open while it is at rest. */
+	public final boolean passengerDoors;
+	/** The share of the grip lost on loose ground that this vehicle's tyres and suspension win back, 0 to 1 (a rally car). */
+	public final double looseGrip;
+	/** Anti-lag: the exhaust crackles and the turbo flutters when the throttle is lifted at high revs. */
+	public final boolean antiLag;
+	/** Two wheels: it leans into corners, has no doors, belts or glass, and falls over when it crashes. */
+	public final boolean bike;
+
 	private EntityType<GolfEntity> type;
 	private Item item;
 
@@ -199,6 +208,10 @@ public final class VehicleSpec {
 		this.cutRear = cuts != null ? cuts[1] : Double.NaN;
 		this.cutRoof = cuts != null ? cuts[2] : Double.NaN;
 		this.cutLining = cuts != null ? cuts[3] : Double.NaN;
+		this.passengerDoors = json.has("passenger_doors") && json.get("passenger_doors").getAsBoolean();
+		this.looseGrip = json.has("loose_grip") ? json.get("loose_grip").getAsDouble() : 0.0;
+		this.antiLag = json.has("anti_lag") && json.get("anti_lag").getAsBoolean();
+		this.bike = json.has("bike") && json.get("bike").getAsBoolean();
 		double[][] measured = outlines().get(this.id);
 		// Without a measured outline, a plain box as long and wide as the vehicle
 		this.outline = measured != null && measured.length > 0 ? measured : new double[][] {{this.tail, this.nose, this.halfWidth, this.height}};

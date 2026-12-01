@@ -83,6 +83,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float tool;
 		/** Dozer blade tilt, -1 to 1. */
 		float bladeTilt;
+		float door;
 		float pods;
 		final WindscreenRain.State rain = new WindscreenRain.State();
 	}
@@ -215,6 +216,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (flap[5] > 0f) {
 			at[7] = hinged(matrices, CarMesh.anchor("door_rr_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(flap[5]));
 		}
+		// The mirrors stay on the body when a bus's door swings open
+		MatrixStack.Entry mirrorAtL = at[3];
+		MatrixStack.Entry mirrorAtR = at[4];
 		// A bumper that has lost one mounting hangs from the other and drags its far end along the road
 		if (car.isLoose(GolfEntity.L_BUMPER_F)) {
 			at[1] = hinged(matrices, CarMesh.anchor("bumper_front_center"), 0.85f, 0.05f, -0.1f, new Quaternionf().rotateZ(0.2f).rotateY(0.1f));
@@ -252,6 +256,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		// A dozer blade or tipper body moves about its pivot, and is too stout to bend
 		Cabin cabin = this.cabins.computeIfAbsent(car, key -> new Cabin());
 		advance(cabin, car, tickDelta);
+		if (car.spec.passengerDoors && cabin.door > 0.001f && attached[4] && CarMesh.hasAnchor("door_r_hinge")) {
+			// The door swings out from its front edge; flap[2] is the loose door's angle, which takes over if it is hanging
+			at[4] = hinged(matrices, CarMesh.anchor("door_r_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(Math.max(flap[2], 85f * smoothDoor(cabin.door))));
+		}
 		MatrixStack.Entry tool = null;
 		if (CarMesh.has("tool")) {
 			float raised = MathHelper.lerp(cabin.tool, CarMesh.anchor("tool_rest")[0], CarMesh.anchor("tool_active")[0]);
@@ -295,10 +303,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		boolean mirrorLeft = attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L);
 		boolean mirrorRight = attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R);
 		if (mirrorLeft) {
-			CarMesh.draw("mirror_l_paint", at[3], paint, light, NO_OVERLAY, red, green, blue, 1f);
+			CarMesh.draw("mirror_l_paint", mirrorAtL, paint, light, NO_OVERLAY, red, green, blue, 1f);
 		}
 		if (mirrorRight) {
-			CarMesh.draw("mirror_r_paint", at[4], paint, light, NO_OVERLAY, red, green, blue, 1f);
+			CarMesh.draw("mirror_r_paint", mirrorAtR, paint, light, NO_OVERLAY, red, green, blue, 1f);
 		}
 		drawTool("tool_paint", tool, crash, paint, light, red, green, blue);
 		if (this.pods != null) {
@@ -321,10 +329,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 
 		if (mirrorLeft) {
-			CarMesh.draw("mirror_l_paint", at[3], trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw("mirror_l_paint", mirrorAtL, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		if (mirrorRight) {
-			CarMesh.draw("mirror_r_paint", at[4], trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw("mirror_r_paint", mirrorAtR, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		drawTool("tool_paint", tool, crash, trim, light, dull, dull, dull);
 		if (this.pods != null) {
@@ -372,10 +380,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			CarMesh.draw("pod", this.pods, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		if (mirrorLeft) {
-			CarMesh.draw("mirror_l", at[3], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw("mirror_l", mirrorAtL, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		if (mirrorRight) {
-			CarMesh.draw("mirror_r", at[4], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
+			CarMesh.draw("mirror_r", mirrorAtR, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		int exhaust = rearGone ? 0 : Tuning.Slot.EXHAUST.of(mods);
 		MatrixStack.Entry pipe = null;
@@ -428,6 +436,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (car.isBroken(GolfEntity.P_ROOF)) {
 			present &= ~CarMesh.PANE_FRONT;
 		}
+		if (car.spec.bike) {
+			// No glass, so no windscreen to rain on or tint
+			present = 0;
+		}
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		// Wound down, a door glass sinks into its door
@@ -467,10 +479,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 		// The mirrors come last: each live one has a texture, and so a buffer, of its own
 		if (attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L)) {
-			drawMirror(car, 0, body, at[3], vertexConsumers, light, dull);
+			drawMirror(car, 0, body, mirrorAtL, vertexConsumers, light, dull);
 		}
 		if (attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R)) {
-			drawMirror(car, 1, body, at[4], vertexConsumers, light, dull);
+			drawMirror(car, 1, body, mirrorAtR, vertexConsumers, light, dull);
 		}
 		if (!car.isBroken(GolfEntity.P_ROOF)) {
 			drawMirror(car, 2, body, body, vertexConsumers, light, dull);
@@ -781,7 +793,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.push();
 		matrices.translate(column[0], column[1], column[2]);
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(CarMesh.anchor("steering_tilt")[0]));
-		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-MathHelper.lerp(tickDelta, car.prevSteer, car.getSteer()) * 130f));
+		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(car.spec.bike ? -car.getWheelAngle(tickDelta) : -MathHelper.lerp(tickDelta, car.prevSteer, car.getSteer()) * 130f));
 		CarMesh.draw("steering", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 		matrices.pop();
 
@@ -821,6 +833,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float hand = car.hasSwitch(GolfEntity.F_HANDBRAKE) ? 1f : 0f;
 		float brake = car.hasDriveFlag(GolfEntity.D_BRAKE) ? 1f : 0f;
 		float throttle = MathHelper.clamp(car.getThrottle(), 0f, 1f);
+		// A bus opens its doors when it is at rest and shuts them as it sets off, in about a second
+		boolean doorsOpen = car.spec.passengerDoors && Math.abs(car.getSpeed()) < 0.6f;
+		cabin.door = fresh ? (doorsOpen ? 1f : 0f) : MathHelper.clamp(cabin.door + (doorsOpen ? dt : -dt) / 22f, 0f, 1f);
 		if (fresh) {
 			cabin.kmh = kmh;
 			cabin.rpm = rpm;
@@ -873,6 +888,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			cabin.leverZ = approach(cabin.leverZ, targetZ, 0.6f, dt);
 		}
 		return dt;
+	}
+
+	private static float smoothDoor(float t) {
+		return t * t * (3f - 2f * t);
 	}
 
 	private static float approach(float current, float target, float rate, float dt) {

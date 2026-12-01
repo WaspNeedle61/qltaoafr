@@ -728,7 +728,7 @@ public class GolfEntity extends Entity {
 
 	/** Lying on its roof or side. */
 	public boolean isOverturned() {
-		return Math.abs(this.roll) > 100f;
+		return Math.abs(this.roll) > (this.spec.bike ? 60f : 100f);
 	}
 
 	public int getLoose() {
@@ -989,7 +989,7 @@ public class GolfEntity extends Entity {
 	/** Any occupant may fasten or undo their own belt. */
 	public void toggleBelt(Entity passenger) {
 		int seat = getPassengerList().indexOf(passenger);
-		if (seat >= 0) {
+		if (seat >= 0 && !this.spec.bike) {
 			this.dataTracker.set(BELTS, this.dataTracker.get(BELTS) ^ 1 << seat);
 			playSound(GolfGti.BELT, 0.7f, isBelted(seat) ? 1.0f : 0.8f);
 		}
@@ -1176,6 +1176,7 @@ public class GolfEntity extends Entity {
 			clientTick();
 		} else {
 			serverTick();
+			busTick();
 		}
 		keepClear();
 		checkBlockCollision();
@@ -1433,7 +1434,12 @@ public class GolfEntity extends Entity {
 		// Tracks and four-wheel drive find grip where road tyres do not
 		long mods = getMods();
 		double offroad = MathHelper.clamp(this.spec.offroad + Tuning.offroad(this.spec, mods), 0, 1);
-		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
+		double base = surface.grip + (1 - surface.grip) * 0.7 * offroad;
+		if (surface.loose) {
+			// Gravel tyres, long-travel suspension and a drivetrain tuned for it: a rally car keeps most of its road grip on dirt
+			base += (1 - base) * this.spec.looseGrip;
+		}
+		double grip = ground ? base * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
 				* Tuning.grip(this.spec, mods, Math.abs(vF)) : 0;
 		double drivenContact = this.spec.drive == VehicleSpec.DRIVE_FRONT ? contact(0, 2) : this.spec.drive == VehicleSpec.DRIVE_REAR ? contact(2, 4) : contact(0, 4);
 		// Hot brakes fade
@@ -1714,7 +1720,8 @@ public class GolfEntity extends Entity {
 				this.prevYaw = getYaw();
 				this.lastYaw = getYaw();
 			}
-			float rollRest = !this.righting && Math.abs(this.roll) > 90f ? Math.copySign(180f, this.roll) : 0f;
+			// A motorcycle comes to rest lying on its side, a car on its roof
+			float rollRest = !this.righting && Math.abs(this.roll) > (this.spec.bike ? 40f : 90f) ? Math.copySign(this.spec.bike ? 90f : 180f, this.roll) : 0f;
 			this.roll = approach(this.roll, rollRest, this.righting ? 7f : 10f);
 			if (Math.abs(MathHelper.wrapDegrees(this.roll - rollRest)) < 0.01f && this.tumblePitch == 0f) {
 				this.rollVel = 0f;
@@ -1795,6 +1802,11 @@ public class GolfEntity extends Entity {
 			if (Math.abs(forward) > 20f) {
 				pitchKick = Math.signum(forward) * Math.min(20f, (Math.abs(forward) - 16f) * 0.5f);
 				rollKick += (this.random.nextFloat() - 0.5f) * Math.abs(forward) * 0.5f;
+			}
+			if (this.spec.bike && severity >= BIKE_FALL) {
+				// A motorcycle does not roll over: it goes down on one side
+				float side = Math.abs(lateral) > 1f ? Math.signum(lateral) : this.random.nextBoolean() ? 1f : -1f;
+				rollKick = side * Math.max(Math.abs(rollKick), 28f);
 			}
 			if (rollKick != 0 || pitchKick != 0) {
 				upset(rollKick, pitchKick, 0.2 + severity * 0.006);
@@ -2381,6 +2393,20 @@ public class GolfEntity extends Entity {
 
 	// ------------------------------------------------------------------ server
 
+	private boolean atStop = true;
+
+	/** A bus lets its air off as it comes to rest, with its doors opening, and again as it sets off and they shut. */
+	private void busTick() {
+		if (!this.spec.passengerDoors) {
+			return;
+		}
+		boolean still = Math.abs(this.speed) < 0.6f;
+		if (still != this.atStop) {
+			this.atStop = still;
+			playSound(GolfGti.AIR_BRAKE, 1.0f, still ? 1.0f : 1.3f);
+		}
+	}
+
 	private void serverTick() {
 		if (this.age % 20 == 1) {
 			boolean may = getWorld().getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)
@@ -2546,6 +2572,27 @@ public class GolfEntity extends Entity {
 				| (nose > 0.5f ? P_RADIATOR : 0) | (tail > 0.7f ? P_FUEL_LEAK : 0);
 	}
 
+	/** A motorcycle goes down: its riders carry on at the speed it had, over the front and a little to the side, and are hurt by the landing. */
+	private void throwRiders(float forward, float lateral, float severity) {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		// forward is the change of speed along the bike: negative when it stops dead against something ahead
+		double ahead = forward < 0 ? 1 : -1;
+		double side = lateral < 0 ? 1 : -1;
+		for (Entity rider : List.copyOf(getPassengerList())) {
+			rider.stopRiding();
+			double carried = severity * 0.05 * (0.8 + this.random.nextDouble() * 0.4);
+			double vx = ahead * fx * Math.abs(forward) * 0.05 + side * fz * Math.abs(lateral) * 0.05;
+			double vz = ahead * fz * Math.abs(forward) * 0.05 - side * fx * Math.abs(lateral) * 0.05;
+			rider.setVelocity(vx + fx * ahead * carried * 0.2, 0.22 + severity * 0.01, vz + fz * ahead * carried * 0.2);
+			rider.velocityModified = true;
+			rider.fallDistance = 0f;
+			rider.damage(getDamageSources().flyIntoWall(), Math.max(0f, (severity - BIKE_FALL) * 0.6f + 2f));
+		}
+		this.dataTracker.set(BELTS, 0);
+	}
+
 	/**
 	 * Applies the change of velocity (m/s, in the car's frame: forward and to the left) that a collision forced on
 	 * the car, the downward speed of a landing on its wheels (blocks per tick) and the crush of a landing on its
@@ -2556,6 +2603,9 @@ public class GolfEntity extends Entity {
 			return;
 		}
 		float severity = MathHelper.sqrt(forward * forward + lateral * lateral);
+		if (this.spec.bike && severity >= BIKE_FALL) {
+			throwRiders(forward, lateral, severity);
+		}
 		float[] zones = zones();
 		int parts = getParts();
 		int loose = getLoose();
@@ -2734,6 +2784,11 @@ public class GolfEntity extends Entity {
 		// A roof that is already flat is peeled off by the next blow
 		if (solid && this.spec.tears && roof > 0f && zones[Z_ROOF] >= 1f && (roof > 0.3f || this.random.nextFloat() < 0.4f)) {
 			torn |= P_ROOF;
+		}
+		if (this.spec.bike) {
+			// A motorcycle has no doors, glass or bonnet to lose: only lamps, tyres, wheels and the like
+			parts &= ~(P_DOOR_L | P_DOOR_R | P_DOOR_RL | P_DOOR_RR | P_BONNET | P_HATCH | P_WINDSCREEN | P_REAR_GLASS | P_GLASS_L | P_GLASS_R | P_BUMPER_F | P_BUMPER_R);
+			loose &= ~(L_DOOR_L | L_DOOR_R | L_DOOR_RL | L_DOOR_RR | L_BONNET | L_HATCH | L_BUMPER_F | L_BUMPER_R);
 		}
 		int broke = parts & ~getParts();
 		if ((broke & P_FIRE) != 0) {
@@ -3541,6 +3596,9 @@ public class GolfEntity extends Entity {
 			case CarActionPayload.HORN_ON -> setSwitch(F_HORN, true);
 			case CarActionPayload.HORN_OFF -> setSwitch(F_HORN, false);
 			case CarActionPayload.WIPERS -> {
+				if (this.spec.bike) {
+					return;
+				}
 				setSwitch(F_WIPERS, !hasSwitch(F_WIPERS));
 				playSound(GolfGti.SWITCH, 0.7f, 1.2f);
 			}
@@ -3559,6 +3617,9 @@ public class GolfEntity extends Entity {
 			}
 			case CarActionPayload.STALL, CarActionPayload.BUMP_START -> handleEngineRequest(action);
 			case CarActionPayload.WINDOW -> {
+				if (this.spec.bike) {
+					return;
+				}
 				// Everybody winds the window on their own side of the car
 				int window = getPassengerList().indexOf(player) % 2 == 0 ? F_WINDOW_L : F_WINDOW_R;
 				setSwitch(window, !hasSwitch(window));
@@ -3634,7 +3695,13 @@ public class GolfEntity extends Entity {
 		// Stiffer springs hold the body flatter
 		float stiff = Tuning.bodyRoll(this.spec, getMods());
 		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) * stiff - this.bodyPitch) * 0.3f;
-		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) * stiff - this.bodyRoll) * 0.3f;
+		if (this.spec.bike) {
+			// A motorcycle leans into the corner until its weight and the centrifugal force line up: tan(angle) = a / g
+			float lean = -(float) Math.toDegrees(Math.atan(lateral / 9.81f));
+			this.bodyRoll += (MathHelper.clamp(lean, -BIKE_MAX_LEAN, BIKE_MAX_LEAN) - this.bodyRoll) * 0.18f;
+		} else {
+			this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) * stiff - this.bodyRoll) * 0.3f;
+		}
 
 		// Each wheel follows the ground under it; the body rides on the plane through the four of them
 		double yaw = Math.toRadians(getYaw());
@@ -3708,6 +3775,11 @@ public class GolfEntity extends Entity {
 			this.boostPeak = 0f;
 		}
 		this.boostPeak = Math.max(this.boostPeak * 0.9f, this.boost);
+		if (lifted && this.spec.antiLag && this.rpm > 3800f) {
+			// Anti-lag: the turbo flutters as the throttle shuts, and the exhaust crackles through the overrun
+			world.playSound(getX(), getY() + 0.8, getZ(), GolfGti.TURBO_BLOWOFF, SoundCategory.NEUTRAL, 0.85f, 1.2f, false);
+			this.popTicks = 14 + this.random.nextInt(14);
+		}
 		if (lifted && Tuning.Slot.EXHAUST.of(mods) == 3 && this.rpm > 3800f) {
 			this.popTicks = 6 + this.random.nextInt(10);
 		}
@@ -4227,6 +4299,11 @@ public class GolfEntity extends Entity {
 
 	/** How far a flattened roof presses the occupants down. */
 	public static final float ROOF_CRUSH = 0.45f;
+
+	/** The furthest a motorcycle leans over in a corner, in degrees. */
+	public static final float BIKE_MAX_LEAN = 42f;
+	/** A change of speed at which a motorcycle goes down and throws its riders, in m/s (about 25 km/h). */
+	private static final float BIKE_FALL = 7f;
 
 	/** Where a seat is in the car: across, up and along. */
 	public double[] seat(int index) {

@@ -6941,6 +6941,11 @@ FLEET = [
                    cuts=[0.80, -1.85, 2.60, 3.55])),
 ]
 
+# The newest vehicles live in their own module
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_newvehicles
+FLEET += gen_newvehicles.fleet(sys.modules[__name__])
+
 
 def prepare(v):
     """Turns the shorthand in a FLEET entry into textures."""
@@ -7106,6 +7111,8 @@ def spec_of(v, mesh, body):
         **({"rear_door": round(a["door_rl_center"][2], 3)} if "door_rl_center" in a else {}),
         # A shell that tears into sections (see VehicleSpec.tears)
         **({"cuts": s["cuts"]} if "cuts" in s else {}),
+        # Class-specific switches the vehicle's own entry names (passenger_doors, loose_grip, anti_lag, bike)
+        **s.get("extra", {}),
     }
 
 
@@ -7324,6 +7331,9 @@ RECIPES = {
     "dump_truck": (["GHH", "BPB", "BRB"], {"G": "glass", "H": "hopper", "B": "iron_block", "P": "piston", "R": "redstone_block"}),
     "bulldozer": (["B I", "BPB", "ORO"], {"B": "iron_block", "I": "iron_bars", "P": "piston", "O": "obsidian", "R": "redstone_block"}),
 }
+
+
+RECIPES.update(gen_newvehicles.RECIPES)
 
 
 def write_item_files(v):
