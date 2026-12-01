@@ -188,6 +188,7 @@ public class GolfGti implements ModInitializer {
 				entries.add(BRAKE_PADS);
 				entries.add(COOLANT);
 				entries.add(MachineryRegistry.TOW_ROPE);
+				entries.add(MachineryRegistry.TRAILER_ITEM);
 			})
 			.build());
 

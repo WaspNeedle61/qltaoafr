@@ -21,5 +21,14 @@
   "golfgti.msg.tow_busy": "Already tied to something",
   "golfgti.msg.tow_far": "Too far apart",
   "golfgti.msg.tow_linked": "Towing",
-  "golfgti.msg.tow_released": "Rope released"
+  "golfgti.msg.tow_released": "Rope released",
+  "item.golfgti.car_trailer": "Car Trailer",
+  "golfgti.msg.trailer_no_hitch": "No vehicle with a tow hitch at the drawbar",
+  "golfgti.msg.trailer_busy": "That vehicle already pulls a trailer",
+  "golfgti.msg.trailer_hitched": "Trailer hitched",
+  "golfgti.msg.trailer_unhitched": "Trailer unhitched",
+  "golfgti.msg.trailer_no_car": "No car behind the ramps",
+  "golfgti.msg.trailer_too_big": "That will not go on the trailer",
+  "golfgti.msg.trailer_car_busy": "That car is locked or already in tow",
+  "golfgti.msg.trailer_align": "Line the car up with the trailer first"
 }

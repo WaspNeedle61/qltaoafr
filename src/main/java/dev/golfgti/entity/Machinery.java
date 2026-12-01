@@ -42,6 +42,8 @@ public final class Machinery {
 	public static final int TILT_SHIFT = 2;
 	/** Length of the tow rope, in blocks. */
 	public static final float ROPE_LENGTH = 5f;
+	/** Set while the vehicle rides a trailer: it neither drives nor takes passengers. */
+	public static final int CARRIED = 16;
 
 	/** Heap of the tipper bed in model space: where the load sits. */
 	public static final float BED_HALF = 1.38f;
@@ -64,6 +66,8 @@ public final class Machinery {
 	/** Who tows this vehicle, and for how long they have been out of reach. */
 	UUID towLeader;
 	int towLost;
+	private int towedAcc;
+	private int carrierLost;
 	/** Client: how far each track has run, in blocks. */
 	public float trackL;
 	public float trackR;
@@ -155,9 +159,41 @@ public final class Machinery {
 			this.car.playSound(SoundEvents.BLOCK_IRON_DOOR_CLOSE, 0.8f, 0.8f);
 		}
 		Tow.tick(this.car);
+		this.car.setTowedKg(this.towedAcc);
+		this.towedAcc = 0;
+		if (isCarried() && this.car.age % 20 == 0) {
+			checkCarrier();
+		}
 		if (++this.loadCheck >= 5) {
 			this.loadCheck = 0;
 			refreshLoad();
+		}
+	}
+
+	public boolean isCarried() {
+		return (this.car.machineBits() & CARRIED) != 0;
+	}
+
+	public void setCarried(boolean on) {
+		int bits = this.car.machineBits();
+		int next = on ? bits | CARRIED : bits & ~CARRIED;
+		if (next != bits) {
+			this.car.setMachineBits(next);
+		}
+	}
+
+	/** Whatever is towing or pulling adds its mass here each tick. */
+	public void addTowed(double kg) {
+		this.towedAcc += (int) kg;
+	}
+
+	/** A car marked as carried whose trailer is gone is let go. */
+	private void checkCarrier() {
+		boolean found = !this.car.getWorld().getEntitiesByClass(TrailerEntity.class, Box.of(this.car.getPos(), 24, 12, 24), t -> t.carries(this.car)).isEmpty();
+		if (found) {
+			this.carrierLost = 0;
+		} else if (++this.carrierLost > 10) {
+			setCarried(false);
 		}
 	}
 

@@ -156,6 +156,7 @@ public final class Tow {
 			return;
 		}
 		m.towLost = 0;
+		leader.machinery.addTowed(car.effectiveMass());
 		if (car.towLeaderId() != leader.getId()) {
 			car.setTowLeaderId(leader.getId());
 		}

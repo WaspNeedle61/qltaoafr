@@ -21,5 +21,14 @@
   "golfgti.msg.tow_busy": "Уже на буксире",
   "golfgti.msg.tow_far": "Слишком далеко друг от друга",
   "golfgti.msg.tow_linked": "Буксировка",
-  "golfgti.msg.tow_released": "Трос отцеплен"
+  "golfgti.msg.tow_released": "Трос отцеплен",
+  "item.golfgti.car_trailer": "Автомобильный прицеп",
+  "golfgti.msg.trailer_no_hitch": "У дышла нет машины с фаркопом",
+  "golfgti.msg.trailer_busy": "Эта машина уже тянет прицеп",
+  "golfgti.msg.trailer_hitched": "Прицеп сцеплен",
+  "golfgti.msg.trailer_unhitched": "Прицеп расцеплен",
+  "golfgti.msg.trailer_no_car": "За аппарелями нет машины",
+  "golfgti.msg.trailer_too_big": "Это не поместится на прицеп",
+  "golfgti.msg.trailer_car_busy": "Машина заперта или уже на буксире",
+  "golfgti.msg.trailer_align": "Сначала выровняйте машину по прицепу"
 }

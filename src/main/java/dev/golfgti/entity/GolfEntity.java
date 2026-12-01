@@ -281,6 +281,8 @@ public class GolfEntity extends Entity {
 	/** Mass of what a tipper or box body carries, in kilograms. */
 	/** Entity id of the vehicle this one is towed by, 0 for none. */
 	private static final TrackedData<Integer> TOW_LEADER = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Mass being pulled behind this vehicle, in kilograms. */
+	private static final TrackedData<Integer> TOWED_KG = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> LOAD = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** One of whatever there is most of in the load, for drawing the heap. */
 	private static final TrackedData<ItemStack> LOAD_SHOWN = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.ITEM_STACK);
@@ -491,6 +493,7 @@ public class GolfEntity extends Entity {
 		builder.add(MODS, 0L);
 		builder.add(MACH, 0);
 		builder.add(LOAD, 0);
+		builder.add(TOWED_KG, 0);
 		builder.add(TOW_LEADER, 0);
 		builder.add(LOAD_SHOWN, ItemStack.EMPTY);
 	}
@@ -515,6 +518,16 @@ public class GolfEntity extends Entity {
 
 	public void setTowLeaderId(int id) {
 		this.dataTracker.set(TOW_LEADER, id);
+	}
+
+	public int towedKg() {
+		return this.dataTracker.get(TOWED_KG);
+	}
+
+	public void setTowedKg(int kg) {
+		if (kg != towedKg()) {
+			this.dataTracker.set(TOWED_KG, kg);
+		}
 	}
 
 	public int loadKg() {
@@ -548,7 +561,7 @@ public class GolfEntity extends Entity {
 
 	/** Mass with whatever it carries, which is what handling answers to. */
 	public double effectiveMass() {
-		return this.spec.mass + loadKg();
+		return this.spec.mass + loadKg() + towedKg();
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -1041,7 +1054,7 @@ public class GolfEntity extends Entity {
 		this.prevTumblePitch = this.tumblePitch;
 		super.tick();
 
-		if (isLogicalSideForUpdatingMovement()) {
+		if (isLogicalSideForUpdatingMovement() && !this.machinery.isCarried()) {
 			this.lerpSteps = 0;
 			updateTrackedPosition(getX(), getY(), getZ());
 			if (getControllingPassenger() == null) {
@@ -3937,6 +3950,9 @@ public class GolfEntity extends Entity {
 
 	@Override
 	protected boolean canAddPassenger(Entity passenger) {
+		if (this.machinery.isCarried()) {
+			return false;
+		}
 		return getPassengerList().size() < seatCount();
 	}
 
