@@ -268,7 +268,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 
-		this.pods = CarMesh.has("pod") ? hinged(matrices, CarMesh.anchor("pod_hinge"), 0, 0, 0,
+		// Pop-up headlamps are in the nose, and go with it
+		this.pods = CarMesh.has("pod") && !car.isBroken(GolfEntity.P_FRONT_CLIP) ? hinged(matrices, CarMesh.anchor("pod_hinge"), 0, 0, 0,
 				RotationAxis.POSITIVE_X.rotationDegrees(-CarMesh.anchor("pod_angle")[0] * cabin.pods)) : null;
 
 		// Fire blackens the paint and dulls everything else

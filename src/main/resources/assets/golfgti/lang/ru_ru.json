@@ -430,5 +430,11 @@
   "golfgti.customs.bonnet_defender.0": "Стандартный",
   "golfgti.customs.bonnet_defender.1": "Жабры",
   "golfgti.customs.bonnet_defender.2": "Шноркель",
-  "golfgti.customs.spoiler_dozer.2": "Броня «Киллдозер»"
+  "golfgti.customs.spoiler_dozer.2": "Броня «Киллдозер»",
+  "golfgti.customs.slot.presets": "Готовые пакеты",
+  "golfgti.customs.preset.street": "Городской",
+  "golfgti.customs.preset.rally": "Ралли / бездорожье",
+  "golfgti.customs.preset.track": "Трековый",
+  "golfgti.customs.preset.show": "Шоу",
+  "golfgti.customs.preset.sleeper": "Спящий"
 }

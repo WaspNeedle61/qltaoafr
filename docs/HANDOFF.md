@@ -447,6 +447,23 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   Golfs in view.
 - The fleet has no `cuts`, so no ruptures either.
 
+## 1.17.0: the 944 tears, tuning packages
+
+- The 944 (`coupe`) has `cuts` in `tools/gen_fleet.py` and `fleet.json`: front 0.62 (door leading edge is 0.58),
+  rear -0.80 (door trailing edge -0.74), waist 1.00, lining 1.38. A cut must not fall inside the doors, which are
+  drawn apart from the shell. Everything else follows from `VehicleSpec.tears`, as for the Golf.
+- `ShellTear.Rupture.all` scaled its heights by nothing and so assumed the Golf's waist; they are now scaled by
+  `cuts[2] / 1.13`, which is 1 for the Golf (its ruptures are unchanged).
+- Pop-up headlamps (`pod`) are left off the car once the front clip is gone and drawn, shut, on the clip.
+  Workshop parts on torn-off panels are drawn for every car whose shell tears, not only the Golf.
+- Checked: offline renders of the real `ShellTear` on the 944 mesh (`docs/porsche_944_torn.png`); on the dev server
+  TNT round a 944 leaves front clip, rear clip and roof as wreckage. Not run in a client.
+- Tuning packages: `Tuning.PRESETS` (data, per `Tuning.Style` of vehicle), ordered with `TunePayload.PRESET` and the
+  preset's index. `Customs.order` checks the index and that the preset is offered and changes something, prices it
+  from the car's own fitted parts, then fits each changed slot. `CustomsScreen` lists them under "Tuning Packages".
+  Strings come from `tools/gen_customs_lang.py`. The row reuses the livery icon. Compiles; the screen has not been
+  seen in a client, and the choice of parts per vehicle was made from the option names.
+
 ## 1.16.1: wreckage scatters
 
 - Reported from a client: torn-off sections lay exactly where they came off while the body was thrown several

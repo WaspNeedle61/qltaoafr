@@ -492,6 +492,8 @@ final class ShellTear {
 		static Rupture[] all(Random random, float[] cuts, float half, float top, float roofBack, float roofFront) {
 			Rupture[] all = new Rupture[ZONES * RUPTURES_PER_ZONE];
 			float flank = half - 0.2f;
+			// Heights are the Golf's, brought to the height of this car's waist
+			float scale = cuts[2] / 1.13f;
 			for (int zone = 0; zone < ZONES; zone++) {
 				int side = zone == 6 ? 0 : zone % 2 == 0 ? 1 : -1;
 				Rupture first;
@@ -502,7 +504,7 @@ final class ShellTear {
 					boolean front = zone < 2;
 					float end = front ? cuts[0] : cuts[1];
 					float away = front ? 1f : -1f;
-					float height = front ? 0.78f : 0.82f;
+					float height = (front ? 0.78f : 0.82f) * scale;
 					if (random.nextFloat() < 0.5f) {
 						first = new Rupture(random, WEDGE, side, flank, end + away * (0.5f + random.nextFloat() * 0.25f), height + random.nextFloat() * 0.14f,
 								(front ? 3.1416f : 0f) + (random.nextFloat() - 0.5f) * 0.4f, 0.36f + random.nextFloat() * 0.2f, 0.04f + random.nextFloat() * 0.03f);
@@ -520,9 +522,9 @@ final class ShellTear {
 				} else if (zone < 6) {
 					// A flank, of which the shell has the sill under the door and the pillar behind it: the sill's seam
 					// parts, then the pillar splits
-					first = new Rupture(random, SEAM, side, flank, (cuts[0] + cuts[1]) / 2f + (random.nextFloat() - 0.5f) * 0.8f, 0.33f + random.nextFloat() * 0.06f,
+					first = new Rupture(random, SEAM, side, flank, (cuts[0] + cuts[1]) / 2f + (random.nextFloat() - 0.5f) * 0.8f, (0.33f + random.nextFloat() * 0.06f) * scale,
 							(random.nextFloat() - 0.5f) * 0.12f, 0.4f + random.nextFloat() * 0.25f, 0.02f + random.nextFloat() * 0.012f);
-					second = new Rupture(random, SPLIT, side, flank, cuts[1] - 0.12f - random.nextFloat() * 0.08f, 0.75f + random.nextFloat() * 0.15f,
+					second = new Rupture(random, SPLIT, side, flank, cuts[1] - 0.12f - random.nextFloat() * 0.08f, (0.75f + random.nextFloat() * 0.15f) * scale,
 							1.5708f + (random.nextFloat() - 0.5f) * 0.5f, 0.26f + random.nextFloat() * 0.1f, 0.02f + random.nextFloat() * 0.015f);
 				} else {
 					// The roof buckles and splits, then is punched through

@@ -27,6 +27,12 @@ a service of scraped paint and worn tyres or pads) the workshop beats out every 
 and sections that were torn off, mends the engine, resprays burnt paint and washes the car. A wreck is taken in as
 long as it is not still burning or lying on its roof.
 
+Since 1.17.0 the sheet has a **Tuning Packages** line under the paint: five ready-made builds that are previewed and
+bought in one go. **Street** is a mild first stage, **Rally / Off-Road** raises and armours the car and fits lamps,
+**Track** is everything for lap times, **Show** is paint, wheels and lights with no performance parts, and
+**Sleeper** is a fast car that looks standard. Each is made up of what the vehicle on the floor is offered, and costs
+what its parts cost one by one, less whatever of it is already fitted.
+
 ![The order sheet](docs/customs_menu.png)
 
 | | Options |
@@ -318,7 +324,13 @@ Since 1.16.1 wreckage scatters instead of dropping where it came off: each piece
 little off the common line, slides on after it lands, and when the car was struck (by another vehicle or a blast)
 goes the way the blow went rather than towards it. This applies to the wreckage of every vehicle.
 
-The tearing applies to the Golf only; the other vehicles keep their panels, wheels and glass as before.
+Since 1.17.0 the Porsche 944 comes apart the same way as the Golf: its nose tears off ahead of the doors with the
+pop-up headlamps shut in it, its tail behind them with the glass hatch and the tank, and its roof at the waist, all
+along the same ragged lines, with the same splits, ploughed strips and punched holes in crushed panels.
+
+![The 944 with its nose, tail and roof torn off, and with split arches](docs/porsche_944_torn.png)
+
+The tearing applies to the Golf and the 944 only; the other vehicles keep their panels, wheels and glass as before.
 
 ## Wear, weather and seat belts
 
