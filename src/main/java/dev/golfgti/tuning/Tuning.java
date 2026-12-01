@@ -122,7 +122,7 @@ public final class Tuning {
 		String variant = variant(spec, slot);
 		boolean renamed = switch (variant) {
 			case "offroad" -> slot == Slot.SKIRTS || slot == Slot.SPOILER;
-			case "estate" -> true;
+			case "estate" -> slot == Slot.SPOILER;
 			case "defender" -> slot == Slot.SPOILER;
 			case "truck" -> slot == Slot.SKIRTS || slot == Slot.SPOILER || slot == Slot.BONNET || slot == Slot.LIVERY;
 			case "dozer" -> slot == Slot.FRONT_BUMPER || slot == Slot.REAR_BUMPER || slot == Slot.SPOILER || slot == Slot.BONNET;

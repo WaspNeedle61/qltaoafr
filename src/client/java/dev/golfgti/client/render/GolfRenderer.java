@@ -284,7 +284,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (!this.fitted.isEmpty()) {
 			VertexConsumer fittedPaint = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.CUSTOMS_PAINT));
 			for (int i = 0; i < this.fitted.size(); i++) {
+				CrashDeform bent = unbend(this.fittedAt.get(i));
 				CarMesh.draw(this.fitted.get(i) + "_paint", this.fittedAt.get(i), fittedPaint, light, NO_OVERLAY, red, green, blue, 1f);
+				CarMesh.setDeform(bent);
 			}
 		}
 		VertexConsumer trim = vertexConsumers.getBuffer(RenderLayer.getEntityCutout(texture));
@@ -378,7 +380,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.setCut(torn);
 		if (custom != null) {
 			for (int i = 0; i < this.fitted.size(); i++) {
+				CrashDeform bent = unbend(this.fittedAt.get(i));
 				CarMesh.draw(this.fitted.get(i), this.fittedAt.get(i), custom, light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.setDeform(bent);
 			}
 			if (exhaust != 0 && pipe != null) {
 				CarMesh.draw("mod_exhaust_" + exhaust, pipe, custom, light, NO_OVERLAY, dull, dull, dull, 1f);
@@ -489,6 +493,18 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 	}
 
+	/**
+	 * A blade or tipper body is drawn unbent, so what rides on it must be too: sets the crash deformation aside for a
+	 * part on the tool and returns what was in force, to be put back after the part is drawn.
+	 */
+	private CrashDeform unbend(MatrixStack.Entry at) {
+		CrashDeform bent = CarMesh.deform();
+		if (bent != null && at == this.toolAt) {
+			CarMesh.setDeform(null);
+		}
+		return bent;
+	}
+
 	private void fit(String part, int option, MatrixStack.Entry at) {
 		if (option != 0) {
 			this.fitted.add(part + option);
@@ -528,7 +544,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 		if (this.toolAt != null && kind <= CarMesh.OVER_PEARL) {
 			// The finish covers a tipper's body and a blade's back as it does the cab
+			CrashDeform bent = unbend(this.toolAt);
 			CarMesh.drawOverlay("tool_paint", this.toolAt, consumer, light, NO_OVERLAY, kind, r, g, b, a);
+			CarMesh.setDeform(bent);
 		}
 		for (int i = 0; i < PANELS.length; i++) {
 			// Artwork on the flanks stops short of the bumpers
@@ -539,7 +557,9 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (!this.fitted.isEmpty() && kind <= CarMesh.OVER_PEARL) {
 			consumer = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(texture));
 			for (int i = 0; i < this.fitted.size(); i++) {
+				CrashDeform bent = unbend(this.fittedAt.get(i));
 				CarMesh.drawOverlay(this.fitted.get(i) + "_paint", this.fittedAt.get(i), consumer, light, NO_OVERLAY, kind, r, g, b, a);
+				CarMesh.setDeform(bent);
 			}
 		}
 	}

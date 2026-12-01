@@ -335,3 +335,18 @@ with the bonnet open; the forestry screens (the `mesh` tile may read as solid); 
 off panels (engine doors and guard on the D7G, the 814's box lettering); dial needles on all five new instrument
 panels; seat and camera positions against the new interiors; the Defender's `bed` anchor (nothing reads it yet);
 lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehicles in view.
+
+## 1.12.1: review fixes to 1.12.0
+
+- The Volvo's engine row was shown as the raw key `golfgti.customs.slot.engine_estate`: `Tuning.nameKey` renamed every
+  slot whose variant is `estate`, and the engine's variant is the vehicle id. Only the spoiler slot is renamed now.
+- What rides on the tool (a tipper's part livery, a blade's fittings, the paint finish over `tool_paint`) was drawn
+  with the crash deformation while the tool itself is drawn unbent, so on a damaged lorry or dozer it would have
+  parted from the tool. `GolfRenderer.unbend` sets the deformation aside for those draws.
+- Checked by script rather than in the game: every vehicle, slot and option has its English and Russian name and,
+  where the slot is a part, its mesh in `<id>_customs.json` (rear pairs for twin wheels included); the Golf, 944,
+  190 E and Ram meshes are identical to 1.11.1; `dist/` matches a fresh build.
+- Found and left alone: `fleet.json` did change in 1.12.0 against the note above (estate tail and half width by
+  3 mm, crew_pickup nose by 7 mm, and the Defender's exhaust anchor, now at its side exit). Regenerating the assets
+  in this sandbox changes a few hundred pixels in `fleet.png`, `livery_4.png` and two item icons, so they were built
+  with another Pillow or numpy; the generators themselves are deterministic.
