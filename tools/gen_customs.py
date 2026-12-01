@@ -212,6 +212,33 @@ def t_tread_mud(size):
     return to_image(out)
 
 
+def t_armour(size):
+    """Plate welded up in a shed: mill scale, a weld bead across it, rust running down from the seams."""
+    rng = np.random.RandomState(2004)
+    y, x = np.mgrid[0:size, 0:size]
+    scale = np.asarray(Image.fromarray((rng.rand(size, size) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6)), dtype=float) - 128
+    v = 92 + scale * 0.5 + rng.normal(0, 3.0, (size, size))
+    out = np.zeros((size, size, 4))
+    out[..., 0] = v
+    out[..., 1] = v * 0.98
+    out[..., 2] = v * 0.95
+    for seam in (0.34, 0.69):
+        row = int(seam * size)
+        bead = np.exp(-((y - row) / 2.2) ** 2) * (0.75 + 0.25 * np.sin(x * 1.9 + seam * 40))
+        out[..., :3] += bead[..., None] * 46
+        out[..., :3] -= np.exp(-((y - row - 4) / 2.0) ** 2)[..., None] * 30
+        # Rust in streaks below the bead
+        streak = np.clip((y - row - 3) / (size * 0.22), 0, 1)
+        runs = (np.sin(x * 0.55 + seam * 9) * 0.5 + 0.5) ** 3 * np.where(y > row + 3, 1 - streak, 0)
+        out[..., 0] += runs * 46
+        out[..., 1] += runs * 8
+        out[..., 2] -= runs * 26
+    seam_x = int(0.57 * size)
+    out[..., :3] += (np.exp(-((x - seam_x) / 2.2) ** 2) * (y < int(0.34 * size)))[..., None] * 40
+    out[..., 3] = 255
+    return to_image(out)
+
+
 def t_red(size):
     data = flat(size, (182, 28, 26), 4.0)
     data[..., :3] *= np.linspace(1.12, 0.8, size)[:, None, None]
@@ -508,6 +535,7 @@ def build_atlas():
     atlas.add("plate", t_plate, wide=True)
     atlas.add("tread_mud", t_tread_mud)
     atlas.add("red", t_red)
+    atlas.add("armour", t_armour)
     return atlas
 
 
@@ -2122,7 +2150,7 @@ def lorry(atlas, vehicle):
 
 
 def dozer(atlas, vehicle):
-    """The crawler's own set: blade wings and a rock guard, a ripper, forestry sweeps, a lamp bar, a tall stack, liveries."""
+    """The crawler's own set: blade wings and a rock guard, a ripper, forestry sweeps or Killdozer armour, a lamp bar, a tall stack, liveries."""
     stock = Stock(vehicle)
     mesh = Mesh(atlas)
     k = 1.2     # the fleet's meshes are a fifth larger than the metres they are drawn in
@@ -2195,6 +2223,43 @@ def dozer(atlas, vehicle):
     mesh.box(m(-post + 0.06, 2.06, cab1 + 0.135), m(post - 0.06, 3.04, cab1 + 0.145), "mesh")
     mesh.box(m(-post + 0.06, 2.04, cab1 + 0.125), m(post - 0.06, 2.08, cab1 + 0.155), "paint")
     mesh.tube(m(-0.74, 3.20, cab0 + 0.06), m(0.74, 3.20, cab0 + 0.06), 0.035 * k, "paint", segs=8)
+
+    # Killdozer armour: the cab, the engine and the tracks plated over, with slits to see out of at the driver's eye
+    # level and camera housings fore and aft, after the armoured crawler of Granby, Colorado
+    mesh.begin("spoiler_2", m(0, 2.2, -0.6))
+    wall, thick, roof = post + 0.11, 0.05, 3.30
+    slit0, slit1 = 2.16, 2.54
+    za, zb = cab1 - 0.06, cab0 + 0.06
+    for side in (1, -1):
+        xa, xb = sorted((side * wall, side * (wall + thick)))
+        mesh.box(m(xa, 1.05, za), m(xb, slit0, zb), "armour")
+        mesh.box(m(xa, slit1, za), m(xb, roof, zb), "armour")
+        for z in (za, -1.15, -0.60, -0.05, zb - 0.08):
+            mesh.box(m(xa, slit0, z), m(xb, slit1, z + 0.08), "armour")
+        # Over the engine, and a skirt hung over the track with a deck from it to the cab
+        ea, eb = sorted((side * 0.62, side * 0.67))
+        mesh.box(m(ea, 1.05, zb), m(eb, 2.03, hz0 + 0.10), "armour")
+        sa, sb = sorted((side * 1.29, side * 1.33))
+        mesh.box(m(sa, 0.62, -1.75), m(sb, 1.16, 1.85), "armour")
+        da, db = sorted((side * (wall + thick), side * 1.29))
+        mesh.box(m(da, 1.12, -1.75), m(db, 1.16, zb), "armour")
+        da, db = sorted((side * 0.67, side * 1.29))
+        mesh.box(m(da, 1.12, zb), m(db, 1.16, 1.85), "armour")
+    mesh.box(m(-wall - thick, 1.05, za - thick), m(wall + thick, slit0 + 0.06, za), "armour")
+    mesh.box(m(-wall - thick, slit1 - 0.06, za - thick), m(wall + thick, roof, za), "armour")
+    mesh.box(m(-wall - thick, hy, zb), m(wall + thick, slit0, zb + thick), "armour")
+    mesh.box(m(-wall - thick, slit1, zb), m(wall + thick, roof, zb + thick), "armour")
+    for x in (-0.25, 0.25):
+        mesh.box(m(x - 0.04, slit0, zb), m(x + 0.04, slit1, zb + thick), "armour")
+    mesh.box(m(-wall - 0.09, roof, za - 0.09), m(wall + 0.09, roof + 0.05, zb + 0.09), "armour")
+    mesh.box(m(-0.67, 2.03, zb + thick), m(0.67, 2.08, hz0 + 0.10), "armour")
+    mesh.box(m(-0.67, 1.05, hz0 + 0.10), m(0.67, 2.08, hz0 + 0.15), "armour")
+    for y in (1.30, 1.45, 1.60, 1.75):
+        mesh.box(m(-0.42, y, hz0 + 0.15), m(0.42, y + 0.07, hz0 + 0.156), "satin")
+    # Camera housings behind thick glass, looking forward and back
+    for z0, z1, look in ((zb + thick, zb + thick + 0.10, 1), (za - thick - 0.10, za - thick, -1)):
+        mesh.box(m(-0.13, 2.76, z0), m(0.13, 2.96, z1), "satin")
+        mesh.disc(m(0.0, 2.86, (z1 if look > 0 else z0) + look * 0.002), (0, 0, look), 0.07 * k, "lamp")
 
     # Lamp bar on the front of the canopy
     y, z = 3.24 + 0.09, cab0 - 0.02

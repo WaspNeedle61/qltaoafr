@@ -164,7 +164,7 @@ public class CustomsScreen extends Screen {
 			click(GolfGti.CUSTOMS_NAV, 0.8f, 0.6f);
 			return;
 		}
-		int price = this.paints ? Tuning.PAINT_PRICE : this.slot.price(this.selected);
+		int price = this.paints ? Tuning.PAINT_PRICE : Tuning.price(this.car.spec, this.slot, this.selected);
 		if (!free() && emeralds() < price) {
 			this.shortFlash = 14;
 			click(GolfGti.CUSTOMS_DENY, 1f, 0.7f);
@@ -490,7 +490,7 @@ public class CustomsScreen extends Screen {
 			} else if (owned) {
 				icon(context, ICON_TICK, x + panel - 20, y + 2, 16);
 			} else {
-				int price = this.paints ? Tuning.PAINT_PRICE : this.slot.price(row);
+				int price = this.paints ? Tuning.PAINT_PRICE : Tuning.price(this.car.spec, this.slot, row);
 				String label = price == 0 ? "\u2014" : Integer.toString(price);
 				boolean dear = !free() && price > emeralds();
 				int right = x + panel - 6;

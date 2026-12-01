@@ -113,7 +113,8 @@ VARIANTS = OrderedDict([
     ("rear_bumper_dozer", (("Ripper", "Рыхлитель"), [
         ("Drawbar", "Тяговый брус"), ("Three-Shank Ripper", "Трёхзубый рыхлитель")])),
     ("spoiler_dozer", (("Cab Guard", "Защита кабины"), [
-        ("Open Canopy", "Открытый навес"), ("Forestry Sweeps and Screens", "Лесные отбойники и решётки")])),
+        ("Open Canopy", "Открытый навес"), ("Forestry Sweeps and Screens", "Лесные отбойники и решётки"),
+        ("Killdozer Armour", "Броня «Киллдозер»")])),
     ("bonnet_dozer", (("Work Lamps", "Рабочие фары"), [
         ("Standard", "Стандартные"), ("Canopy Lamp Bar", "Балка с фарами на навесе")])),
     ("exhaust_dozer", (None, [

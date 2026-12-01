@@ -79,7 +79,8 @@ public final class Tuning {
 		}
 		if (dozer(spec)) {
 			return switch (slot) {
-				case REAR_BUMPER, SPOILER, BONNET, EXHAUST -> 2;
+				case REAR_BUMPER, BONNET, EXHAUST -> 2;
+				case SPOILER -> 3;
 				case LIVERY -> 4;
 				default -> slot.options();
 			};
@@ -343,8 +344,19 @@ public final class Tuning {
 		return dozer(spec) ? 1 : 1 + WING_DRAG[Slot.SPOILER.of(mods)];
 	}
 
-	public static float armour(long mods) {
-		return ARMOUR[Slot.ARMOUR.of(mods)];
+	/** How much harder than standard the vehicle is to crush. */
+	public static float armour(VehicleSpec spec, long mods) {
+		return ARMOUR[Slot.ARMOUR.of(mods)] * (killdozer(spec, mods) ? 3f : 1f);
+	}
+
+	/** A crawler plated over in steel and concrete: the third choice of its cab guard. */
+	public static boolean killdozer(VehicleSpec spec, long mods) {
+		return dozer(spec) && Slot.SPOILER.of(mods) == 2;
+	}
+
+	/** In emeralds. Plating a crawler costs far more than the wing that has its place on a car's list. */
+	public static int price(VehicleSpec spec, Slot slot, int option) {
+		return dozer(spec) && slot == Slot.SPOILER && option == 2 ? 40 : slot.price(option);
 	}
 
 	/** Opacity of the film on the windows. */

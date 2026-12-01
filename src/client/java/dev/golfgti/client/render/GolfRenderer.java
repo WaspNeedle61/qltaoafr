@@ -14,6 +14,7 @@ import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.util.math.MatrixStack;
@@ -450,6 +451,16 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		CarMesh.setCut(0);
 		matrices.pop();
 		super.render(car, yaw, tickDelta, matrices, vertexConsumers, light);
+		if (this.dispatcher.shouldRenderHitboxes() && !car.isInvisible()) {
+			// With hitboxes shown (F3+B), the outline the vehicle really collides with, beside the square hitbox
+			matrices.push();
+			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-MathHelper.lerpAngleDegrees(tickDelta, car.prevYaw, car.getYaw())));
+			VertexConsumer lines = vertexConsumers.getBuffer(RenderLayer.getLines());
+			for (double[] slice : car.spec.outline) {
+				WorldRenderer.drawBox(matrices, lines, -slice[2], 0.15, slice[0], slice[2], slice[3], slice[1], 1f, 0.55f, 0.1f, 1f);
+			}
+			matrices.pop();
+		}
 	}
 
 	private static void drawTool(String part, MatrixStack.Entry at, CrashDeform crash, VertexConsumer consumer, int light, float r, float g, float b) {

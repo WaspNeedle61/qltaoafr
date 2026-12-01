@@ -1,5 +1,6 @@
 package dev.golfgti.client.mixin;
 
+import dev.golfgti.client.OutlinePick;
 import dev.golfgti.client.render.MirrorRenderer;
 import dev.golfgti.entity.GolfEntity;
 import net.minecraft.client.render.RenderTickCounter;
@@ -26,6 +27,11 @@ public abstract class GameRendererMixin {
 		if (client.player != null && client.player.getVehicle() instanceof GolfEntity) {
 			ci.cancel();
 		}
+	}
+
+	@Inject(method = "updateCrosshairTarget", at = @At("RETURN"))
+	private void golfgti$wholeVehicle(float tickDelta, CallbackInfo ci) {
+		OutlinePick.update(tickDelta);
 	}
 
 	@Inject(method = "renderWorld", at = @At("HEAD"))

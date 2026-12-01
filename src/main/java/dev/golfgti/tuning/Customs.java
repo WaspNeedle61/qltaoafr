@@ -43,7 +43,7 @@ public final class Customs {
 			if (order.option() < 0 || order.option() >= Tuning.options(car.spec, slot) || slot.of(car.getFittedMods()) == order.option()) {
 				return;
 			}
-			price = slot.price(order.option());
+			price = Tuning.price(car.spec, slot, order.option());
 		} else {
 			return;
 		}

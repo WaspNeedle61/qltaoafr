@@ -89,7 +89,7 @@ tint, neon, engine stages named after each vehicle's own engine, brakes, reinfor
 | **Volvo 240 Estate** | the road-car list of the 190 E; the spoiler slot is its **Roof**: roof spoiler, roof rack, roof box |
 | **Land Rover Defender 130** | the Ram's off-road list (bull bar, winch bumper, steps, lift kits, mud tyres); **Load Gear**: roll bar with lamps, cab roof rack with lamps, expedition rack; bonnet: louvred vents or a raised air intake (snorkel) |
 | **Mercedes-Benz 814**, **KrAZ-256B** | chrome bull bar, bull bar with spot lamps, steel bumper; tow coupling or chevron underrun bar; side underrun rails; **Cab Roof**: sun visor with marker lamps, roof light bar, or both; twin chrome air horns; chrome wheel trims, polished alloys or black steel wheels, on the twin rear wheels and the KrAZ's third axle too; one, two or straight-through chrome stacks; **Body Livery**: haulage stripe, hazard chevrons, carbon panels, on the box or the tipper body; heavy-duty springs or a raised chassis; all-terrain or mud-terrain tyres |
-| **Caterpillar D7G** | **Blade**: semi-U wings, a rock guard, or a U blade with both; **Ripper**: three shanks behind the drawbar; **Cab Guard**: forestry sweeps and screens; **Work Lamps**: a lamp bar on the canopy; a tall chrome stack; liveries: black hood, hazard chevrons, contractor stripes. Wheels, wheel colour, tyres, suspension and skirts are not offered: it runs on tracks |
+| **Caterpillar D7G** | **Blade**: semi-U wings, a rock guard, or a U blade with both; **Ripper**: three shanks behind the drawbar; **Cab Guard**: forestry sweeps and screens, or **Killdozer Armour** (40 emeralds): cab, engine and tracks plated over in welded steel with vision slits and camera housings, after the armoured crawler of Granby, Colorado; three times as hard to crush; **Work Lamps**: a lamp bar on the canopy; a tall chrome stack; liveries: black hood, hazard chevrons, contractor stripes. Wheels, wheel colour, tyres, suspension and skirts are not offered: it runs on tracks |
 
 None of the 1.12.0 work has been run in the game: it was checked only by compiling and by offline renders of the meshes.
 
@@ -108,6 +108,20 @@ The workshop comes with two more blocks to build it from: the **Workshop Bay Flo
 bend with it in a crash, and go with the panel they are bolted to.
 
 ![The workbench](docs/customs_workbench.png)
+
+## Collision
+
+Since 1.13.0 every vehicle collides by its own outline, measured from its model in slices half a block long: as wide
+and as tall as the bodywork is at each point from tail to nose, and turned with the vehicle. Before, only a square
+round the cabin was solid, with a few fixed-size feelers for the ends.
+
+- **Walls and ceilings** stop the bonnet, the boot, a lorry's box or a blade where they really are, at their real
+  width and height: a box lorry no longer fits under a three-block lintel, and a dozer's blade is wider than its body.
+- **Creatures and players** can no longer stand inside a bonnet, a boot or a lorry's body: they are eased out.
+- **Pointing**: any part of the vehicle can be used, struck or repaired, not just the cabin.
+- With hitboxes shown (**F3+B**) the outline is drawn in orange beside the game's own square hitbox.
+
+A single block in the way is still climbed, by all vehicles; nobody can stand on a bonnet or in a load bed.
 
 ## The proving ground
 
@@ -158,7 +172,7 @@ driven the same way and has the same ignition, gearbox, lights, fuel, damage, ke
 | Land Rover Defender 130 | 2.5 l turbodiesel, 107 PS | all four | 4 | 36 | flat panels, round lamps, white roof, spare wheel in the load bed; since 1.12.0 modelled in detail inside and out: hinges, vents and badges on the flat panels, a plain dashboard, the ladder frame and coil springs underneath |
 | Mercedes-Benz 814 | 4.0 l turbodiesel, 136 PS | rear, twin wheels | 2 | 54 | black grille panel with the star, box body with a roller shutter; since 1.12.0 modelled in detail inside and out: a cab with its own dials, lettering on the box, chassis, tanks and leaf springs |
 | KrAZ-256B | 14.9 l V8 diesel, 240 hp | 6x4 | 2 | 54 | long bonnet between separate wings, rock body; **R** raises it and tips the load; since 1.12.0 modelled in detail inside and out: painted steel dashboard, brown vinyl, air cleaner and bonnet latches, tipping gear, springs and tanks |
-| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; **R** lowers the blade, which cuts shovel-diggable blocks; since 1.12.0 modelled in detail: slatted radiator guard, engine doors, final drives, tanks on the fenders, ROPS frame, a worn blade with a bolted edge, and a platform with dials, a switch panel and levers |
+| Caterpillar D7G | 10.5 l diesel, 200 hp | tracks | 1 | 9 | three-speed gearbox, turns on the spot; under power it grinds down every breakable block in its way, walls and trees included, and climbs only the earth itself; **R** lowers the blade, which cuts shovel-diggable blocks too; since 1.12.0 modelled in detail: slatted radiator guard, engine doors, final drives, tanks on the fenders, ROPS frame, a worn blade with a bolted edge, and a platform with dials, a switch panel and levers |
 
 ![Tipper body raised](docs/tipper.png)
 

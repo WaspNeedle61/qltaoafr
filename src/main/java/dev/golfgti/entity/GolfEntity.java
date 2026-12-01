@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.FluidBlock;
 import net.minecraft.block.PaneBlock;
 import net.minecraft.block.PlantBlock;
 import net.minecraft.block.TransparentBlock;
@@ -985,6 +986,7 @@ public class GolfEntity extends Entity {
 		} else {
 			serverTick();
 		}
+		keepClear();
 		checkBlockCollision();
 	}
 
@@ -1607,7 +1609,11 @@ public class GolfEntity extends Entity {
 		report(forward, lateral, vertical, roof);
 	}
 
-	private record Smash(float minSpeed, double cost, float bump) {
+	/** @param crush whether a crawler ground it under, as it does anything that is not earth, rather than a car drove through it */
+	private record Smash(float minSpeed, double cost, float bump, boolean crush) {
+		Smash(float minSpeed, double cost, float bump) {
+			this(minSpeed, cost, bump, false);
+		}
 	}
 
 	private static final List<ScreenHandlerType<GenericContainerScreenHandler>> TRUNK_SCREENS = List.of(ScreenHandlerType.GENERIC_9X1, ScreenHandlerType.GENERIC_9X2,
@@ -1652,7 +1658,20 @@ public class GolfEntity extends Entity {
 				return SMASH_GLASS;
 			}
 		}
+		if (crushes() && !state.isIn(BlockTags.SHOVEL_MINEABLE) && !(block instanceof FluidBlock) && !state.isOf(GolfGti.HEADLIGHT_GLOW)) {
+			// Whatever can be broken at all goes under the tracks; the harder it is, the more it holds the machine up
+			float hardness = block.getHardness();
+			return hardness < 0 ? null : new Smash(0.25f, Math.min(0.5, 0.05 + 0.02 * hardness), 0f, true);
+		}
 		return null;
+	}
+
+	/**
+	 * A crawler under power grinds down everything in its way: walls, trees, whatever stands there. Only the earth
+	 * itself it climbs like any ground, until the blade is lowered to cut it.
+	 */
+	public boolean crushes() {
+		return this.spec.tracked && isEngineRunning();
 	}
 
 	/**
@@ -1661,7 +1680,8 @@ public class GolfEntity extends Entity {
 	 */
 	private Vec3d smashThrough(Vec3d motion) {
 		double travel = Math.sqrt(motion.x * motion.x + motion.z * motion.z) * 20;
-		if (travel < (isBladeDown() ? 0.25 : 1)) {
+		boolean crushes = crushes();
+		if (travel < (isBladeDown() || crushes ? 0.25 : 1)) {
 			return motion;
 		}
 		this.smashed.values().removeIf(since -> this.age - since > 40);
@@ -1672,18 +1692,20 @@ public class GolfEntity extends Entity {
 		double cx = getX() + motion.x;
 		double cz = getZ() + motion.z;
 		int bottom = MathHelper.floor(getY() + 0.1);
-		int top = MathHelper.floor(getY() + 1.4);
+		int top = MathHelper.floor(getY() + (crushes ? this.spec.outlineTop : 1.4));
 		double keep = 1;
 		float bump = 0;
 		BlockPos.Mutable pos = new BlockPos.Mutable();
-		int reach = MathHelper.ceil(Math.max(this.spec.nose, -this.spec.tail) + 1.6);
+		int reach = MathHelper.ceil(Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.6);
 		for (int bx = MathHelper.floor(cx - reach); bx <= MathHelper.floor(cx + reach); bx++) {
 			for (int bz = MathHelper.floor(cz - reach); bz <= MathHelper.floor(cz + reach); bz++) {
 				double dx = bx + 0.5 - cx;
 				double dz = bz + 0.5 - cz;
-				// Only what lies within the car's own outline
+				// Only what lies within the car's own outline, with room to spare for a crawler that must not snag
 				double along = dx * fx + dz * fz;
-				if (along > this.spec.nose + (isBladeDown() ? 1.6 : 0.69) || along < this.spec.tail - 0.69 || Math.abs(dx * fz - dz * fx) > this.spec.halfWidth + 0.45) {
+				double[] slice = this.spec.sliceAt(along);
+				if (along > Math.max(this.spec.outlineNose + 0.69, isBladeDown() ? this.spec.nose + 1.6 : 0) || along < this.spec.outlineTail - 0.69
+						|| Math.abs(dx * fz - dz * fx) > slice[2] + (crushes ? 0.7 : 0.45)) {
 					continue;
 				}
 				for (int by = bottom; by <= top; by++) {
@@ -1691,6 +1713,10 @@ public class GolfEntity extends Entity {
 					BlockState state = world.getBlockState(pos);
 					Smash smash = smashable(state);
 					if (smash == null || travel < smash.minSpeed || this.smashed.containsKey(pos)) {
+						continue;
+					}
+					if (smash.crush && by >= getY() + slice[3]) {
+						// Over the blade and the bonnet, the machine passes under it
 						continue;
 					}
 					if (smash == SMASH_EARTH && (along < this.spec.nose - 1.3 || this.speed < 0)) {
@@ -1802,30 +1828,124 @@ public class GolfEntity extends Entity {
 	}
 
 	/**
-	 * The hitbox is a square around the cabin, so the nose and tail get their own collision probes.
-	 * They sit above step height: kerbs and single blocks are climbed, walls stop the car.
+	 * The hitbox is a square around the cabin; everything else of the vehicle meets walls by its outline, slice by
+	 * slice, each as wide and as tall as the bodywork is there and turned with the vehicle. The slices start above
+	 * step height: kerbs and single blocks are climbed, walls stop the car.
 	 */
 	private Vec3d limitByOverhangs(Vec3d motion, double fx, double fz) {
 		if (motion.x == 0 && motion.z == 0) {
 			return motion;
 		}
 		Vec3d horizontal = new Vec3d(motion.x, 0, motion.z);
-		double half = this.spec.probeHalf;
-		for (double offset : this.spec.probes) {
-			double cx = getX() + fx * offset;
-			double cz = getZ() + fz * offset;
-			Box probe = new Box(cx - half, getY() + 1.15, cz - half, cx + half, getY() + 1.5, cz + half);
+		double ax = Math.abs(fx);
+		double az = Math.abs(fz);
+		for (double[] slice : this.spec.outline) {
+			double middle = (slice[0] + slice[1]) / 2;
+			double length = (slice[1] - slice[0]) / 2;
+			// A little narrower than the bodywork, so that a car as wide as a gap still goes through it
+			double half = Math.max(0.3, slice[2] - 0.08);
+			double cx = getX() + fx * middle;
+			double cz = getZ() + fz * middle;
+			double hx = az * half + ax * length;
+			double hz = ax * half + az * length;
+			Box probe = new Box(cx - hx, getY() + 1.15, cz - hz, cx + hx, getY() + Math.max(1.5, slice[3] - 0.08), cz + hz);
 			horizontal = Entity.adjustMovementForCollisions(this, horizontal, probe, getWorld(), List.of());
-			// Turning on the spot can swing a probe into a wall, and a box that already overlaps a block is no
+			// Turning on the spot can swing an end into a wall, and a box that already overlaps a block is no
 			// longer stopped by it. Such an end may back out but not push further in.
-			if (getWorld().getBlockCollisions(this, probe.offset(horizontal).contract(0.08, 0, 0.08)).iterator().hasNext()) {
-				double inward = (horizontal.x * fx + horizontal.z * fz) * Math.signum(offset);
+			double end = Math.abs(middle) < this.spec.width / 2 ? 0 : Math.signum(middle);
+			if (end != 0 && getWorld().getBlockCollisions(this, probe.offset(horizontal).contract(0.08, 0, 0.08)).iterator().hasNext()) {
+				double inward = (horizontal.x * fx + horizontal.z * fz) * end;
 				if (inward > 0) {
-					horizontal = horizontal.subtract(fx * inward * Math.signum(offset), 0, fz * inward * Math.signum(offset));
+					horizontal = horizontal.subtract(fx * inward * end, 0, fz * inward * end);
 				}
 			}
 		}
 		return new Vec3d(horizontal.x, motion.y, horizontal.z);
+	}
+
+	/**
+	 * The bonnet, the boot and a lorry's body lie outside the hitbox, where nothing would stop a creature walking
+	 * through them: whoever is inside the outline is eased out by the shortest way. The server moves creatures, and
+	 * each client its own player.
+	 */
+	private void keepClear() {
+		World world = getWorld();
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double reach = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
+		Box zone = new Box(getX() - reach, getY(), getZ() - reach, getX() + reach, getY() + this.spec.outlineTop, getZ() + reach);
+		for (Entity entity : world.getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !e.noClip && !e.hasVehicle())) {
+			boolean own = entity instanceof PlayerEntity player && player.isMainPlayer();
+			if (entity instanceof PlayerEntity ? !own : world.isClient) {
+				continue;
+			}
+			double dx = entity.getX() - getX();
+			double dz = entity.getZ() - getZ();
+			double r = entity.getWidth() / 2;
+			// The hitbox itself stops whoever walks into the cabin
+			if (Math.abs(dx) < this.spec.width / 2 + r && Math.abs(dz) < this.spec.width / 2 + r) {
+				continue;
+			}
+			double along = dx * fx + dz * fz;
+			double across = dx * fz - dz * fx;
+			double ahead = this.spec.outlineNose + r - along;
+			double behind = along - this.spec.outlineTail + r;
+			if (ahead <= 0 || behind <= 0) {
+				continue;
+			}
+			double[] slice = this.spec.sliceAt(along);
+			double beside = slice[2] + r - Math.abs(across);
+			if (beside <= 0 || entity.getY() >= getY() + slice[3] - 0.2 || entity.getY() + entity.getHeight() <= getY() + 0.25) {
+				continue;
+			}
+			double step = Math.min(0.2, Math.min(beside, Math.min(ahead, behind)));
+			Vec3d out;
+			if (beside <= ahead && beside <= behind) {
+				double side = across < 0 ? -step : step;
+				out = new Vec3d(fz * side, 0, -fx * side);
+			} else {
+				double way = ahead <= behind ? step : -step;
+				out = new Vec3d(fx * way, 0, fz * way);
+			}
+			entity.move(MovementType.SELF, out);
+		}
+	}
+
+	/**
+	 * Where a line of sight first meets the vehicle's outline, as a share of the way from one point to the other,
+	 * or -1 if it passes the vehicle by.
+	 */
+	public double outlineHit(Vec3d from, Vec3d to) {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double[] start = {(from.x - getX()) * fz - (from.z - getZ()) * fx, from.y - getY(), (from.x - getX()) * fx + (from.z - getZ()) * fz};
+		double[] end = {(to.x - getX()) * fz - (to.z - getZ()) * fx, to.y - getY(), (to.x - getX()) * fx + (to.z - getZ()) * fz};
+		double best = -1;
+		for (double[] slice : this.spec.outline) {
+			double[] low = {-slice[2], 0.15, slice[0]};
+			double[] high = {slice[2], slice[3], slice[1]};
+			double enter = 0;
+			double leave = 1;
+			for (int axis = 0; axis < 3 && enter <= leave; axis++) {
+				double run = end[axis] - start[axis];
+				if (Math.abs(run) < 1.0e-9) {
+					if (start[axis] < low[axis] || start[axis] > high[axis]) {
+						leave = -1;
+					}
+					continue;
+				}
+				double a = (low[axis] - start[axis]) / run;
+				double b = (high[axis] - start[axis]) / run;
+				enter = Math.max(enter, Math.min(a, b));
+				leave = Math.min(leave, Math.max(a, b));
+			}
+			if (enter <= leave && (best < 0 || enter < best)) {
+				best = enter;
+			}
+		}
+		return best;
 	}
 
 	@Override
@@ -1990,7 +2110,7 @@ public class GolfEntity extends Entity {
 
 		if (severity >= MIN_IMPACT) {
 			// Crush grows a little faster than speed: about a quarter at 30 km/h, half at 50, total near 85
-			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough * Tuning.armour(getMods()))), 1.25);
+			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough * Tuning.armour(this.spec, getMods()))), 1.25);
 			contactF = -forward / severity;
 			contactL = -lateral / severity;
 			float front = Math.max(0f, contactF);

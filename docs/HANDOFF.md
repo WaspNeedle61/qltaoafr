@@ -350,3 +350,26 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   3 mm, crew_pickup nose by 7 mm, and the Defender's exhaust anchor, now at its side exit). Regenerating the assets
   in this sandbox changes a few hundred pixels in `fleet.png`, `livery_4.png` and two item icons, so they were built
   with another Pillow or numpy; the generators themselves are deterministic.
+
+## 1.13.0: collision by outline, the crawler crushes, Killdozer armour
+
+**Not run in Minecraft**, like everything since 1.9.0: built, and the data checked by script.
+
+- `tools/gen_collision.py` measures each mesh (rods, posts, mirrors and stacks left out) and writes
+  `data/golfgti/collision.json`; `VehicleSpec.outline` holds it as slices `[z0, z1, half width, top]`. **Run it after
+  any change to a vehicle's mesh.** The square hitbox (`width`, `height`) is unchanged and still does the stepping.
+- `GolfEntity.limitByOverhangs` collides every slice with blocks (band from 1.15 up to the slice's top, never less
+  than 1.5; the box is the slice turned to the heading), replacing the fixed `probes`. `keepClear()` eases living
+  things out of the outline (server: creatures; client: its own player). `outlineHit()` is the ray test that
+  `client/OutlinePick` uses, from a new injection at the return of `GameRenderer.updateCrosshairTarget`, to make
+  the whole vehicle the crosshair's target. `GolfRenderer` draws the outline when hitboxes are shown.
+- `GolfEntity.crushes()`: a tracked vehicle with its engine running breaks every block in its outline's way that has
+  a hardness (not fluids, not unbreakable ones), up to the height of the slice over it, through the existing
+  `smashThrough` / `SmashPayload` path, so the mobGriefing rule and build protection still apply. Shovel-mineable
+  ground is exempt unless the blade is down. Cost grows with hardness (`Smash.crush`).
+- Killdozer armour: third option of the dozer's cab guard slot (`mod_spoiler_2`, atlas tile `armour`),
+  `Tuning.killdozer`, `Tuning.price` (40), `Tuning.armour(spec, mods)` x3.
+- To check in the game first: that cars still pass a two-block gap and park against walls without snagging when
+  turning; lorries under lintels; `keepClear` near doors when getting out; using a lorry by its far end; the dozer
+  through a house and a wood (frame rate, drops), and that it still climbs a dirt slope with the blade up; the view
+  from the driver's seat through the armour's slits (eye height was estimated).
