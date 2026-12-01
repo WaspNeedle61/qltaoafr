@@ -41,5 +41,6 @@
   "exhaust_pop": {"subtitle": "subtitles.golfgti.exhaust_pop", "sounds": [{"name": "golfgti:exhaust_pop", "attenuation_distance": 40}]},
   "horn_sport": {"subtitle": "subtitles.golfgti.horn", "sounds": [{"name": "golfgti:horn_sport", "attenuation_distance": 64}]},
   "horn_truck": {"subtitle": "subtitles.golfgti.horn", "sounds": [{"name": "golfgti:horn_truck", "attenuation_distance": 80}]},
-  "horn_classic": {"subtitle": "subtitles.golfgti.horn", "sounds": [{"name": "golfgti:horn_classic", "attenuation_distance": 64}]}
+  "horn_classic": {"subtitle": "subtitles.golfgti.horn", "sounds": [{"name": "golfgti:horn_classic", "attenuation_distance": 64}]},
+  "air_brake": {"subtitle": "subtitles.golfgti.air_brake", "sounds": [{"name": "golfgti:air_brake", "attenuation_distance": 40}]}
 }

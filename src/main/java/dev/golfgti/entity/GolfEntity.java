@@ -1001,6 +1001,7 @@ public class GolfEntity extends Entity {
 			clientTick();
 		} else {
 			serverTick();
+			busTick();
 		}
 		keepClear();
 		checkBlockCollision();
@@ -2198,6 +2199,20 @@ public class GolfEntity extends Entity {
 	}
 
 	// ------------------------------------------------------------------ server
+
+	private boolean atStop = true;
+
+	/** A bus lets its air off as it comes to rest, with its doors opening, and again as it sets off and they shut. */
+	private void busTick() {
+		if (!this.spec.passengerDoors) {
+			return;
+		}
+		boolean still = Math.abs(this.speed) < 0.6f;
+		if (still != this.atStop) {
+			this.atStop = still;
+			playSound(GolfGti.AIR_BRAKE, 1.0f, still ? 1.0f : 1.3f);
+		}
+	}
 
 	private void serverTick() {
 		if (this.age % 20 == 1) {

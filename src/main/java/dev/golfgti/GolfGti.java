@@ -158,6 +158,7 @@ public class GolfGti implements ModInitializer {
 	public static final SoundEvent HORN_SPORT = sound("horn_sport");
 	public static final SoundEvent HORN_TRUCK = sound("horn_truck");
 	public static final SoundEvent HORN_CLASSIC = sound("horn_classic");
+	public static final SoundEvent AIR_BRAKE = sound("air_brake");
 
 	public static final SimpleParticleType EXHAUST = Registry.register(Registries.PARTICLE_TYPE, id("exhaust"), FabricParticleTypes.simple());
 	public static final SimpleParticleType TIRE_SMOKE = Registry.register(Registries.PARTICLE_TYPE, id("tire_smoke"), FabricParticleTypes.simple());
