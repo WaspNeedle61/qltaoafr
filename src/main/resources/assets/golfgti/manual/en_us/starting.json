@@ -1,0 +1,4 @@
+{
+  "title": "Getting started",
+  "text": "# Getting in\nUse a vehicle to get in; the first free seat is the driver's. Sneak ({key:vanilla:sneak}) gets you out. Sneak and use opens the boot or load space.\n\n# Setting off\n1. Press {key:ignition} to start the engine. The starter cranks for a moment; a hurt engine may need several tries.\n2. Release the handbrake with {key:vanilla:jump}.\n3. Put the gear lever in first (see Clutch and gears), or switch shift assist on with {key:auto_shift}.\n4. Hold {key:vanilla:forward} to accelerate, {key:vanilla:back} to brake, {key:vanilla:left} and {key:vanilla:right} to steer.\n\nThe handbrake lever shares the Jump key. On an overturned vehicle Jump heaves it back onto its wheels.\n\nPress {key:key_help} at any time for a list of every key with its current binding. All of them can be rebound under Options > Controls."
+}

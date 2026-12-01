@@ -1,0 +1,4 @@
+{
+  "title": "Bulldozer",
+  "text": "The bulldozer runs on tracks, has three gears and does about 10 km/h flat out. Under power it grinds down every breakable block in its way and climbs only the earth itself.\n\nPress {key:tool} to lower the blade. A lowered blade also cuts blocks that a shovel would dig. The blade obeys the mobGriefing game rule and the driver's permission to change blocks.\n\nThe bulldozer is a one-seater with a small load space. Tracked machines turn by driving one track against the other, so they can turn on the spot."
+}

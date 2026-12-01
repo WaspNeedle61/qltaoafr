@@ -1,5 +1,6 @@
 package dev.golfgti.client.mixin;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.client.render.MirrorRenderer;
 import dev.golfgti.client.render.RollTransform;
 import net.minecraft.util.math.Vec3d;
@@ -55,7 +56,7 @@ public abstract class CameraMixin {
 	private float golfgti$pullBack(float distance) {
 		// Far enough back to see the whole of it, lorries included
 		return this.focusedEntity != null && this.focusedEntity.getVehicle() instanceof GolfEntity car
-				? distance * (1.9f + 0.5f * (float) Math.max(0.0, car.spec.nose - car.spec.tail - 4.73)) : distance;
+				? distance * (1.9f + 0.5f * (float) Math.max(0.0, car.spec.nose - car.spec.tail - 4.73)) * GolfGtiConfig.get().thirdPersonDistance / 100f : distance;
 	}
 
 	@Inject(method = "update", at = @At("TAIL"))
@@ -77,7 +78,7 @@ public abstract class CameraMixin {
 			return;
 		}
 		Quaternionf tilt = RollTransform.of(car, tickDelta);
-		if (tilt != null) {
+		if (tilt != null && GolfGtiConfig.get().cameraRoll) {
 			// Seen from inside, the world turns over with the car
 			this.rotation.premul(tilt);
 			this.horizontalPlane.rotate(tilt);

@@ -1,5 +1,6 @@
 package dev.golfgti.client;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
 import dev.golfgti.tuning.Tuning;
@@ -161,8 +162,14 @@ public final class CarSounds {
 				this.z = this.car.getZ();
 			}
 			float target = this.level.of(this.car);
-			this.volume += (target - this.volume) * 0.5f;
+			this.volume += (target * userVolume() - this.volume) * 0.5f;
 			this.pitch = MathHelper.clamp(this.tone.of(this.car), 0.5f, 2.0f);
+		}
+
+		/** The player's volume setting: cabin ambience and wind have their own, everything else follows the vehicle slider. */
+		private float userVolume() {
+			GolfGtiConfig config = GolfGtiConfig.get();
+			return (this.kind == Kind.CABIN || this.kind == Kind.WIND ? config.cabinVolume : config.vehicleVolume) / 100f;
 		}
 
 		@Override

@@ -75,6 +75,7 @@ public class GolfGtiClient implements ClientModInitializer {
 
 		GolfEntity.clientImpactSender = (forward, lateral, vertical, roof) -> ClientPlayNetworking.send(new CarImpactPayload(forward, lateral, vertical, roof));
 		DriverControls.register();
+		QualityClient.register();
 		RadioPlayer.register();
 		ClientTickEvents.START_CLIENT_TICK.register(GearLever::tick);
 		ClientPreAttackCallback.EVENT.register((client, player, clickCount) -> GearLever.claimsAttack());

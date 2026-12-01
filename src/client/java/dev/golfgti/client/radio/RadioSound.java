@@ -1,5 +1,6 @@
 package dev.golfgti.client.radio;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
 import java.io.IOException;
@@ -50,7 +51,7 @@ public class RadioSound extends MovingSoundInstance {
 	}
 
 	private float loudness() {
-		float level = this.car.getRadioVolume() / (float) GolfEntity.RADIO_MAX_VOLUME;
+		float level = this.car.getRadioVolume() / (float) GolfEntity.RADIO_MAX_VOLUME * GolfGtiConfig.get().radioVolume / 100f;
 		Entity listener = MinecraftClient.getInstance().getCameraEntity();
 		if (listener == null) {
 			return 0f;

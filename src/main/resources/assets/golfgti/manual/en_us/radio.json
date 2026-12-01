@@ -1,0 +1,4 @@
+{
+  "title": "Head unit",
+  "text": "Press {key:radio} in any seat to open the head unit. It plays your own music: put .mp3, .ogg (Vorbis) or .wav files in the golfgti/tracks folder inside the game folder (the head unit has a button that opens it) and press Rescan.\n\nPick a track, skip back and forth, stop, set the volume, shuffle, and click the progress bar to jump. Tracks in a folder of their own form a playlist.\n\nThe music is heard inside the vehicle and, more quietly, by anybody standing near it. On a server other players hear it if they have a file of the same name; otherwise it is sent to them through the server (files up to 16 MB)."
+}

@@ -1,6 +1,7 @@
 package dev.golfgti.client;
 
 import dev.golfgti.GolfGti;
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.entity.GolfEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -24,7 +25,8 @@ public final class DashHud {
 
 	public static void render(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player == null || client.options.hudHidden || !(client.player.getVehicle() instanceof GolfEntity car)
+		GolfGtiConfig config = GolfGtiConfig.get();
+		if (client.player == null || client.options.hudHidden || !config.hud || !(client.player.getVehicle() instanceof GolfEntity car)
 				|| car.getControllingPassenger() != client.player) {
 			return;
 		}
@@ -32,8 +34,12 @@ public final class DashHud {
 		TextRenderer text = client.textRenderer;
 		MatrixStack matrices = context.getMatrices();
 		matrices.push();
-		matrices.translate(context.getScaledWindowWidth() - WIDTH * SCALE - 4, context.getScaledWindowHeight() - HEIGHT * SCALE - 4, 0);
-		matrices.scale(SCALE, SCALE, 1f);
+		float scale = SCALE * config.hudScale / 100f;
+		boolean right = config.hudCorner == GolfGtiConfig.Corner.BOTTOM_RIGHT || config.hudCorner == GolfGtiConfig.Corner.TOP_RIGHT;
+		boolean bottom = config.hudCorner == GolfGtiConfig.Corner.BOTTOM_RIGHT || config.hudCorner == GolfGtiConfig.Corner.BOTTOM_LEFT;
+		// The lamp row and radio line sit above the cluster, so a top corner leaves room for them
+		matrices.translate(right ? context.getScaledWindowWidth() - WIDTH * scale - 4 : 4, bottom ? context.getScaledWindowHeight() - HEIGHT * scale - 4 : 20, 0);
+		matrices.scale(scale, scale, 1f);
 		context.drawTexture(TEXTURE, 0, 0, 0f, 0f, WIDTH, HEIGHT, 256, 256);
 
 		boolean ignitionOn = car.getEngineState() != GolfEntity.ENGINE_OFF;
@@ -106,8 +112,9 @@ public final class DashHud {
 		if (car.hasSwitch(GolfEntity.F_AUTO_SHIFT)) {
 			context.drawCenteredTextWithShadow(text, Text.translatable("golfgti.hud.auto"), 128, 50, 0xFF60DC5A);
 		}
-		context.drawCenteredTextWithShadow(text, Integer.toString(Math.round(kmh)), 198, 84, 0xFFE8E8E0);
-		context.drawCenteredTextWithShadow(text, String.format("%06.1f km", car.getOdometer()), 58, 84, 0xFFA8A8B0);
+		boolean mph = config.units == GolfGtiConfig.Units.MPH;
+		context.drawCenteredTextWithShadow(text, Integer.toString(Math.round(mph ? kmh * 0.621371f : kmh)), 198, 84, 0xFFE8E8E0);
+		context.drawCenteredTextWithShadow(text, mph ? String.format("%06.1f mi", car.getOdometer() * 0.621371f) : String.format("%06.1f km", car.getOdometer()), 58, 84, 0xFFA8A8B0);
 		if (!car.getRadioTrack().isEmpty()) {
 			String playing = text.trimToWidth(dev.golfgti.client.radio.TrackLibrary.displayName(car.getRadioTrack()), 160);
 			context.drawTextWithShadow(text, Text.translatable("golfgti.radio.now_playing", playing), 4, -11, 0xFFFFB84A);

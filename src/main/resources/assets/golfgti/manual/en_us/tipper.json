@@ -1,0 +1,4 @@
+{
+  "title": "Dump truck (tipper)",
+  "text": "The dump truck has a body that tips. Press {key:tool} to raise the body and tip the load, and again to lower it.\n\nThe truck is longer than its hitbox: get in and hit it at the cab. Like every vehicle it drives with the same ignition, gearbox and lights, but it is heavy and slow, and takes a wide circle.\n\nThe load and the way it is carried are being extended; see the key help ({key:key_help}) for the keys the truck you are driving has."
+}

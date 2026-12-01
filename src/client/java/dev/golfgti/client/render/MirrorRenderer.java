@@ -1,5 +1,6 @@
 package dev.golfgti.client.render;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
@@ -136,6 +137,10 @@ public final class MirrorRenderer {
 			return;
 		}
 		frame++;
+		GolfGtiConfig.Mirrors quality = GolfGtiConfig.get().mirrors;
+		if (quality == GolfGtiConfig.Mirrors.OFF || quality == GolfGtiConfig.Mirrors.REDUCED && (frame & 1) == 1) {
+			return;
+		}
 		MinecraftClient client = MinecraftClient.getInstance();
 		GolfEntity golf = occupied(client);
 		if (golf != car) {

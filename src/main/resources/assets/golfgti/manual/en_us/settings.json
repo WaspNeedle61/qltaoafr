@@ -1,0 +1,4 @@
+{
+  "title": "Settings and help",
+  "text": "# Key help\nHold {key:key_help} (or press it once, depending on your setting) for an overlay listing every key with its current binding. Inside a vehicle it shows only the keys that vehicle has.\n\n# Manual\n{key:manual} opens this manual at any time.\n\n# Settings\n{key:settings} opens the settings: speed units, the instrument cluster (on/off, size, corner), the third-person camera distance and roll, the volume of the engine, the cabin and the radio, the mirrors, skid marks, smoke, debris and rain on the windscreen, and the key help and first-drive hints. They are saved in config/golfgti.json."
+}
