@@ -234,7 +234,7 @@ block, jack and spare wheel, workbench), head unit playlists, seek bar and strea
   creative; the captured audio shows the workshop sounds playing. Not checked: how the performance parts feel on the
   road (the multipliers are applied in `simulate()` but nobody has driven them), the turbo and exhaust sounds while
   driving, the three horns, custom parts on a crashed or torn car, a second client, and the sounds by ear.
-- Known gaps: wreckage of a torn-off custom bumper is drawn as the standard one; rim colour on the standard alloys
+- Known gaps: wreckage of a torn-off custom bumper is drawn as the standard one (closed in 1.14.0); rim colour on the standard alloys
   tints the whole rim; the order sheet is laid out for GUI scales 2 and 3 at 16:9.
 
 ## 1.9.0: the Porsche 944 in detail, and in the workshop
@@ -384,3 +384,17 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
 - `shuntOtherCars` finds the vehicle that was struck by its outline, so hitting a lorry's tail damages and shoves it.
 - Not run in Minecraft. To check: nose to tail contact between two cars, a car against the side and the tail of a
   lorry, two cars side by side in adjacent parking bays (they must not lock together), crash damage on both.
+
+## 1.14.0: ragged shell tears (Golf only)
+
+- `client/render/ShellTear.java` replaces the plane cuts in `CarMesh`: the skin and trim are cut into fine strips
+  along a wandering, slanted line around each of the spec's `cuts`, and curled lips of metal (faces marked `LIP`)
+  are added along every cut, drawn only where the tear is bare. Glass is not cut; a pane goes with one section.
+- Six variants. `GolfRenderer` picks one from the car's UUID hash (`CarMesh.setTear`); `DebrisEntity` carries that
+  seed and the car's fitted-mods mask (set in `GolfEntity` where wreckage is thrown, saved as `Tear` and `Mods`),
+  so wreckage shows the matching edge and `DebrisRenderer` draws custom bumpers, bonnet and hatch/spoiler on it.
+- The fleet has no `cuts` and is untouched.
+- Checked only with an offline render of the real tear code on the Golf mesh (`docs/torn_ragged.png`). Not run in
+  Minecraft. To check: front, rear and roof torn off on two different Golfs (edges should differ), the wreckage
+  edge matching the car's, no holes in the remaining shell, custom bumpers and spoiler on torn-off clips, wreckage
+  from an older world (no seed saved: standard parts).

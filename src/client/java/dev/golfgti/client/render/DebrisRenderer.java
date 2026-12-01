@@ -2,6 +2,8 @@ package dev.golfgti.client.render;
 
 import dev.golfgti.entity.DebrisEntity;
 import dev.golfgti.entity.GolfEntity;
+import dev.golfgti.entity.VehicleSpec;
+import dev.golfgti.tuning.Tuning;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
@@ -36,6 +38,7 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 	@Override
 	public void render(DebrisEntity debris, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
 		CarMesh.select(debris.getModel());
+		CarMesh.setTear(debris.getTear());
 		Identifier texture = CarMesh.texture();
 		Identifier paint = CarMesh.paint();
 		int kind = debris.getKind();
@@ -73,9 +76,15 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 			float green = MathHelper.lerp(charred, (color >> 8 & 255) / 255f, GolfRenderer.SOOT);
 			float blue = MathHelper.lerp(charred, (color & 255) / 255f, GolfRenderer.SOOT);
 			// No culling here: a panel on the ground is seen from behind as often as from the front
-			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(paint)), light, NO_OVERLAY, red, green, blue, 1f);
-			CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
-			CarMesh.draw(name, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+			String custom = fitted(debris, name);
+			if (custom == null || !replaces(name)) {
+				CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(paint)), light, NO_OVERLAY, red, green, blue, 1f);
+				CarMesh.draw(name + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.draw(name, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+			}
+			if (custom != null) {
+				drawFitted(custom, entry, vertexConsumers, light, red, green, blue, dull);
+			}
 			if (kind == DebrisEntity.DOOR_L || kind == DebrisEntity.DOOR_R) {
 				// A door takes its mirror with it
 				CarMesh.draw(kind == DebrisEntity.DOOR_L ? "mirror_l" : "mirror_r", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
@@ -86,6 +95,35 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		}
 		matrices.pop();
 		super.render(debris, yaw, tickDelta, matrices, vertexConsumers, light);
+	}
+
+	/**
+	 * What the customs workshop had fitted to a panel of a Golf, which comes off with it: a bumper of the
+	 * workshop's in place of the standard one, the spoiler on the tailgate, the vents or scoop on the bonnet.
+	 */
+	private static String fitted(DebrisEntity debris, String panel) {
+		if (!debris.getModel().equals(VehicleSpec.GOLF.id)) {
+			return null;
+		}
+		long mods = debris.getMods();
+		String part = switch (panel) {
+			case "bumper_front" -> "mod_bumper_front_" + Tuning.Slot.FRONT_BUMPER.of(mods);
+			case "bumper_rear" -> "mod_bumper_rear_" + Tuning.Slot.REAR_BUMPER.of(mods);
+			case "hatch" -> "mod_spoiler_" + Tuning.Slot.SPOILER.of(mods);
+			case "bonnet" -> "mod_bonnet_" + Tuning.Slot.BONNET.of(mods);
+			default -> null;
+		};
+		return part != null && (CarMesh.has(part) || CarMesh.has(part + "_paint")) ? part : null;
+	}
+
+	/** The workshop's bumpers take the place of the standard ones; the rest is fitted to the panel. */
+	private static boolean replaces(String panel) {
+		return panel.startsWith("bumper_");
+	}
+
+	private static void drawFitted(String part, MatrixStack.Entry entry, VertexConsumerProvider vertexConsumers, int light, float red, float green, float blue, float dull) {
+		CarMesh.draw(part + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.CUSTOMS_PAINT)), light, NO_OVERLAY, red, green, blue, 1f);
+		CarMesh.draw(part, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.CUSTOMS)), light, NO_OVERLAY, dull, dull, dull, 1f);
 	}
 
 	private final CrashDeform deform = new CrashDeform();
@@ -107,8 +145,12 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		CarMesh.setOnly(section);
 		VertexConsumer paint = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.paint()));
 		CarMesh.draw("body_paint", entry, paint, light, NO_OVERLAY, red, green, blue, 1f);
+		String[] custom = new String[panels.length];
+		boolean[] standard = new boolean[panels.length];
 		for (int i = 0; i < panels.length; i++) {
-			if ((gone & bits[i]) == 0) {
+			custom[i] = (gone & bits[i]) == 0 ? fitted(debris, panels[i]) : null;
+			standard[i] = (gone & bits[i]) == 0 && (custom[i] == null || !replaces(panels[i]));
+			if (standard[i]) {
 				CarMesh.draw(panels[i] + "_paint", entry, paint, light, NO_OVERLAY, red, green, blue, 1f);
 			}
 		}
@@ -116,7 +158,7 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		CarMesh.draw("body_paint", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		CarMesh.draw("body", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		for (int i = 0; i < panels.length; i++) {
-			if ((gone & bits[i]) == 0) {
+			if (standard[i]) {
 				CarMesh.draw(panels[i] + "_paint", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 				CarMesh.draw(panels[i], entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
@@ -125,8 +167,14 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 			CarMesh.draw("exhaust", entry, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		CarMesh.setOnly(0);
+		for (String part : custom) {
+			if (part != null) {
+				drawFitted(part, entry, vertexConsumers, light, red, green, blue, dull);
+			}
+		}
 		CarMesh.setDeform(null);
 		// The wheels that went with it
+		solid = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture));
 		String wheel = charred > 0.6f && CarMesh.has("wheel_bare") ? "wheel_bare" : "wheel";
 		for (int i = section == CarMesh.SECTION_FRONT ? 0 : 2; section != CarMesh.SECTION_ROOF && i < (section == CarMesh.SECTION_FRONT ? 2 : 4); i++) {
 			if ((gone & GolfEntity.P_WHEEL << i) != 0) {

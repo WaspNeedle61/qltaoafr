@@ -254,6 +254,13 @@ hit or shove along. What is left can lose all three and be nothing but a floor, 
 
 ![The sections the Golf can lose](docs/torn_sections.png)
 
+Since 1.14.0 the sections no longer part along ruled lines. The shell rips along a ragged, slanted line that wanders
+round the body, the sheet metal is left curled at the edge, and no two Golfs tear alike (each car tears one of six
+ways, and its wreckage shows the matching edge). Glass panes go whole with one section. Custom bumpers, bonnets and
+spoilers are kept on the wreckage.
+
+![A ragged tear behind the doors](docs/torn_ragged.png)
+
 | What happens | What it takes |
 | --- | --- |
 | Front clip torn off | a head-on hit at about 100 km/h, or at 55 km/h into a nose that is already a write-off |

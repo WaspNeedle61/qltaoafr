@@ -57,6 +57,9 @@ public class DebrisEntity extends Entity {
 	/** For a section of the shell: the car's broken parts when it tore off, and how the car was crushed. */
 	private static final TrackedData<Integer> SHELL_PARTS = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Long> CRUSH = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.LONG);
+	/** Of the car it came off: the number by which its shell tears, and what the customs workshop had fitted. */
+	private static final TrackedData<Integer> TEAR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Long> MODS = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.LONG);
 
 	private int lerpSteps;
 	private double lerpX;
@@ -88,6 +91,8 @@ public class DebrisEntity extends Entity {
 		builder.add(CHARRED, 0f);
 		builder.add(SHELL_PARTS, 0);
 		builder.add(CRUSH, 0L);
+		builder.add(TEAR, 0);
+		builder.add(MODS, 0L);
 	}
 
 	@Override
@@ -131,6 +136,19 @@ public class DebrisEntity extends Entity {
 		playSound(SoundEvents.ENTITY_ITEM_PICKUP, 0.6f, 0.7f);
 		discard();
 		return ActionResult.CONSUME;
+	}
+
+	public void setOrigin(int tear, long mods) {
+		this.dataTracker.set(TEAR, tear);
+		this.dataTracker.set(MODS, mods);
+	}
+
+	public int getTear() {
+		return this.dataTracker.get(TEAR);
+	}
+
+	public long getMods() {
+		return this.dataTracker.get(MODS);
 	}
 
 	public void setShell(int parts, long crush) {
@@ -261,6 +279,8 @@ public class DebrisEntity extends Entity {
 		nbt.putString("Model", getModel());
 		nbt.putInt("ShellParts", getShellParts());
 		nbt.putLong("Crush", getCrush());
+		nbt.putInt("Tear", getTear());
+		nbt.putLong("Mods", getMods());
 		nbt.putInt("Color", getColor());
 		nbt.putFloat("Charred", getCharred());
 		nbt.putInt("Age", this.age);
@@ -270,6 +290,7 @@ public class DebrisEntity extends Entity {
 	protected void readCustomDataFromNbt(NbtCompound nbt) {
 		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"), VehicleSpec.byId(nbt.getString("Model")));
 		setShell(nbt.getInt("ShellParts"), nbt.getLong("Crush"));
+		setOrigin(nbt.getInt("Tear"), nbt.getLong("Mods"));
 		this.age = nbt.getInt("Age");
 	}
 }

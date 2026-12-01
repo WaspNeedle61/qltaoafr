@@ -162,6 +162,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	@Override
 	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
 		CarMesh.select(car);
+		CarMesh.setTear(car.getUuid().hashCode());
 		Identifier texture = CarMesh.texture();
 		matrices.push();
 		float heave = applyBodyFrame(car, tickDelta, matrices);

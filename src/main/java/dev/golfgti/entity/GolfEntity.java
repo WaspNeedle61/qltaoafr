@@ -2474,6 +2474,7 @@ public class GolfEntity extends Entity {
 	private void throwDebris(int kind, double lx, double ly, double lz, Vec3d thrown, float force, float charred) {
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, getWorld());
 		debris.setup(kind, getColor(), charred, this.spec);
+		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		Vec3d at = toWorld(lx, ly + 0.2, lz);
 		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
 		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
@@ -2705,6 +2706,7 @@ public class GolfEntity extends Entity {
 		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, world);
 		debris.setup(kind, getColor(), getChar(), this.spec);
+		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		debris.setShell(record, crush);
 		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw(), 0f);
 		debris.setVelocity(thrown.x * 0.8 + out.x * 0.14 * force, (section == P_ROOF ? 0.42 : 0.14) * force, thrown.z * 0.8 + out.z * 0.14 * force);

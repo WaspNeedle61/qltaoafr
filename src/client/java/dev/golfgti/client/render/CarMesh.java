@@ -51,8 +51,10 @@ public final class CarMesh {
 		boolean customsToolFront;
 		/** What is in the bonnet slot stands on the cab roof or a canopy, on the body, rather than on the bonnet. */
 		boolean customsRoof;
-		/** Per part, the section of the shell each quad belongs to. */
-		final Map<String, byte[]> sections = new HashMap<>();
+		/** The shell's three parts cut up along its tear lines, once for each way it can tear; null if it does not. */
+		Map<String, float[]>[] tears;
+		/** For each of those arrays, the section of the shell each quad belongs to or the marking of a torn lip. */
+		final Map<float[], byte[]> sectionsOf = new java.util.IdentityHashMap<>();
 		/** Per section: its middle, and the height of its lowest point. */
 		final Map<Integer, float[]> sectionCentres = new HashMap<>();
 	}
@@ -89,7 +91,9 @@ public final class CarMesh {
 	/** Sections left out of what is drawn, or the one section that alone is drawn. */
 	private static int cut;
 	private static int only;
-	private static String sectionPart;
+	private static float[] sectionData;
+	/** The shell parts of the variant by which the car being drawn tears. */
+	private static Map<String, float[]> torn = Map.of();
 	private static byte[] sectionOf;
 
 	private static CrashDeform deform;
@@ -129,13 +133,22 @@ public final class CarMesh {
 				LOGGER.error("Could not load car mesh {}", location, e);
 			}
 			if (model.cuts != null) {
-				// Long faces, such as the roof skin, are cut where the shell parts so that each piece goes with its section
-				for (String name : new String[] {"body_paint", "body", "glass"}) {
-					float[] data = model.parts.get(name);
-					if (data != null) {
-						model.parts.put(name, split(split(data, model.cuts[0]), model.cuts[1]));
+				// The shell is cut where it parts, so that each piece goes with its section: along ragged lines,
+				// and differently for each of a few variants
+				@SuppressWarnings("unchecked")
+				Map<String, float[]>[] tears = new Map[ShellTear.VARIANTS];
+				for (int variant = 0; variant < tears.length; variant++) {
+					tears[variant] = new HashMap<>();
+					for (String name : new String[] {"body_paint", "body", "glass"}) {
+						float[] data = model.parts.get(name);
+						if (data != null) {
+							ShellTear.Torn torn = ShellTear.tear(name, data, model.cuts, variant);
+							tears[variant].put(name, torn.data());
+							model.sectionsOf.put(torn.data(), torn.sections());
+						}
 					}
 				}
+				model.tears = tears;
 			}
 			MODELS.put(spec.id, model);
 			use(model);
@@ -206,55 +219,21 @@ public final class CarMesh {
 			CrashDeform.setBounds(model.nose, model.tail, model.width, crumple != null ? crumple[0] : 0.75f, crumple != null ? crumple[1] : -1.35f, crumple != null ? crumple[2] : 1.12f);
 		}
 		WindscreenRain.reload();
-		sectionPart = null;
+		sectionData = null;
+		torn = model.tears != null ? model.tears[0] : Map.of();
 	}
 
-	/** Cuts in two every quad that a plane across the car passes through between its opposite edges. */
-	private static float[] split(float[] data, float plane) {
-		float[] out = new float[data.length * 2];
-		int n = 0;
-		for (int q = 0; q + QUAD_FLOATS <= data.length; q += QUAD_FLOATS) {
-			int first = -1;
-			int ahead = 0;
-			for (int v = 0; v < 4; v++) {
-				boolean here = data[q + v * 5 + 2] > plane;
-				ahead += here ? 1 : 0;
-				// The corner that starts a pair lying on one side, the one before it being on the other
-				if (here == data[q + (v + 1) % 4 * 5 + 2] > plane && here != data[q + (v + 3) % 4 * 5 + 2] > plane) {
-					first = v;
-				}
-			}
-			int a = q + first * 5;
-			int b = q + (first + 1) % 4 * 5;
-			int c = q + (first + 2) % 4 * 5;
-			int d = q + (first + 3) % 4 * 5;
-			float tb = ahead == 2 && first >= 0 ? (plane - data[b + 2]) / (data[c + 2] - data[b + 2]) : 0f;
-			float td = ahead == 2 && first >= 0 ? (plane - data[d + 2]) / (data[a + 2] - data[d + 2]) : 0f;
-			if (ahead != 2 || first < 0 || tb < 0.03f || tb > 0.97f || td < 0.03f || td > 0.97f) {
-				System.arraycopy(data, q, out, n, QUAD_FLOATS);
-				n += QUAD_FLOATS;
-				continue;
-			}
-			// a, b, the cut between b and c, the cut between d and a; then the other half
-			for (int k = 0; k < 5; k++) {
-				float p = data[b + k] + (data[c + k] - data[b + k]) * tb;
-				float r = data[d + k] + (data[a + k] - data[d + k]) * td;
-				out[n + k] = data[a + k];
-				out[n + 5 + k] = data[b + k];
-				out[n + 10 + k] = p;
-				out[n + 15 + k] = r;
-				out[n + QUAD_FLOATS + k] = r;
-				out[n + QUAD_FLOATS + 5 + k] = p;
-				out[n + QUAD_FLOATS + 10 + k] = data[c + k];
-				out[n + QUAD_FLOATS + 15 + k] = data[d + k];
-			}
-			for (int k = 20; k < QUAD_FLOATS; k++) {
-				out[n + k] = data[q + k];
-				out[n + QUAD_FLOATS + k] = data[q + k];
-			}
-			n += 2 * QUAD_FLOATS;
-		}
-		return java.util.Arrays.copyOf(out, n);
+	/**
+	 * Chooses by which of its ragged lines the shell of the selected car parts: the same for one car and the
+	 * wreckage torn off it, whatever number identifies them.
+	 */
+	public static void setTear(int seed) {
+		torn = current.tears != null ? current.tears[Math.floorMod(seed, current.tears.length)] : Map.of();
+	}
+
+	private static float[] part(String name) {
+		float[] data = torn.get(name);
+		return data != null ? data : parts.get(name);
 	}
 
 	/** Leaves the given sections of the shell out of everything drawn from now on; 0 draws it whole again. */
@@ -269,31 +248,32 @@ public final class CarMesh {
 		cut = 0;
 	}
 
-	/** Whether a quad is left out by {@link #setCut} or {@link #setOnly}. */
+	/** Whether a quad is left out by {@link #setCut} or {@link #setOnly}, or is a torn lip whose tear has not opened. */
 	private static boolean hidden(String part, float[] data, int q) {
-		if ((cut | only) == 0 || current.cuts == null) {
+		if (current.tears == null) {
 			return false;
 		}
-		if (!part.equals(sectionPart)) {
-			sectionPart = part;
-			sectionOf = current.sections.computeIfAbsent(part, key -> sections(key, data));
+		if (data != sectionData) {
+			sectionData = data;
+			sectionOf = current.sectionsOf.get(data);
+		}
+		if (sectionOf == null) {
+			return false;
 		}
 		int section = sectionOf[q / QUAD_FLOATS];
-		return only != 0 ? section != only : (section & cut) != 0;
-	}
-
-	private static byte[] sections(String part, float[] data) {
-		float[] cuts = current.cuts;
-		byte[] out = new byte[data.length / QUAD_FLOATS];
-		// Only the shell has a roof to lose: its skin and glass above the waist, its trim above the heads
-		float roof = part.equals("body_paint") || part.equals("glass") ? cuts[2] : part.equals("body") ? cuts[3] : Float.MAX_VALUE;
-		for (int i = 0; i < out.length; i++) {
-			int q = i * QUAD_FLOATS;
-			float y = (data[q + 1] + data[q + 6] + data[q + 11] + data[q + 16]) / 4f;
-			float z = (data[q + 2] + data[q + 7] + data[q + 12] + data[q + 17]) / 4f;
-			out[i] = (byte) (z > cuts[0] ? SECTION_FRONT : z < cuts[1] ? SECTION_REAR : y > roof ? SECTION_ROOF : 0);
+		if ((section & ShellTear.LIP) != 0) {
+			int owner = section & 7;
+			int tear = section >> 3 & 7;
+			if (only != 0) {
+				return owner != only;
+			}
+			// On the car: its own side of a tear whose other side has gone
+			return owner == tear || (tear & cut) == 0 || (owner & cut) != 0;
 		}
-		return out;
+		if ((cut | only) == 0) {
+			return false;
+		}
+		return only != 0 ? section != only : (section & cut) != 0;
 	}
 
 	/** The middle of a section of the shell, and in the fourth place the height of its lowest point. */
@@ -301,11 +281,12 @@ public final class CarMesh {
 		return current.sectionCentres.computeIfAbsent(section, key -> {
 			float[] lo = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
 			float[] hi = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-			float[] data = parts.get("body_paint");
-			if (data == null || current.cuts == null) {
+			// By the first variant, so that wreckage lies the same however it tore
+			float[] data = current.tears != null ? current.tears[0].get("body_paint") : null;
+			byte[] of = data != null ? current.sectionsOf.get(data) : null;
+			if (of == null) {
 				return new float[] {0f, 0.5f, 0f, 0f};
 			}
-			byte[] of = sections("body_paint", data);
 			for (int i = 0; i < of.length; i++) {
 				if (of[i] != key) {
 					continue;
@@ -364,7 +345,7 @@ public final class CarMesh {
 		float tail = 0;
 		float width = 0;
 		for (String name : new String[] {"body_paint", "bumper_front", "bumper_rear"}) {
-			float[] data = parts.get(name);
+			float[] data = part(name);
 			if (data == null) {
 				continue;
 			}
@@ -384,7 +365,7 @@ public final class CarMesh {
 			bounds[1] = bounds[3] = -Float.MAX_VALUE;
 		}
 		for (String name : GLASS_PARTS) {
-			float[] glass = parts.get(name);
+			float[] glass = part(name);
 			if (glass == null) {
 				continue;
 			}
@@ -426,7 +407,7 @@ public final class CarMesh {
 
 	/** The four corners of a part that is a single quad, bent by the current deformation, and its texture corners. */
 	public static boolean corners(String part, float[] positions, float[] uvs) {
-		float[] data = parts.get(part);
+		float[] data = part(part);
 		if (data == null || data.length < QUAD_FLOATS) {
 			return false;
 		}
@@ -488,7 +469,7 @@ public final class CarMesh {
 	public static final int OVER_ROOF = 6;
 
 	public static void drawOverlay(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int kind, float r, float g, float b, float a) {
-		float[] data = parts.get(part);
+		float[] data = part(part);
 		if (data == null) {
 			return;
 		}
@@ -554,7 +535,7 @@ public final class CarMesh {
 
 	/** Draws the quads of a part that lie in the given quadrants of the car. */
 	private static void draw(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float r, float g, float b, float a, int quadrants, boolean noBumperLamps) {
-		float[] data = parts.get(part);
+		float[] data = part(part);
 		if (data == null || quadrants == 0) {
 			return;
 		}
@@ -586,7 +567,7 @@ public final class CarMesh {
 	}
 
 	public static void drawGlass(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float shade, float alpha, int panes, boolean cracks) {
-		float[] data = parts.get(part);
+		float[] data = part(part);
 		if (data == null || panes == 0) {
 			return;
 		}
@@ -615,7 +596,7 @@ public final class CarMesh {
 	 * part. Each vertex gets its own opacity from where it is on the car; the texture is mapped by position.
 	 */
 	public static void drawGrime(String part, MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, int kind, float a, float b, float c) {
-		float[] data = parts.get(part);
+		float[] data = part(part);
 		if (data == null) {
 			return;
 		}
@@ -662,7 +643,7 @@ public final class CarMesh {
 	 * {@code sag} below where its tread would be. Returns false if the mesh has no separate tyre.
 	 */
 	public static boolean drawFlatTyre(MatrixStack.Entry entry, VertexConsumer consumer, int light, int overlay, float spin, float sag, float shade) {
-		float[] data = parts.get("tyre");
+		float[] data = part("tyre");
 		if (data == null) {
 			return false;
 		}
