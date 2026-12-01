@@ -2,12 +2,14 @@ package dev.golfgti.entity;
 
 import dev.golfgti.GolfGti;
 import dev.golfgti.net.CarActionPayload;
+import dev.golfgti.tuning.Tuning;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CrashFxPayload;
 import java.util.UUID;
 import java.util.HashMap;
 import dev.golfgti.net.CarStatePayload;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +20,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.FluidBlock;
 import net.minecraft.block.PaneBlock;
 import net.minecraft.block.PlantBlock;
 import net.minecraft.block.TransparentBlock;
@@ -128,6 +131,8 @@ public class GolfEntity extends Entity {
 	public static final int L_MIRROR_R = 1 << 7;
 	public static final int L_EXHAUST_HANGING = 1 << 8;
 	public static final int L_EXHAUST_LOST = 1 << 9;
+	public static final int L_DOOR_RL = 1 << 10;
+	public static final int L_DOOR_RR = 1 << 11;
 
 	/** What the tyres are running on. */
 	public enum Surface {
@@ -202,6 +207,9 @@ public class GolfEntity extends Entity {
 	public static final int P_REAR_CLIP = 1 << 26;
 	public static final int P_ROOF = 1 << 27;
 	public static final int P_SHELL = P_FRONT_CLIP | P_REAR_CLIP | P_ROOF;
+	// The back doors of a four-door car; see rearDoors()
+	public static final int P_DOOR_RL = 1 << 28;
+	public static final int P_DOOR_RR = 1 << 29;
 	private static final int P_WITH_FRONT = P_BONNET | P_BUMPER_F | P_WHEEL | P_WHEEL << 1 | P_HEAD_L | P_HEAD_R | P_RADIATOR;
 	private static final int P_WITH_REAR = P_HATCH | P_BUMPER_R | P_WHEEL << 2 | P_WHEEL << 3 | P_TAIL_L | P_TAIL_R | P_REAR_GLASS;
 
@@ -265,6 +273,8 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> SCRAPES = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** Fastened seat belts, one bit per seat. */
 	private static final TrackedData<Integer> BELTS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** What the customs workshop has fitted, packed as {@link Tuning} has it. */
+	private static final TrackedData<Long> MODS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.LONG);
 	public static final int SCRAPE_ROOF = 0;
 	public static final int SCRAPE_LEFT = 1;
 	public static final int SCRAPE_RIGHT = 2;
@@ -389,6 +399,14 @@ public class GolfEntity extends Entity {
 	public float bodyRoll;
 	public float prevBodyRoll;
 	public double visualY = Double.NaN;
+	/** Client only: fittings and paint shown instead of the real ones while the workshop's order sheet is open. */
+	public boolean previewing;
+	public long previewMods;
+	public int previewColor = -1;
+	private float boost;
+	private float lastThrottle;
+	private int popTicks;
+	private float boostPeak;
 	public double prevVisualY;
 	public float terrainPitch;
 	public float prevTerrainPitch;
@@ -406,10 +424,10 @@ public class GolfEntity extends Entity {
 	private float heaveVel;
 	private boolean wasOnGround = true;
 	private float lastVy;
-	/** Opening angle of the loose bonnet, left door, right door and tailgate, in degrees. */
-	public final float[] flap = new float[4];
-	public final float[] prevFlap = new float[4];
-	private final float[] flapVel = new float[4];
+	/** Opening angle of the loose bonnet, left door, right door, tailgate and the two back doors, in degrees. */
+	public final float[] flap = new float[6];
+	public final float[] prevFlap = new float[6];
+	private final float[] flapVel = new float[6];
 	private boolean wasSignalling;
 	private float animSpeed;
 
@@ -451,6 +469,7 @@ public class GolfEntity extends Entity {
 		builder.add(DIRT, 0f);
 		builder.add(SCRAPES, 0);
 		builder.add(BELTS, 0);
+		builder.add(MODS, 0L);
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -481,7 +500,75 @@ public class GolfEntity extends Entity {
 	}
 
 	public int getColor() {
+		return this.previewing && this.previewColor >= 0 ? this.previewColor : this.dataTracker.get(COLOR);
+	}
+
+	/** The workshop's fittings; on the client, while its order sheet is open, the ones being tried on. */
+	public long getMods() {
+		return this.previewing ? this.previewMods : this.dataTracker.get(MODS);
+	}
+
+	/** What is really fitted, whatever is being tried on. */
+	public long getFittedMods() {
+		return this.dataTracker.get(MODS);
+	}
+
+	public int getFittedColor() {
 		return this.dataTracker.get(COLOR);
+	}
+
+	public int mod(Tuning.Slot slot) {
+		return slot.of(getMods());
+	}
+
+	public void fit(Tuning.Slot slot, int option) {
+		this.dataTracker.set(MODS, slot.with(this.dataTracker.get(MODS), option));
+	}
+
+	public void respray(int color) {
+		this.dataTracker.set(COLOR, color & 0xFFFFFF);
+		// A respray covers the scrapes
+		this.dataTracker.set(SCRAPES, 0);
+	}
+
+	/**
+	 * What the workshop charges to put the vehicle right, in emeralds: dents, torn-off panels and sections, glass,
+	 * tyres, the engine and burnt paint; 0 if there is nothing to do. Reckoned from what clients know too.
+	 */
+	public int repairCost() {
+		int parts = getParts() & ~P_FIRE;
+		if (this.dataTracker.get(DAMAGE) == 0L && parts == 0 && getLoose() == 0 && getEngineHealth() >= 1f && getChar() <= 0f) {
+			// Sound, but perhaps due a service: scraped paint, worn tyres or pads
+			return this.dataTracker.get(SCRAPES) != 0 || getTyreWear() > 0.3f || getPadWear() > 0.3f ? 1 : 0;
+		}
+		float cost = 2f + 10f * getBodyDamage() + 8f * (1f - getEngineHealth()) + 0.5f * Integer.bitCount(parts) + 0.25f * Integer.bitCount(getLoose())
+				+ 4f * Integer.bitCount(parts & P_SHELL) + 12f * getChar();
+		return MathHelper.clamp(MathHelper.ceil(cost), 2, 48);
+	}
+
+	/** The workshop's repair: everything bent, broken, torn off, worn or burnt is made good, and the car is washed. */
+	public void workshopRepair() {
+		setZones(new float[ZONES]);
+		this.dataTracker.set(PARTS, 0);
+		this.dataTracker.set(LOOSE, 0);
+		this.dataTracker.set(ENGINE_HEALTH, 1f);
+		this.dataTracker.set(CHAR, 0f);
+		this.dataTracker.set(SCRAPES, 0);
+		this.fuse = -1;
+		this.fireAge = 0;
+		this.tyreWearExact = 0f;
+		this.padWearExact = 0f;
+		this.dirtExact = 0f;
+		this.tempExact = Math.min(this.tempExact, 0.4f);
+		this.dataTracker.set(TYRE_WEAR, 0f);
+		this.dataTracker.set(PAD_WEAR, 0f);
+		this.dataTracker.set(DIRT, 0f);
+		this.dataTracker.set(TEMP, Math.min(1f, this.tempExact));
+	}
+
+	/** Boost the turbocharger is making, 0 to 1. */
+	public float getBoost() {
+		return this.boost;
 	}
 
 	public float getFuel() {
@@ -905,6 +992,7 @@ public class GolfEntity extends Entity {
 		} else {
 			serverTick();
 		}
+		keepClear();
 		checkBlockCollision();
 	}
 
@@ -976,7 +1064,7 @@ public class GolfEntity extends Entity {
 	}
 
 	private double totalRatio(int g) {
-		return g == 0 ? 0 : (g < 0 ? -this.spec.reverse : this.spec.ratios[g]) * this.spec.finalDrive;
+		return g == 0 ? 0 : (g < 0 ? -this.spec.reverse : this.spec.ratios[g]) * this.spec.finalDrive * Tuning.finalDrive(getMods());
 	}
 
 	private Surface surfaceUnder() {
@@ -1062,7 +1150,7 @@ public class GolfEntity extends Entity {
 			return false;
 		}
 		this.gear = target;
-		this.shiftTimer = target != 0 && Math.abs(this.speed) > 1 ? 0.22 : 0.05;
+		this.shiftTimer = target != 0 && Math.abs(this.speed) > 1 ? 0.22 * Tuning.shiftTime(getMods()) : 0.05;
 		this.autoShiftCooldown = 0.6;
 		return true;
 	}
@@ -1158,19 +1246,26 @@ public class GolfEntity extends Entity {
 		Surface surface = ground ? surfaceUnder() : Surface.ROAD;
 		this.surface = surface;
 		// Tracks and four-wheel drive find grip where road tyres do not
-		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * this.spec.offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4)) : 0;
+		long mods = getMods();
+		double offroad = MathHelper.clamp(this.spec.offroad + Tuning.offroad(this.spec, mods), 0, 1);
+		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
+				* Tuning.grip(this.spec, mods, Math.abs(vF)) : 0;
 		double drivenContact = this.spec.drive == VehicleSpec.DRIVE_FRONT ? contact(0, 2) : this.spec.drive == VehicleSpec.DRIVE_REAR ? contact(2, 4) : contact(0, 4);
 		// Hot brakes fade
 		// Hot brakes fade; worn pads never bite as they did
-		double fade = (this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3)) * (1.0 - 0.5 * getPadWear());
+		double fade = (this.brakeHeat < 0.6f ? 1.0 : Math.max(0.35, 1.0 - (this.brakeHeat - 0.6f) * 1.3)) * (1.0 - 0.5 * getPadWear()) * Tuning.brakes(mods);
 		boolean manual = isManualClutch() && getControllingPassenger() != null;
 		this.clutch = manual ? this.clutch + MathHelper.clamp(1f - this.inClutch - this.clutch, -0.5f, 0.07f) : 1f;
 		boolean stalled = false;
 		boolean bumpStart = false;
 		double thr = running ? this.throttle : 0;
-		double power = enginePower();
+		// A turbocharger needs revs and an open throttle, and a moment to come on song
+		this.boost += (float) ((Tuning.boostTarget(mods, this.rpm, thr) - this.boost) * (Tuning.boostTarget(mods, this.rpm, thr) > this.boost ? Tuning.boostLag(mods) : 0.35));
+		double power = enginePower() * Tuning.enginePower(mods) * (1 + Tuning.boost(mods) * this.boost);
 		double pull = steeringPull();
-		double rolling = 0.013 * rollingDrag() * (1 + (surface.drag - 1) * (1 - 0.8 * this.spec.offroad));
+		double rolling = 0.013 * rollingDrag() * (1 + (surface.drag - 1) * (1 - 0.8 * offroad));
+		double airDrag = this.spec.drag * Tuning.drag(this.spec, mods);
+		double cornering = Tuning.cornering(this.spec, mods);
 		double r = this.rpm;
 		int flags = this.brake > 0.1f ? D_BRAKE : 0;
 
@@ -1251,7 +1346,7 @@ public class GolfEntity extends Entity {
 				}
 				drive = Math.signum(drive) * traction;
 			}
-			double resist = this.spec.drag * vF * vF;
+			double resist = airDrag * vF * vF;
 			if (ground) {
 				resist += rolling * this.spec.mass * G + this.brake * fade * grip * this.spec.mass * G + (handbrake ? 0.42 * grip * this.spec.mass * G : 0) + Math.min(hold, traction);
 			}
@@ -1280,14 +1375,14 @@ public class GolfEntity extends Entity {
 				double nf = vF * c + vL * s;
 				vL = -vF * s + vL * c;
 				vF = nf;
-				double lateral = grip * G * (rearLoose ? 0.35 : 1.0) * dt;
+				double lateral = grip * cornering * G * (rearLoose ? 0.35 : 1.0) * dt;
 				vL -= MathHelper.clamp(vL, -lateral, lateral);
 			}
 		}
 		if (this.autoShiftCooldown > 0) {
 			this.autoShiftCooldown -= 0.05;
 		}
-		this.brakeHeat = MathHelper.clamp(this.brakeHeat + (ground ? this.brake * (float) Math.abs(vF) * 0.0003f : 0f)
+		this.brakeHeat = MathHelper.clamp(this.brakeHeat + (ground ? this.brake * (float) Math.abs(vF) * 0.0003f * Tuning.brakeHeat(mods) : 0f)
 				- 0.001f - (float) Math.abs(vF) * 0.00004f, 0f, 1.2f);
 		if (this.engineRequestCooldown > 0) {
 			this.engineRequestCooldown--;
@@ -1520,7 +1615,11 @@ public class GolfEntity extends Entity {
 		report(forward, lateral, vertical, roof);
 	}
 
-	private record Smash(float minSpeed, double cost, float bump) {
+	/** @param crush whether a crawler ground it under, as it does anything that is not earth, rather than a car drove through it */
+	private record Smash(float minSpeed, double cost, float bump, boolean crush) {
+		Smash(float minSpeed, double cost, float bump) {
+			this(minSpeed, cost, bump, false);
+		}
 	}
 
 	private static final List<ScreenHandlerType<GenericContainerScreenHandler>> TRUNK_SCREENS = List.of(ScreenHandlerType.GENERIC_9X1, ScreenHandlerType.GENERIC_9X2,
@@ -1565,7 +1664,20 @@ public class GolfEntity extends Entity {
 				return SMASH_GLASS;
 			}
 		}
+		if (crushes() && !state.isIn(BlockTags.SHOVEL_MINEABLE) && !(block instanceof FluidBlock) && !state.isOf(GolfGti.HEADLIGHT_GLOW)) {
+			// Whatever can be broken at all goes under the tracks; the harder it is, the more it holds the machine up
+			float hardness = block.getHardness();
+			return hardness < 0 ? null : new Smash(0.25f, Math.min(0.5, 0.05 + 0.02 * hardness), 0f, true);
+		}
 		return null;
+	}
+
+	/**
+	 * A crawler under power grinds down everything in its way: walls, trees, whatever stands there. Only the earth
+	 * itself it climbs like any ground, until the blade is lowered to cut it.
+	 */
+	public boolean crushes() {
+		return this.spec.tracked && isEngineRunning();
 	}
 
 	/**
@@ -1574,7 +1686,8 @@ public class GolfEntity extends Entity {
 	 */
 	private Vec3d smashThrough(Vec3d motion) {
 		double travel = Math.sqrt(motion.x * motion.x + motion.z * motion.z) * 20;
-		if (travel < (isBladeDown() ? 0.25 : 1)) {
+		boolean crushes = crushes();
+		if (travel < (isBladeDown() || crushes ? 0.25 : 1)) {
 			return motion;
 		}
 		this.smashed.values().removeIf(since -> this.age - since > 40);
@@ -1585,18 +1698,20 @@ public class GolfEntity extends Entity {
 		double cx = getX() + motion.x;
 		double cz = getZ() + motion.z;
 		int bottom = MathHelper.floor(getY() + 0.1);
-		int top = MathHelper.floor(getY() + 1.4);
+		int top = MathHelper.floor(getY() + (crushes ? this.spec.outlineTop : 1.4));
 		double keep = 1;
 		float bump = 0;
 		BlockPos.Mutable pos = new BlockPos.Mutable();
-		int reach = MathHelper.ceil(Math.max(this.spec.nose, -this.spec.tail) + 1.6);
+		int reach = MathHelper.ceil(Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.6);
 		for (int bx = MathHelper.floor(cx - reach); bx <= MathHelper.floor(cx + reach); bx++) {
 			for (int bz = MathHelper.floor(cz - reach); bz <= MathHelper.floor(cz + reach); bz++) {
 				double dx = bx + 0.5 - cx;
 				double dz = bz + 0.5 - cz;
-				// Only what lies within the car's own outline
+				// Only what lies within the car's own outline, with room to spare for a crawler that must not snag
 				double along = dx * fx + dz * fz;
-				if (along > this.spec.nose + (isBladeDown() ? 1.6 : 0.69) || along < this.spec.tail - 0.69 || Math.abs(dx * fz - dz * fx) > this.spec.halfWidth + 0.45) {
+				double[] slice = this.spec.sliceAt(along);
+				if (along > Math.max(this.spec.outlineNose + 0.69, isBladeDown() ? this.spec.nose + 1.6 : 0) || along < this.spec.outlineTail - 0.69
+						|| Math.abs(dx * fz - dz * fx) > slice[2] + (crushes ? 0.7 : 0.45)) {
 					continue;
 				}
 				for (int by = bottom; by <= top; by++) {
@@ -1604,6 +1719,10 @@ public class GolfEntity extends Entity {
 					BlockState state = world.getBlockState(pos);
 					Smash smash = smashable(state);
 					if (smash == null || travel < smash.minSpeed || this.smashed.containsKey(pos)) {
+						continue;
+					}
+					if (smash.crush && by >= getY() + slice[3]) {
+						// Over the blade and the bonnet, the machine passes under it
 						continue;
 					}
 					if (smash == SMASH_EARTH && (along < this.spec.nose - 1.3 || this.speed < 0)) {
@@ -1715,30 +1834,347 @@ public class GolfEntity extends Entity {
 	}
 
 	/**
-	 * The hitbox is a square around the cabin, so the nose and tail get their own collision probes.
-	 * They sit above step height: kerbs and single blocks are climbed, walls stop the car.
+	 * The hitbox is a square around the cabin; everything else of the vehicle meets walls by its outline, slice by
+	 * slice, each as wide and as tall as the bodywork is there and turned with the vehicle. The slices start above
+	 * step height: kerbs and single blocks are climbed, walls stop the car.
 	 */
 	private Vec3d limitByOverhangs(Vec3d motion, double fx, double fz) {
 		if (motion.x == 0 && motion.z == 0) {
 			return motion;
 		}
 		Vec3d horizontal = new Vec3d(motion.x, 0, motion.z);
-		double half = this.spec.probeHalf;
-		for (double offset : this.spec.probes) {
-			double cx = getX() + fx * offset;
-			double cz = getZ() + fz * offset;
-			Box probe = new Box(cx - half, getY() + 1.15, cz - half, cx + half, getY() + 1.5, cz + half);
+		double ax = Math.abs(fx);
+		double az = Math.abs(fz);
+		for (double[] slice : this.spec.outline) {
+			double middle = (slice[0] + slice[1]) / 2;
+			double length = (slice[1] - slice[0]) / 2;
+			// A little narrower than the bodywork, so that a car as wide as a gap still goes through it
+			double half = Math.max(0.3, slice[2] - 0.08);
+			double cx = getX() + fx * middle;
+			double cz = getZ() + fz * middle;
+			double hx = az * half + ax * length;
+			double hz = ax * half + az * length;
+			Box probe = new Box(cx - hx, getY() + 1.15, cz - hz, cx + hx, getY() + Math.max(1.5, slice[3] - 0.08), cz + hz);
 			horizontal = Entity.adjustMovementForCollisions(this, horizontal, probe, getWorld(), List.of());
-			// Turning on the spot can swing a probe into a wall, and a box that already overlaps a block is no
+			// Turning on the spot can swing an end into a wall, and a box that already overlaps a block is no
 			// longer stopped by it. Such an end may back out but not push further in.
-			if (getWorld().getBlockCollisions(this, probe.offset(horizontal).contract(0.08, 0, 0.08)).iterator().hasNext()) {
-				double inward = (horizontal.x * fx + horizontal.z * fz) * Math.signum(offset);
+			double end = Math.abs(middle) < this.spec.width / 2 ? 0 : Math.signum(middle);
+			if (end != 0 && getWorld().getBlockCollisions(this, probe.offset(horizontal).contract(0.08, 0, 0.08)).iterator().hasNext()) {
+				double inward = (horizontal.x * fx + horizontal.z * fz) * end;
 				if (inward > 0) {
-					horizontal = horizontal.subtract(fx * inward * Math.signum(offset), 0, fz * inward * Math.signum(offset));
+					horizontal = horizontal.subtract(fx * inward * end, 0, fz * inward * end);
 				}
 			}
 		}
+		horizontal = limitByVehicles(horizontal);
 		return new Vec3d(horizontal.x, motion.y, horizontal.z);
+	}
+
+	/**
+	 * The outline as boxes in the world, for meeting other vehicles: each slice cut across into pieces about as wide
+	 * as they are long, so that a vehicle standing at an angle is not made much fatter by boxing it.
+	 */
+	private List<Box> outlineBoxes() {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double ax = Math.abs(fx);
+		double az = Math.abs(fz);
+		List<Box> out = new ArrayList<>();
+		for (double[] slice : this.spec.outline) {
+			int cells = Math.max(1, (int) Math.round(slice[2] * 4));
+			double hw = slice[2] / cells;
+			double hl = (slice[1] - slice[0]) / 2;
+			double middle = (slice[0] + slice[1]) / 2;
+			double hx = az * hw + ax * hl;
+			double hz = ax * hw + az * hl;
+			for (int cell = 0; cell < cells; cell++) {
+				double across = -slice[2] + hw * (2 * cell + 1);
+				double cx = getX() + fx * middle + fz * across;
+				double cz = getZ() + fz * middle - fx * across;
+				out.add(new Box(cx - hx, getY() + 0.15, cz - hz, cx + hx, getY() + slice[3], cz + hz));
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * Vehicles meet each other outline to outline. The game itself only stops one square hitbox at another, which
+	 * lets a bonnet pass through a boot and leaves most of a lorry as thin air to other traffic.
+	 */
+	private Vec3d limitByVehicles(Vec3d horizontal) {
+		double own = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
+		double reach = own + 9.0;
+		List<Entity> near = getWorld().getOtherEntities(this, new Box(getX() - reach, getY() - 4, getZ() - reach, getX() + reach,
+				getY() + this.spec.outlineTop + 4, getZ() + reach), e -> e instanceof GolfEntity && e.isAlive());
+		if (near.isEmpty()) {
+			return horizontal;
+		}
+		List<Box> mine = null;
+		double dx = horizontal.x;
+		double dz = horizontal.z;
+		for (Entity entity : near) {
+			GolfEntity other = (GolfEntity) entity;
+			double span = own + Math.max(other.spec.outlineNose, -other.spec.outlineTail) + 1.0;
+			double ox = other.getX() - getX();
+			double oz = other.getZ() - getZ();
+			if (ox * ox + oz * oz > span * span) {
+				continue;
+			}
+			if (mine == null) {
+				mine = outlineBoxes();
+			}
+			List<Box> theirs = other.outlineBoxes();
+			if (Math.abs(dx) >= Math.abs(dz)) {
+				dx = sweep(mine, theirs, true, dx, 0, 0);
+				dz = sweep(mine, theirs, false, dz, dx, 0);
+			} else {
+				dz = sweep(mine, theirs, false, dz, 0, 0);
+				dx = sweep(mine, theirs, true, dx, 0, dz);
+			}
+			// Turning can swing an end into the other vehicle, and boxes that already overlap no longer stop each
+			// other: then this one may draw away from it but not push further in
+			if ((dx != 0 || dz != 0) && overlaps(mine, theirs, dx, dz)) {
+				double away = Math.sqrt(ox * ox + oz * oz);
+				if (away > 1.0e-6) {
+					double toward = (dx * ox + dz * oz) / away;
+					if (toward > 0) {
+						dx -= ox / away * toward;
+						dz -= oz / away * toward;
+					}
+				}
+			}
+		}
+		return dx == horizontal.x && dz == horizontal.z ? horizontal : new Vec3d(dx, 0, dz);
+	}
+
+	/** How far of a move along one axis is left before any of these boxes, already shifted this far, meets any of those. */
+	private static double sweep(List<Box> mine, List<Box> theirs, boolean alongX, double move, double shiftX, double shiftZ) {
+		final double slack = 1.0e-7;
+		for (Box a : mine) {
+			if (move == 0) {
+				return 0;
+			}
+			double minX = a.minX + shiftX;
+			double maxX = a.maxX + shiftX;
+			double minZ = a.minZ + shiftZ;
+			double maxZ = a.maxZ + shiftZ;
+			for (Box b : theirs) {
+				if (a.maxY <= b.minY + slack || a.minY >= b.maxY - slack) {
+					continue;
+				}
+				if (alongX) {
+					if (maxZ <= b.minZ + slack || minZ >= b.maxZ - slack) {
+						continue;
+					}
+					if (move > 0 && b.minX >= maxX - slack) {
+						move = Math.min(move, Math.max(0, b.minX - maxX));
+					} else if (move < 0 && b.maxX <= minX + slack) {
+						move = Math.max(move, Math.min(0, b.maxX - minX));
+					}
+				} else {
+					if (maxX <= b.minX + slack || minX >= b.maxX - slack) {
+						continue;
+					}
+					if (move > 0 && b.minZ >= maxZ - slack) {
+						move = Math.min(move, Math.max(0, b.minZ - maxZ));
+					} else if (move < 0 && b.maxZ <= minZ + slack) {
+						move = Math.max(move, Math.min(0, b.maxZ - minZ));
+					}
+				}
+			}
+		}
+		return move;
+	}
+
+	private static boolean overlaps(List<Box> mine, List<Box> theirs, double dx, double dz) {
+		final double inset = 0.1;
+		for (Box a : mine) {
+			for (Box b : theirs) {
+				if (a.minX + dx + inset < b.maxX && a.maxX + dx - inset > b.minX && a.minZ + dz + inset < b.maxZ && a.maxZ + dz - inset > b.minZ
+						&& a.minY < b.maxY && a.maxY > b.minY) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Who stands on the vehicle, and where in the world they were when it last looked: they are carried along. */
+	private final Map<Entity, Vec3d> aboard = new java.util.WeakHashMap<>();
+	/** Where on the vehicle (along, across) each of them last had a footing. */
+	private final Map<Entity, double[]> footing = new java.util.WeakHashMap<>();
+	private double carriedX;
+	private double carriedY;
+	private double carriedZ;
+	private float carriedYaw;
+	private boolean carriedKnown;
+	/** How far below a surface feet may be and still step up onto it. */
+	private static final double DECK_STEP = 0.5;
+
+	/**
+	 * The bonnet, the boot and a lorry's body lie outside the hitbox, where nothing would stop a creature walking
+	 * through them. Whoever is over the outline at the height of its surface stands on it: on a roof, a bonnet, or
+	 * the floor of a load bed between its sides, and is carried along as the vehicle moves. Whoever is inside it is
+	 * eased back to where they last stood on it, or else out by the shortest way. The server moves creatures, and
+	 * each client its own player.
+	 */
+	private void keepClear() {
+		World world = getWorld();
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double reach = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
+		Box zone = new Box(getX() - reach, getY(), getZ() - reach, getX() + reach, getY() + this.spec.outlineTop + 2.0, getZ() + reach);
+		float turned = this.carriedKnown ? MathHelper.wrapDegrees(getYaw() - this.carriedYaw) : 0f;
+		double cos = Math.cos(Math.toRadians(turned));
+		double sin = Math.sin(Math.toRadians(turned));
+		double fromX = this.carriedX;
+		double fromY = this.carriedY;
+		double fromZ = this.carriedZ;
+		// Not after a teleport
+		boolean carries = this.carriedKnown && squaredDistanceTo(fromX, fromY, fromZ) < 64;
+		this.carriedX = getX();
+		this.carriedY = getY();
+		this.carriedZ = getZ();
+		this.carriedYaw = getYaw();
+		this.carriedKnown = true;
+		Map<Entity, Vec3d> before = this.aboard.isEmpty() ? Map.of() : new HashMap<>(this.aboard);
+		this.aboard.clear();
+		for (Entity entity : world.getOtherEntities(this, zone, e -> (e instanceof LivingEntity || e instanceof ItemEntity) && e.isAlive() && !e.isSpectator() && !e.noClip && !e.hasVehicle())) {
+			double r = entity.getWidth() / 2;
+			if (entity instanceof PlayerEntity player && !player.isMainPlayer()) {
+				// A player is moved by their own client. Here it is only noted that they ride, with room for the
+				// distance by which the two sides differ about a moving vehicle
+				double along = (entity.getX() - getX()) * fx + (entity.getZ() - getZ()) * fz;
+				double across = (entity.getX() - getX()) * fz - (entity.getZ() - getZ()) * fx;
+				if (!world.isClient && entity.getY() > getY() + 0.6 && along < this.spec.outlineNose + 2 && along > this.spec.outlineTail - 2
+						&& Math.abs(across) < this.spec.sliceAt(along)[2] + 1) {
+					this.aboard.put(entity, entity.getPos());
+					if (player instanceof ServerPlayerEntity rider && rider.networkHandler != null) {
+						((dev.golfgti.mixin.FloatingAccessor) rider.networkHandler).golfgti$setFloatingTicks(0);
+					}
+				}
+				continue;
+			}
+			if (world.isClient && !(entity instanceof PlayerEntity)) {
+				continue;
+			}
+			Vec3d was = before.get(entity);
+			if (was != null && carries) {
+				double rx = was.x - fromX;
+				double rz = was.z - fromZ;
+				Vec3d carry = new Vec3d(getX() + rx * cos - rz * sin - was.x, getY() - fromY, getZ() + rz * cos + rx * sin - was.z);
+				if (carry.lengthSquared() > 1.0e-8) {
+					entity.move(MovementType.SELF, carry);
+				}
+				if (turned != 0f) {
+					entity.setYaw(entity.getYaw() + turned);
+					if (entity instanceof LivingEntity living) {
+						living.setHeadYaw(living.getHeadYaw() + turned);
+						living.setBodyYaw(living.bodyYaw + turned);
+					}
+				}
+			}
+			double dx = entity.getX() - getX();
+			double dz = entity.getZ() - getZ();
+			// The hitbox itself stops whoever walks into the cabin, and bears whoever stands on top of it
+			if (Math.abs(dx) < this.spec.width / 2 + r && Math.abs(dz) < this.spec.width / 2 + r) {
+				if (Math.abs(entity.getY() - getBoundingBox().maxY) < 0.15) {
+					this.aboard.put(entity, entity.getPos());
+				}
+				continue;
+			}
+			double along = dx * fx + dz * fz;
+			double across = dx * fz - dz * fx;
+			double ahead = this.spec.outlineNose + r - along;
+			double behind = along - this.spec.outlineTail + r;
+			if (ahead <= 0 || behind <= 0) {
+				continue;
+			}
+			double[] slice = this.spec.sliceAt(along);
+			double beside = slice[2] + r - Math.abs(across);
+			if (beside <= 0) {
+				continue;
+			}
+			double feet = entity.getY() - getY();
+			boolean over = ahead >= r && behind >= r && beside >= r;
+			// Between the sides of a load bed the floor lies lower than they stand
+			double deck = slice.length > 4 && Math.abs(across) < slice[2] - 0.3 ? slice[4] : slice[3];
+			if (over && feet <= deck + 1.6 && (feet >= deck - DECK_STEP || entity.prevY - fromY >= deck - 0.05 && before.containsKey(entity))) {
+				if (feet < deck + 0.02 && entity.getVelocity().y <= 0.05) {
+					entity.setPosition(entity.getX(), getY() + deck, entity.getZ());
+					entity.setVelocity(entity.getVelocity().multiply(1, 0, 1));
+					entity.setOnGround(true);
+					entity.fallDistance = 0f;
+				}
+				this.aboard.put(entity, entity.getPos());
+				this.footing.put(entity, new double[] {along, across});
+				continue;
+			}
+			if (feet >= slice[3] - 0.2 || entity.getY() + entity.getHeight() <= getY() + 0.25) {
+				continue;
+			}
+			double[] foot = was != null ? this.footing.get(entity) : null;
+			Vec3d out;
+			if (foot != null) {
+				// Against the side of the bed or the back of the cab from on board: back to where there was footing
+				double da = foot[0] - along;
+				double dc = foot[1] - across;
+				double far = Math.max(1.0e-4, Math.sqrt(da * da + dc * dc));
+				double step = Math.min(0.3, far) / far;
+				out = new Vec3d((fx * da + fz * dc) * step, 0, (fz * da - fx * dc) * step);
+				entity.move(MovementType.SELF, out);
+				this.aboard.put(entity, entity.getPos());
+				continue;
+			}
+			this.footing.remove(entity);
+			double step = Math.min(0.2, Math.min(beside, Math.min(ahead, behind)));
+			if (beside <= ahead && beside <= behind) {
+				double side = across < 0 ? -step : step;
+				out = new Vec3d(fz * side, 0, -fx * side);
+			} else {
+				double way = ahead <= behind ? step : -step;
+				out = new Vec3d(fx * way, 0, fz * way);
+			}
+			entity.move(MovementType.SELF, out);
+		}
+	}
+
+	/**
+	 * Where a line of sight first meets the vehicle's outline, as a share of the way from one point to the other,
+	 * or -1 if it passes the vehicle by.
+	 */
+	public double outlineHit(Vec3d from, Vec3d to) {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double[] start = {(from.x - getX()) * fz - (from.z - getZ()) * fx, from.y - getY(), (from.x - getX()) * fx + (from.z - getZ()) * fz};
+		double[] end = {(to.x - getX()) * fz - (to.z - getZ()) * fx, to.y - getY(), (to.x - getX()) * fx + (to.z - getZ()) * fz};
+		double best = -1;
+		for (double[] slice : this.spec.outline) {
+			double[] low = {-slice[2], 0.15, slice[0]};
+			double[] high = {slice[2], slice[3], slice[1]};
+			double enter = 0;
+			double leave = 1;
+			for (int axis = 0; axis < 3 && enter <= leave; axis++) {
+				double run = end[axis] - start[axis];
+				if (Math.abs(run) < 1.0e-9) {
+					if (start[axis] < low[axis] || start[axis] > high[axis]) {
+						leave = -1;
+					}
+					continue;
+				}
+				double a = (low[axis] - start[axis]) / run;
+				double b = (high[axis] - start[axis]) / run;
+				enter = Math.max(enter, Math.min(a, b));
+				leave = Math.min(leave, Math.max(a, b));
+			}
+			if (enter <= leave && (best < 0 || enter < best)) {
+				best = enter;
+			}
+		}
+		return best;
 	}
 
 	@Override
@@ -1836,7 +2272,7 @@ public class GolfEntity extends Entity {
 		Box zone = getBoundingBox().expand(0.1, 0, 0.1).offset(fx * ahead, 0, fz * ahead);
 		DamageSource source = new DamageSource(
 				getWorld().getRegistryManager().get(RegistryKeys.DAMAGE_TYPE).entryOf(GolfGti.RUN_OVER), this, getControllingPassenger());
-		for (Entity entity : getWorld().getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !isConnectedThroughVehicle(e))) {
+		for (Entity entity : getWorld().getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !isConnectedThroughVehicle(e) && !this.aboard.containsKey(e))) {
 			if (entity.damage(source, (absSpeed - 2f) * 0.7f)) {
 				entity.addVelocity(fx * absSpeed * 0.05, 0.25 + absSpeed * 0.01, fz * absSpeed * 0.05);
 				entity.velocityModified = true;
@@ -1903,7 +2339,7 @@ public class GolfEntity extends Entity {
 
 		if (severity >= MIN_IMPACT) {
 			// Crush grows a little faster than speed: about a quarter at 30 km/h, half at 50, total near 85
-			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough)), 1.25);
+			float crush = (float) Math.pow(Math.min(1.5f, (severity - 2f) / (21f * this.spec.tough * Tuning.armour(this.spec, getMods()))), 1.25);
 			contactF = -forward / severity;
 			contactL = -lateral / severity;
 			float front = Math.max(0f, contactF);
@@ -1945,10 +2381,12 @@ public class GolfEntity extends Entity {
 				}
 				if (left > 0.4f && zones[Z_SIDE_L] > 0.2f) {
 					loose |= L_MIRROR_L | (zones[Z_SIDE_L] > 0.35f ? L_DOOR_L : 0);
+					loose |= zones[Z_SIDE_L] > 0.35f && this.random.nextFloat() < 0.6f ? L_DOOR_RL & looseBitsOf(rearDoors()) : 0;
 					addScrape(SCRAPE_LEFT, (int) (crush * 160f));
 				}
 				if (right > 0.4f && zones[Z_SIDE_R] > 0.2f) {
 					loose |= L_MIRROR_R | (zones[Z_SIDE_R] > 0.35f ? L_DOOR_R : 0);
+					loose |= zones[Z_SIDE_R] > 0.35f && this.random.nextFloat() < 0.6f ? L_DOOR_RR & looseBitsOf(rearDoors()) : 0;
 					addScrape(SCRAPE_RIGHT, (int) (crush * 160f));
 				}
 				// What is hit hard enough comes off
@@ -1969,6 +2407,12 @@ public class GolfEntity extends Entity {
 				}
 				if (zones[Z_SIDE_R] > 0.7f && (right > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.5f) {
 					parts |= P_DOOR_R;
+				}
+				if (zones[Z_SIDE_L] > 0.7f && (left > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.4f) {
+					parts |= P_DOOR_RL & rearDoors();
+				}
+				if (zones[Z_SIDE_R] > 0.7f && (right > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.4f) {
+					parts |= P_DOOR_RR & rearDoors();
 				}
 				if (severity > 30f && this.random.nextFloat() < 0.4f) {
 					parts |= P_FUEL_LEAK;
@@ -2085,11 +2529,13 @@ public class GolfEntity extends Entity {
 		int shedNow = loose & ~getLoose() & (L_MIRROR_L | L_MIRROR_R | L_EXHAUST_LOST);
 		this.dataTracker.set(LOOSE, loose);
 
-		// The wreckage carries on in the direction the car was going
+		// The wreckage carries on in the direction the car was going; if the car was struck instead, by another
+		// vehicle or a blast, it goes the way the blow went
 		double yaw = Math.toRadians(getYaw());
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
-		Vec3d thrown = new Vec3d(-(fx * forward + fz * lateral) / 20 * 0.5, 0, -(fz * forward - fx * lateral) / 20 * 0.5);
+		double way = solid ? -0.5 : 0.5;
+		Vec3d thrown = new Vec3d((fx * forward + fz * lateral) / 20 * way, 0, (fz * forward - fx * lateral) / 20 * way);
 		float force = MathHelper.clamp(Math.max(severity / 30f, roof * 3f), 0.3f, 1.6f);
 		spawnDebris(broke, thrown, force, getChar());
 		shed(shedNow, thrown, force);
@@ -2132,24 +2578,51 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/**
+	 * Which way a piece that leaves the car at a place is pushed clear of it: away from the middle, less so the nearer
+	 * the middle it was, and never against the way it is thrown.
+	 */
+	private Vec3d outwards(Vec3d at, Vec3d thrown) {
+		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
+		double length = out.length();
+		if (length < 1.0e-2) {
+			return Vec3d.ZERO;
+		}
+		out = out.multiply(Math.min(1.0, length) / length);
+		double speed = thrown.horizontalLength();
+		if (speed > 1.0e-3) {
+			double against = (out.x * thrown.x + out.z * thrown.z) / speed;
+			if (against < 0) {
+				out = out.subtract(thrown.x / speed * against, 0, thrown.z / speed * against);
+			}
+		}
+		return out;
+	}
+
 	private void throwDebris(int kind, double lx, double ly, double lz, Vec3d thrown, float force, float charred) {
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, getWorld());
 		debris.setup(kind, getColor(), charred, this.spec);
+		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		Vec3d at = toWorld(lx, ly + 0.2, lz);
-		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
-		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
-		double push = (0.1 + this.random.nextFloat() * 0.25) * force;
+		Vec3d out = outwards(at, thrown);
+		double push = (0.2 + this.random.nextFloat() * 0.5) * force;
+		// No two pieces leave at the same speed or quite the same way
+		Vec3d flung = thrown.rotateY((this.random.nextFloat() - 0.5f) * 0.9f).multiply(0.5 + this.random.nextFloat() * 0.7);
 		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw() + (this.random.nextFloat() - 0.5f) * 40f, 0f);
-		debris.setVelocity(thrown.x * (0.5 + this.random.nextFloat() * 0.7) + out.x * push,
-				(0.25 + this.random.nextFloat() * 0.35) * force,
-				thrown.z * (0.5 + this.random.nextFloat() * 0.7) + out.z * push);
+		debris.setVelocity(flung.x + out.x * push, (0.25 + this.random.nextFloat() * 0.35) * force, flung.z + out.z * push);
 		getWorld().spawnEntity(debris);
 	}
 
 	/** Turns newly lost panels and wheels into wreckage that flies off on its own. */
 	private void spawnDebris(int lost, Vec3d thrown, float force, float charred) {
-		if ((lost & (P_PANELS | P_WHEELS)) == 0) {
+		if ((lost & (P_PANELS | P_WHEELS | P_DOOR_RL | P_DOOR_RR)) == 0) {
 			return;
+		}
+		if ((lost & P_DOOR_RL) != 0) {
+			throwDebris(DebrisEntity.DOOR_RL, this.spec.halfWidth, 0.9, this.spec.rearDoor, thrown, force, charred);
+		}
+		if ((lost & P_DOOR_RR) != 0) {
+			throwDebris(DebrisEntity.DOOR_RR, -this.spec.halfWidth, 0.9, this.spec.rearDoor, thrown, force, charred);
 		}
 		int[] bits = {P_BONNET, P_BUMPER_F, P_BUMPER_R, P_DOOR_L, P_DOOR_R, P_HATCH, P_WHEEL, P_WHEEL << 1, P_WHEEL << 2, P_WHEEL << 3};
 		int[] kinds = {DebrisEntity.BONNET, DebrisEntity.BUMPER_FRONT, DebrisEntity.BUMPER_REAR, DebrisEntity.DOOR_L, DebrisEntity.DOOR_R,
@@ -2187,8 +2660,12 @@ public class GolfEntity extends Entity {
 		double dvz = -(fz * forward - fx * lateral) * 0.8;
 		Vec3d at = toWorld(contactL * 1.1 * this.spec.halfWidth, 0.8, contactF * 1.02 * (contactF > 0 ? this.spec.nose : -this.spec.tail));
 		Box reach = new Box(at.x - 0.9, at.y - 0.8, at.z - 0.9, at.x + 0.9, at.y + 0.8, at.z + 0.9);
-		for (Entity entity : getWorld().getOtherEntities(this, reach, e -> e instanceof GolfEntity)) {
+		// Whatever part of another vehicle was struck, however far that is from the square round its cabin
+		for (Entity entity : getWorld().getOtherEntities(this, reach.expand(9.0), e -> e instanceof GolfEntity)) {
 			GolfEntity other = (GolfEntity) entity;
+			if (!other.getBoundingBox().intersects(reach) && other.outlineBoxes().stream().noneMatch(reach::intersects)) {
+				continue;
+			}
 			double otherYaw = Math.toRadians(other.getYaw());
 			double ox = -Math.sin(otherYaw);
 			double oz = Math.cos(otherYaw);
@@ -2358,13 +2835,14 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(LOOSE, loose);
 
 		Vec3d at = toWorld(0, height, along);
-		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
-		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
+		Vec3d out = outwards(at, thrown);
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, world);
 		debris.setup(kind, getColor(), getChar(), this.spec);
+		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		debris.setShell(record, crush);
 		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw(), 0f);
-		debris.setVelocity(thrown.x * 0.8 + out.x * 0.14 * force, (section == P_ROOF ? 0.42 : 0.14) * force, thrown.z * 0.8 + out.z * 0.14 * force);
+		Vec3d flung = thrown.rotateY((this.random.nextFloat() - 0.5f) * 0.5f).multiply(0.6 + this.random.nextFloat() * 0.4);
+		debris.setVelocity(flung.x + out.x * 0.3 * force, (section == P_ROOF ? 0.42 : 0.2) * force, flung.z + out.z * 0.3 * force);
 		world.spawnEntity(debris);
 
 		if (section == P_REAR_CLIP) {
@@ -2488,7 +2966,9 @@ public class GolfEntity extends Entity {
 				shed(mirror, thrown, 0.5f);
 			}
 			if (getZoneDamage(left ? Z_SIDE_L : Z_SIDE_R) > 0.8f) {
-				tearOff(left ? P_DOOR_L : P_DOOR_R, thrown, 0.5f);
+				// The front door first, then the one behind it
+				int door = left ? P_DOOR_L : P_DOOR_R;
+				tearOff(isBroken(door) && rearDoors() != 0 ? (left ? P_DOOR_RL : P_DOOR_RR) : door, thrown, 0.5f);
 			}
 		}
 	}
@@ -2520,9 +3000,14 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/** The bits of its back doors, on a vehicle that has them. */
+	private int rearDoors() {
+		return Double.isNaN(this.spec.rearDoor) ? 0 : P_DOOR_RL | P_DOOR_RR;
+	}
+
 	/** The loose flags that stop meaning anything once the given panels are gone. */
 	private static int looseBitsOf(int parts) {
-		return ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
+		return ((parts & P_DOOR_RL) != 0 ? L_DOOR_RL : 0) | ((parts & P_DOOR_RR) != 0 ? L_DOOR_RR : 0) | ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
 				| ((parts & P_DOOR_L) != 0 ? L_DOOR_L : 0) | ((parts & P_DOOR_R) != 0 ? L_DOOR_R : 0) | ((parts & P_HATCH) != 0 ? L_HATCH : 0);
 	}
 
@@ -2604,7 +3089,7 @@ public class GolfEntity extends Entity {
 		this.exploding = false;
 
 		int before = getParts();
-		int parts = before | P_PANELS | P_GLASS | P_RADIATOR | P_TYRES | P_FIRE;
+		int parts = before | P_PANELS | rearDoors() | P_GLASS | P_RADIATOR | P_TYRES | P_FIRE;
 		for (int wheel = 0; wheel < 4; wheel++) {
 			if (this.random.nextFloat() < 0.6f) {
 				parts |= P_WHEEL << wheel;
@@ -2654,7 +3139,7 @@ public class GolfEntity extends Entity {
 		float nose = Math.max(zones[Z_FRONT_L], zones[Z_FRONT_R]);
 		float tail = Math.max(zones[Z_REAR_L], zones[Z_REAR_R]);
 		keep |= (nose > 0.4f ? parts & (P_BONNET | P_BUMPER_F) : 0) | (tail > 0.4f ? parts & (P_HATCH | P_BUMPER_R) : 0)
-				| (zones[Z_SIDE_L] > 0.4f ? parts & P_DOOR_L : 0) | (zones[Z_SIDE_R] > 0.4f ? parts & P_DOOR_R : 0);
+				| (zones[Z_SIDE_L] > 0.4f ? parts & (P_DOOR_L | P_DOOR_RL) : 0) | (zones[Z_SIDE_R] > 0.4f ? parts & (P_DOOR_R | P_DOOR_RR) : 0);
 		for (int wheel = 0; wheel < 4; wheel++) {
 			if (zones[wheel] > 0.4f) {
 				keep |= parts & (P_WHEEL << wheel);
@@ -2676,7 +3161,7 @@ public class GolfEntity extends Entity {
 		int loose = getLoose();
 		this.dataTracker.set(LOOSE, (nose > 0.4f ? loose & (L_BONNET | L_BUMPER_F) : 0)
 				| (tail > 0.4f ? loose & (L_HATCH | L_BUMPER_R | L_EXHAUST_HANGING | L_EXHAUST_LOST) : 0)
-				| (zones[Z_SIDE_L] > 0.4f ? loose & (L_DOOR_L | L_MIRROR_L) : 0) | (zones[Z_SIDE_R] > 0.4f ? loose & (L_DOOR_R | L_MIRROR_R) : 0));
+				| (zones[Z_SIDE_L] > 0.4f ? loose & (L_DOOR_L | L_DOOR_RL | L_MIRROR_L) : 0) | (zones[Z_SIDE_R] > 0.4f ? loose & (L_DOOR_R | L_DOOR_RR | L_MIRROR_R) : 0));
 		int scrapes = this.dataTracker.get(SCRAPES);
 		this.dataTracker.set(SCRAPES, Math.max(0, (scrapes & 0xFF) - 64) | Math.max(0, (scrapes >> 8 & 0xFF) - 64) << 8 | Math.max(0, (scrapes >> 16 & 0xFF) - 64) << 16);
 		this.tyreWearExact = Math.max(0f, this.tyreWearExact - 0.5f);
@@ -2874,8 +3359,10 @@ public class GolfEntity extends Entity {
 		float accel = (this.speed - this.animSpeed) * 20f;
 		this.animSpeed = this.speed;
 		float lateral = (float) -Math.toRadians(this.yawDelta * 20f) * this.speed;
-		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) - this.bodyPitch) * 0.3f;
-		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) - this.bodyRoll) * 0.3f;
+		// Stiffer springs hold the body flatter
+		float stiff = Tuning.bodyRoll(this.spec, getMods());
+		this.bodyPitch += (MathHelper.clamp(accel * 0.28f, -2.6f, 2.6f) * stiff - this.bodyPitch) * 0.3f;
+		this.bodyRoll += (MathHelper.clamp(lateral * 0.42f, -4.5f, 4.5f) * stiff - this.bodyRoll) * 0.3f;
 
 		// Each wheel follows the ground under it; the body rides on the plane through the four of them
 		double yaw = Math.toRadians(getYaw());
@@ -2928,8 +3415,39 @@ public class GolfEntity extends Entity {
 		flap(1, isLoose(L_DOOR_L) && !isBroken(P_DOOR_L), MathHelper.clamp(9f - lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
 		flap(2, isLoose(L_DOOR_R) && !isBroken(P_DOOR_R), MathHelper.clamp(9f + lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
 		flap(3, isLoose(L_HATCH) && !isBroken(P_HATCH), MathHelper.clamp(6f + Math.abs(accel) * 3f + airflow * 0.3f, 3f, 45f));
+		flap(4, isLoose(L_DOOR_RL) && !isBroken(P_DOOR_RL), MathHelper.clamp(8f - lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 58f));
+		flap(5, isLoose(L_DOOR_RR) && !isBroken(P_DOOR_RR), MathHelper.clamp(8f + lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 58f));
 
 		spawnEffects(fx, fz);
+		tunedEffects(fx, fz);
+	}
+
+	/** What a tuned car adds as the driver lifts off: the blow-off valve sneezes, an open exhaust crackles and spits flame. */
+	private void tunedEffects(double fx, double fz) {
+		long mods = getMods();
+		World world = getWorld();
+		boolean lifted = this.lastThrottle > 0.6f && this.throttle < 0.35f && isEngineRunning();
+		if (getControllingPassenger() == null) {
+			// Nobody is simulating the engine here: follow the boost from what the server relays
+			this.boost += (float) ((Tuning.boostTarget(mods, this.rpm, this.throttle) - this.boost) * 0.2);
+		}
+		if (lifted && Tuning.Slot.TURBO.of(mods) != 0 && this.boostPeak > 0.45f) {
+			world.playSound(getX(), getY() + 0.8, getZ(), GolfGti.TURBO_BLOWOFF, SoundCategory.NEUTRAL, 0.5f + 0.4f * this.boostPeak, Tuning.Slot.TURBO.of(mods) == 2 ? 0.85f : 1.05f, false);
+			this.boostPeak = 0f;
+		}
+		this.boostPeak = Math.max(this.boostPeak * 0.9f, this.boost);
+		if (lifted && Tuning.Slot.EXHAUST.of(mods) == 3 && this.rpm > 3800f) {
+			this.popTicks = 6 + this.random.nextInt(10);
+		}
+		if (this.popTicks > 0 && (--this.popTicks % 3 == 0 || this.random.nextInt(4) == 0) && isEngineRunning() && !isLoose(L_EXHAUST_LOST)) {
+			Vec3d p = toWorld(this.spec.exhaust[0], this.spec.exhaust[1] + 0.03, this.spec.exhaust[2] - 0.08);
+			world.playSound(p.x, p.y, p.z, GolfGti.EXHAUST_POP, SoundCategory.NEUTRAL, 0.55f + this.random.nextFloat() * 0.3f, 0.85f + this.random.nextFloat() * 0.4f, false);
+			for (int i = 0; i < 3; i++) {
+				world.addParticle(ParticleTypes.SMALL_FLAME, p.x, p.y, p.z, -fx * (0.05 + this.random.nextFloat() * 0.08) + getVelocity().x,
+						0.005, -fz * (0.05 + this.random.nextFloat() * 0.08) + getVelocity().z);
+			}
+		}
+		this.lastThrottle = this.throttle;
 	}
 
 	private void flap(int panel, boolean loose, float target) {
@@ -3131,13 +3649,11 @@ public class GolfEntity extends Entity {
 		}
 		if (stack.getItem() instanceof DyeItem dye) {
 			int color = dye.getColor().getEntityColor() & 0xFFFFFF;
-			if (color == getColor()) {
+			if (color == getFittedColor()) {
 				return ActionResult.PASS;
 			}
 			if (!world.isClient) {
-				this.dataTracker.set(COLOR, color);
-				// A respray covers the scrapes
-				this.dataTracker.set(SCRAPES, 0);
+				respray(color);
 				if (!player.getAbilities().creativeMode) {
 					stack.decrement(1);
 				}
@@ -3197,7 +3713,7 @@ public class GolfEntity extends Entity {
 			if (this.spec.tears && amount > 16f) {
 				// Close by, the blast takes off whatever faces it, or lifts the roof
 				double along = away.x * fx + away.z * fz;
-				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(0.25), 1.4f);
+				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(MathHelper.clamp(amount / 45f, 0.4f, 0.9f)), 1.4f);
 			}
 			if (amount > 8f && getFuel() > 0.5f && this.random.nextFloat() < 0.5f) {
 				ignite(100 + this.random.nextInt(200));
@@ -3337,7 +3853,8 @@ public class GolfEntity extends Entity {
 	@Override
 	protected Vec3d getPassengerAttachmentPos(Entity passenger, EntityDimensions dimensions, float scaleFactor) {
 		double[] seat = this.spec.seats[MathHelper.clamp(getPassengerList().indexOf(passenger), 0, this.spec.seats.length - 1)];
-		double lift = Double.isNaN(this.visualY) ? 0 : this.visualY - getY();
+		// The occupants go up and down with a body that the workshop has lowered or lifted
+		double lift = (Double.isNaN(this.visualY) ? 0 : this.visualY - getY()) - Tuning.rideDrop(this.spec, getMods());
 		// Under a flattened roof the occupants are pressed down into their seats
 		// Taller mobs ride lower than a player; meet them half way, between legs through the floor and a head through the roof
 		double sit = Math.max(0.0, passenger.getVehicleAttachmentPos(this).y - 0.6) * 0.5;
@@ -3459,6 +3976,7 @@ public class GolfEntity extends Entity {
 		nbt.putFloat("Roll", this.roll);
 		nbt.putInt("Loose", getLoose());
 		nbt.putInt("Belts", this.dataTracker.get(BELTS));
+		nbt.putLong("Mods", this.dataTracker.get(MODS));
 		nbt.putFloat("Temp", this.tempExact);
 		nbt.putFloat("TyreWear", this.tyreWearExact);
 		nbt.putFloat("PadWear", this.padWearExact);
@@ -3502,6 +4020,7 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(ROLL, this.roll);
 		this.dataTracker.set(LOOSE, nbt.getInt("Loose"));
 		this.dataTracker.set(BELTS, nbt.getInt("Belts") & 15);
+		this.dataTracker.set(MODS, Tuning.fits(this.spec) ? nbt.getLong("Mods") : 0L);
 		this.tempExact = MathHelper.clamp(nbt.getFloat("Temp"), 0f, 1.3f);
 		this.tyreWearExact = MathHelper.clamp(nbt.getFloat("TyreWear"), 0f, 1f);
 		this.padWearExact = MathHelper.clamp(nbt.getFloat("PadWear"), 0f, 1f);

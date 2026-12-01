@@ -96,11 +96,12 @@
     -2.724
    ],
    "nose": 2.722,
-   "tail": -2.813,
+   "tail": -2.809,
    "half_width": 1.016,
    "roll_pivot": 0.858,
    "headroom": 1.59,
-   "door_x": 1.766
+   "door_x": 1.766,
+   "rear_door": -0.708
   },
   {
    "id": "estate",
@@ -198,11 +199,12 @@
     -3.018
    ],
    "nose": 2.938,
-   "tail": -3.179,
-   "half_width": 1.041,
+   "tail": -3.181,
+   "half_width": 1.044,
    "roll_pivot": 0.899,
    "headroom": 1.668,
-   "door_x": 1.791
+   "door_x": 1.794,
+   "rear_door": -0.666
   },
   {
    "id": "coupe",
@@ -293,104 +295,114 @@
     0.156,
     -2.556
    ],
-   "nose": 2.632,
-   "tail": -2.626,
-   "half_width": 1.055,
+   "nose": 2.629,
+   "tail": -2.629,
+   "half_width": 1.059,
    "roll_pivot": 0.78,
    "headroom": 1.44,
-   "door_x": 1.805
+   "door_x": 1.809,
+   "cuts": [
+    0.62,
+    -0.8,
+    1.0,
+    1.38
+   ]
   },
   {
    "id": "pickup",
-   "width": 1.85,
-   "height": 1.8,
-   "mass": 1160,
-   "idle": 750,
-   "redline": 5500,
+   "width": 2.2,
+   "height": 2.25,
+   "mass": 2140,
+   "idle": 650,
+   "redline": 5000,
    "curve": [
     [
      0,
-     100
+     200
     ],
     [
-     750,
-     148
+     650,
+     330
     ],
     [
-     1800,
-     174
+     1200,
+     405
     ],
     [
-     2800,
-     180
+     2000,
+     440
     ],
     [
-     3800,
-     171
+     3200,
+     454
     ],
     [
-     4800,
-     151.2
+     4000,
+     436
     ],
     [
-     5500,
-     122
+     4600,
+     372
     ],
     [
-     6000,
-     90
+     5000,
+     312
+    ],
+    [
+     5250,
+     150
     ]
    ],
    "ratios": [
-    3.954,
-    2.141,
-    1.384,
+    4.02,
+    2.32,
+    1.4,
     1.0,
-    0.85
+    0.73
    ],
-   "reverse": 4.091,
-   "final_drive": 3.417,
-   "tire": 0.325,
-   "drag": 0.624,
-   "steer": 37.8,
-   "drive": "rear",
-   "share": 0.42,
-   "fuel_idle": 1.33,
+   "reverse": 3.55,
+   "final_drive": 3.55,
+   "tire": 0.387,
+   "drag": 0.87,
+   "steer": 36.9,
+   "drive": "all",
+   "share": 1.0,
+   "fuel_idle": 3.28,
    "fuel_power": 1.0,
-   "tank": 52,
-   "color": 6262719,
+   "tank": 98,
+   "color": 11673123,
    "trunk_rows": 4,
-   "tough": 1.2,
-   "offroad": 0.2,
+   "tough": 1.35,
+   "offroad": 0.6,
    "tool": "none",
    "tracked": false,
-   "front_axle": 1.68,
-   "rear_axle": -1.458,
-   "track": 0.816,
-   "wheel_radius": 0.39,
+   "front_axle": 1.86,
+   "rear_axle": -1.764,
+   "track": 1.038,
+   "wheel_radius": 0.4644,
    "seats": [
     [
-     0.432,
-     0.614,
-     -0.12
+     0.54,
+     0.83,
+     -0.06
     ],
     [
-     -0.432,
-     0.614,
-     -0.12
+     -0.54,
+     0.83,
+     -0.06
     ]
    ],
    "exhaust": [
-    -0.48,
-    0.336,
-    -2.658
+    -0.744,
+    0.42,
+    -2.976
    ],
-   "nose": 2.71,
-   "tail": -2.92,
-   "half_width": 0.978,
-   "roll_pivot": 0.948,
-   "headroom": 1.764,
-   "door_x": 1.728
+   "nose": 3.108,
+   "tail": -3.264,
+   "half_width": 1.202,
+   "roll_pivot": 1.176,
+   "headroom": 2.202,
+   "door_x": 1.952
   },
   {
    "id": "crew_pickup",
@@ -487,16 +499,17 @@
     ]
    ],
    "exhaust": [
-    -0.66,
-    0.6,
-    -0.4752
+    -1.056,
+    0.552,
+    -0.6072
    ],
-   "nose": 3.058,
+   "nose": 3.065,
    "tail": -3.384,
    "half_width": 1.091,
    "roll_pivot": 1.229,
    "headroom": 2.304,
-   "door_x": 1.841
+   "door_x": 1.841,
+   "rear_door": -0.45
   },
   {
    "id": "box_truck",

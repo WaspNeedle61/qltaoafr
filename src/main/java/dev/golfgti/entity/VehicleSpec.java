@@ -45,7 +45,7 @@ public final class VehicleSpec {
 
 	/** Registry name of the entity and item, and file name of the mesh. */
 	public final String id;
-	/** Hitbox around the cabin; nose and tail have probes of their own. */
+	/** Hitbox around the cabin; the rest of the vehicle collides by its {@link #outline}. */
 	public final float width;
 	public final float height;
 
@@ -101,9 +101,17 @@ public final class VehicleSpec {
 	public final float headroom;
 	/** How far out from the centre line an occupant steps down. */
 	public final double doorX;
-	/** Centres, along the vehicle, of the collision probes for what sticks out of the hitbox, and their half size. */
-	public final double[] probes;
-	public final double probeHalf;
+	/** Where along the vehicle its back doors are; not a number on one that has none. */
+	public final double rearDoor;
+	/**
+	 * The bodywork from tail to nose as tools/gen_collision.py measured it from the mesh: per slice where it starts
+	 * and ends along the vehicle, its half width and its height. Walls, whoever walks into the vehicle and whoever
+	 * points at it meet this, not the square hitbox.
+	 */
+	public final double[][] outline;
+	public final double outlineTail;
+	public final double outlineNose;
+	public final double outlineTop;
 
 	/** Whether the shell can be torn into sections, and where it parts. */
 	public final boolean tears;
@@ -184,24 +192,56 @@ public final class VehicleSpec {
 		this.rollPivot = json.get("roll_pivot").getAsFloat();
 		this.headroom = json.get("headroom").getAsFloat();
 		this.doorX = json.get("door_x").getAsDouble();
+		this.rearDoor = json.has("rear_door") ? json.get("rear_door").getAsDouble() : Double.NaN;
 		double[] cuts = json.has("cuts") ? doubles(json.getAsJsonArray("cuts")) : null;
 		this.tears = cuts != null;
 		this.cutFront = cuts != null ? cuts[0] : Double.NaN;
 		this.cutRear = cuts != null ? cuts[1] : Double.NaN;
 		this.cutRoof = cuts != null ? cuts[2] : Double.NaN;
 		this.cutLining = cuts != null ? cuts[3] : Double.NaN;
-		this.probeHalf = Math.max(0.7, this.halfWidth - 0.3);
-		// One probe at each end, and more along whatever length is left outside the hitbox
-		List<Double> at = new ArrayList<>();
-		double reach = this.width / 2 + this.probeHalf;
-		for (double z = this.nose - 0.66; at.isEmpty() || z > reach; z -= 2 * this.probeHalf) {
-			at.add(z);
+		double[][] measured = outlines().get(this.id);
+		// Without a measured outline, a plain box as long and wide as the vehicle
+		this.outline = measured != null && measured.length > 0 ? measured : new double[][] {{this.tail, this.nose, this.halfWidth, this.height}};
+		this.outlineTail = this.outline[0][0];
+		this.outlineNose = this.outline[this.outline.length - 1][1];
+		double top = 0;
+		for (double[] slice : this.outline) {
+			top = Math.max(top, slice[3]);
 		}
-		int front = at.size();
-		for (double z = this.tail + 0.67; at.size() == front || z < -reach; z += 2 * this.probeHalf) {
-			at.add(z);
+		this.outlineTop = top;
+	}
+
+	/** The slice of the outline at this distance along the vehicle; beyond its ends, the last one. */
+	public double[] sliceAt(double along) {
+		double length = this.outlineNose - this.outlineTail;
+		int index = (int) Math.floor((along - this.outlineTail) / length * this.outline.length);
+		return this.outline[Math.max(0, Math.min(this.outline.length - 1, index))];
+	}
+
+	private static Map<String, double[][]> outlines;
+
+	private static Map<String, double[][]> outlines() {
+		if (outlines == null) {
+			Map<String, double[][]> read = new LinkedHashMap<>();
+			try (InputStream in = VehicleSpec.class.getResourceAsStream("/data/golfgti/collision.json")) {
+				if (in != null) {
+					try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+						for (Map.Entry<String, JsonElement> vehicle : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
+							JsonArray slices = vehicle.getValue().getAsJsonArray();
+							double[][] outline = new double[slices.size()][];
+							for (int i = 0; i < outline.length; i++) {
+								outline[i] = doubles(slices.get(i).getAsJsonArray());
+							}
+							read.put(vehicle.getKey(), outline);
+						}
+					}
+				}
+			} catch (java.io.IOException | RuntimeException e) {
+				read.clear();
+			}
+			outlines = read;
 		}
-		this.probes = at.stream().mapToDouble(Double::doubleValue).toArray();
+		return outlines;
 	}
 
 	private static double[] doubles(JsonArray array) {

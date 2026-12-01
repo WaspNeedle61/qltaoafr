@@ -1,5 +1,6 @@
 package dev.golfgti.entity;
 
+import java.util.List;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.Hand;
 import net.minecraft.util.ActionResult;
@@ -39,15 +40,20 @@ public class DebrisEntity extends Entity {
 	public static final int FRONT_CLIP = 10;
 	public static final int REAR_CLIP = 11;
 	public static final int ROOF = 12;
+	// The back doors of a four-door car
+	public static final int DOOR_RL = 13;
+	public static final int DOOR_RR = 14;
 	/** In a section's record of what was still on it: the exhaust had already gone. */
 	public static final int NO_EXHAUST = 1 << 30;
 	/** Mesh part names, by kind. */
-	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof"};
+	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof", "door_rl", "door_rr"};
 	private static final int LIFETIME = 24000;
+	/** For this many ticks after it comes off, wreckage takes no notice of vehicles. */
+	private static final int CLEARING = 12;
 	/** Width and height of each kind lying on the ground. */
-	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}};
+	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}, {1.1f, 0.2f}, {1.1f, 0.2f}};
 	/** Iron nuggets of scrap in each kind. */
-	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2, 18, 22, 9};
+	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2, 18, 22, 9, 5, 5};
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> COLOR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -57,6 +63,9 @@ public class DebrisEntity extends Entity {
 	/** For a section of the shell: the car's broken parts when it tore off, and how the car was crushed. */
 	private static final TrackedData<Integer> SHELL_PARTS = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Long> CRUSH = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.LONG);
+	/** Of the car it came off: the number by which its shell tears, and what the customs workshop had fitted. */
+	private static final TrackedData<Integer> TEAR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Long> MODS = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.LONG);
 
 	private int lerpSteps;
 	private double lerpX;
@@ -88,6 +97,8 @@ public class DebrisEntity extends Entity {
 		builder.add(CHARRED, 0f);
 		builder.add(SHELL_PARTS, 0);
 		builder.add(CRUSH, 0L);
+		builder.add(TEAR, 0);
+		builder.add(MODS, 0L);
 	}
 
 	@Override
@@ -108,6 +119,12 @@ public class DebrisEntity extends Entity {
 	@Override
 	public boolean isCollidable() {
 		return this.age > 10 && getVelocity().horizontalLengthSquared() < 0.01;
+	}
+
+	/** Fresh off a car it is still inside that car's box, and has to get out of it rather than be stopped by it. */
+	@Override
+	public boolean collidesWith(Entity other) {
+		return !(this.age < CLEARING && other instanceof GolfEntity) && super.collidesWith(other);
 	}
 
 	@Override
@@ -133,6 +150,19 @@ public class DebrisEntity extends Entity {
 		return ActionResult.CONSUME;
 	}
 
+	public void setOrigin(int tear, long mods) {
+		this.dataTracker.set(TEAR, tear);
+		this.dataTracker.set(MODS, mods);
+	}
+
+	public int getTear() {
+		return this.dataTracker.get(TEAR);
+	}
+
+	public long getMods() {
+		return this.dataTracker.get(MODS);
+	}
+
 	public void setShell(int parts, long crush) {
 		this.dataTracker.set(SHELL_PARTS, parts);
 		this.dataTracker.set(CRUSH, crush);
@@ -140,7 +170,7 @@ public class DebrisEntity extends Entity {
 
 	/** A whole section of the body rather than a panel. */
 	public boolean isShell() {
-		return getKind() >= FRONT_CLIP;
+		return getKind() >= FRONT_CLIP && getKind() <= ROOF;
 	}
 
 	public int getShellParts() {
@@ -198,7 +228,8 @@ public class DebrisEntity extends Entity {
 		}
 
 		// A car does not stop for wreckage: it knocks it on down the road
-		for (GolfEntity car : getWorld().getEntitiesByClass(GolfEntity.class, getBoundingBox().expand(0.15), Entity::isAlive)) {
+		// Not in its first moments, when it is still inside the car it came off and would be carried along with it
+		for (GolfEntity car : this.age < CLEARING ? List.<GolfEntity>of() : getWorld().getEntitiesByClass(GolfEntity.class, getBoundingBox().expand(0.15), Entity::isAlive)) {
 			double carX = car.getX() - car.prevX;
 			double carZ = car.getZ() - car.prevZ;
 			if (carX * carX + carZ * carZ > 0.01) {
@@ -224,7 +255,8 @@ public class DebrisEntity extends Entity {
 		double vy = after.y;
 		if (isOnGround()) {
 			vy = wanted.y < -0.18 ? -wanted.y * 0.35 : 0;
-			double friction = getKind() == WHEEL ? 0.96 : 0.7;
+			// A wheel rolls on, a panel slides some way on its paint, half a car digs in sooner
+			double friction = getKind() == WHEEL ? 0.96 : isShell() ? 0.8 : 0.86;
 			vx *= friction;
 			vz *= friction;
 		} else {
@@ -261,6 +293,8 @@ public class DebrisEntity extends Entity {
 		nbt.putString("Model", getModel());
 		nbt.putInt("ShellParts", getShellParts());
 		nbt.putLong("Crush", getCrush());
+		nbt.putInt("Tear", getTear());
+		nbt.putLong("Mods", getMods());
 		nbt.putInt("Color", getColor());
 		nbt.putFloat("Charred", getCharred());
 		nbt.putInt("Age", this.age);
@@ -270,6 +304,7 @@ public class DebrisEntity extends Entity {
 	protected void readCustomDataFromNbt(NbtCompound nbt) {
 		setup(nbt.getInt("Kind"), nbt.getInt("Color"), nbt.getFloat("Charred"), VehicleSpec.byId(nbt.getString("Model")));
 		setShell(nbt.getInt("ShellParts"), nbt.getLong("Crush"));
+		setOrigin(nbt.getInt("Tear"), nbt.getLong("Mods"));
 		this.age = nbt.getInt("Age");
 	}
 }

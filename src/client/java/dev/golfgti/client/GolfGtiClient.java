@@ -9,6 +9,7 @@ import dev.golfgti.entity.VehicleSpec;
 import dev.golfgti.net.CarImpactPayload;
 import dev.golfgti.net.CarStatePayload;
 import dev.golfgti.net.CrashFxPayload;
+import dev.golfgti.net.OpenCustomsPayload;
 import dev.golfgti.net.SmashPayload;
 import dev.golfgti.net.CarActionPayload;
 import dev.golfgti.client.render.SkidMarks;
@@ -38,6 +39,11 @@ public class GolfGtiClient implements ClientModInitializer {
 		EntityRendererRegistry.register(GolfGti.DEBRIS, DebrisRenderer::new);
 		ParticleFactoryRegistry.getInstance().register(GolfGti.SHARD, ShardParticle.Factory::new);
 		ClientPlayNetworking.registerGlobalReceiver(CrashFxPayload.ID, (payload, context) -> CrashFx.spawn(context.client().world, payload));
+		ClientPlayNetworking.registerGlobalReceiver(OpenCustomsPayload.ID, (payload, context) -> {
+			if (context.client().world != null && context.client().world.getEntityById(payload.car()) instanceof GolfEntity car) {
+				context.client().setScreen(new CustomsScreen(car));
+			}
+		});
 		GolfEntity.clientScrape = CrashFx::scrape;
 		GolfEntity.clientActionSender = action -> ClientPlayNetworking.send(new CarActionPayload(action));
 		GolfEntity.clientSmashSender = pos -> ClientPlayNetworking.send(new SmashPayload(pos));
