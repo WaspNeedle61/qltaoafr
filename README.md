@@ -275,6 +275,30 @@ spoilers are kept on the wreckage.
 
 ![A front clip torn off against a wall](docs/torn_front.png)
 
+Since 1.16.0 a panel that is crushed far enough also breaks open where it stands, well before a section comes away.
+Each of the seven crush zones (the two wings, the two rear quarters, the two flanks and the roof) opens once when it
+is about half crushed and a second time when it is nearly flat, and the openings are of four kinds:
+
+- a **split** across a crease, lens-shaped, often running on into two cracks at one end;
+- a **ploughed strip**: two cracks running apart from where the sheet first gave, with the metal between them pushed
+  up in pleats at the wide end;
+- a **punched hole** with cracks out from its middle and the triangular tongues between them bent in or out;
+- a **parted seam**: a long narrow gap with a scalloped edge, along a sill or behind a wheel arch.
+
+The torn sheet is painted on one side and bare steel on the other, what lies under the skin opens with it, and where
+a section has come off a few strands of the wiring loom hang out of both sides of the tear. Which kinds a car gets,
+and where, goes with the way it tears, so again no two Golfs break alike.
+
+![Splits, a ploughed strip and punched holes in a rear quarter and the roof](docs/ruptures.png)
+
+The shapes follow what is described for thin ductile sheet and for car bodies, not measurements of a crashed Golf:
+sheet forced sideways tears along two diverging cracks with the strip between folding like a concertina, and sheet
+forced through from one face tears into petals ([Tallinen and Mahadevan 2011](https://doi.org/10.1103/physrevlett.107.245502),
+[Wierzbicki, Trauth and Atkins 1998](https://doi.org/10.1115/1.2791943)); body shells that come apart do so at
+spot-welded joints near the pillars, the welds pulled out of the sheet
+([a collision investigator's account, 1998](https://www.tarorigin.com/ARnews/ARnews9-98/0192.html)), and halves can
+stay joined by the wiring harness ([MotorTrend on a Cayenne split behind the rear doors](https://www.motortrend.com/news/porsche-cayenne-snaps-in-half-in-wild-crash)).
+
 Without its front the car has no engine and will not start again; without its rear it has no fuel tank, no boot and
 no back seat, and whoever sat there is thrown out with the luggage. Iron ingots still beat out dents but cannot bring
 a section back: an **iron block** welds on one missing section at a time, front first, with everything that belongs

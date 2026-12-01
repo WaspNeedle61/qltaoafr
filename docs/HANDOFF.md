@@ -425,3 +425,24 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   swinging and as wreckage, their glass breaking with the side windows, liveries across them.
 - **Mirrors.** The housings are paintwork (`mirror_l_paint`, `mirror_r_paint`) on the five cars; `GolfRenderer`
   and `DebrisRenderer` draw them with the paint. Not seen in a client.
+
+## 1.16.0: ruptures in crushed panels, steel-backed lips, wiring (Golf only)
+
+- `ShellTear.Rupture`: two openings per crush zone (`GolfEntity.ZONES` order), of kind `SPLIT`, `WEDGE`, `PETALS`
+  or `SEAM`, each a field that is positive inside the opening (`field`). Faces near one are cut up to `cell()` and
+  marked with the rupture's number in `Torn.ruptures`; the curled edge carries `RUPTURE_LIP` as well. `CarMesh`
+  draws a marked face only while its rupture is closed and a lip only while it is open (`setRuptures`, bits from
+  `CarMesh.ruptures(zones)`: first at crush 0.45, second at 0.72). `GolfRenderer` sets it from the car's crush,
+  `DebrisRenderer` from the crush the wreckage carries.
+- Lips: `Edge.tongue` gives petals their triangular length, `Edge.folds` makes the pleats at the wide end of a
+  wedge (`Work.pleat`). Skin curls are painted on the side that was outside and have a steel face (in `body`, plain
+  colour from `metalUv`) on the other. `wires` hangs five strands from each side of the front and rear tears.
+- Which kind goes where is drawn from the variant's `Random` in `Rupture.all`; changing the order of draws there
+  changes every variant.
+- Mesh size: the torn Golf skin is 6,100 to 9,300 quads (1,446 untorn), the structure about 8,500 (3,519); built
+  once per variant, about 50 ms each.
+- Checked only with offline renders of the real code on the Golf mesh (`docs/ruptures.png`). Not run in Minecraft.
+  To check: openings appearing at the two crush levels in each zone and closing again when dents are beaten out,
+  the same openings on a torn-off section, no see-through gaps beside an opening, frame rate with several wrecked
+  Golfs in view.
+- The fleet has no `cuts`, so no ruptures either.

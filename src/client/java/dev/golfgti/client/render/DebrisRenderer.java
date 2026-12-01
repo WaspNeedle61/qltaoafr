@@ -146,6 +146,13 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		Identifier texture = CarMesh.texture();
 		CarMesh.setDeform(this.deform.set(debris.getCrush()) ? this.deform : null);
 		CarMesh.setOnly(section);
+		// It keeps the splits its panels had
+		long crush = debris.getCrush();
+		float[] zones = new float[GolfEntity.ZONES];
+		for (int zone = 0; zone < zones.length; zone++) {
+			zones[zone] = (crush >> zone * 8 & 255) / 255f;
+		}
+		CarMesh.setRuptures(CarMesh.ruptures(zones));
 		VertexConsumer paint = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(CarMesh.paint()));
 		CarMesh.draw("body_paint", entry, paint, light, NO_OVERLAY, red, green, blue, 1f);
 		String[] custom = new String[panels.length];

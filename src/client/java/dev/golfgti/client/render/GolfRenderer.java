@@ -180,6 +180,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		int torn = (car.isBroken(GolfEntity.P_FRONT_CLIP) ? CarMesh.SECTION_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_CLIP) ? CarMesh.SECTION_REAR : 0)
 				| (car.isBroken(GolfEntity.P_ROOF) ? CarMesh.SECTION_ROOF : 0);
 		CarMesh.setCut(torn);
+		CarMesh.setRuptures(CarMesh.ruptures(car.getZoneDamage(GolfEntity.Z_FRONT_L), car.getZoneDamage(GolfEntity.Z_FRONT_R), car.getZoneDamage(GolfEntity.Z_REAR_L),
+				car.getZoneDamage(GolfEntity.Z_REAR_R), car.getZoneDamage(GolfEntity.Z_SIDE_L), car.getZoneDamage(GolfEntity.Z_SIDE_R), car.getZoneDamage(GolfEntity.Z_ROOF)));
 
 		// Panels are fixed, hanging loose on their hinges, or gone
 		boolean[] attached = new boolean[PANELS.length];

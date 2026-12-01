@@ -55,6 +55,7 @@ public final class CarMesh {
 		Map<String, float[]>[] tears;
 		/** For each of those arrays, the section of the shell each quad belongs to or the marking of a torn lip. */
 		final Map<float[], byte[]> sectionsOf = new java.util.IdentityHashMap<>();
+		final Map<float[], byte[]> rupturesOf = new java.util.IdentityHashMap<>();
 		/** Per section: its middle, and the height of its lowest point. */
 		final Map<Integer, float[]> sectionCentres = new HashMap<>();
 	}
@@ -95,6 +96,8 @@ public final class CarMesh {
 	/** The shell parts of the variant by which the car being drawn tears. */
 	private static Map<String, float[]> torn = Map.of();
 	private static byte[] sectionOf;
+	private static byte[] ruptureOf;
+	private static int ruptured;
 
 	private static CrashDeform deform;
 
@@ -137,15 +140,21 @@ public final class CarMesh {
 				// and differently for each of a few variants
 				@SuppressWarnings("unchecked")
 				Map<String, float[]>[] tears = new Map[ShellTear.VARIANTS];
+				Map<String, float[]> shell = new HashMap<>();
+				for (String name : new String[] {"body_paint", "body", "glass"}) {
+					if (model.parts.containsKey(name)) {
+						shell.put(name, model.parts.get(name));
+					}
+				}
+				// Bare steel and black, for the inside of torn skin and for wiring, are where plain parts have them
+				float[] steel = plainColour(model.parts.get("exhaust"), null);
+				float[] black = plainColour(model.parts.get("wiper"), steel);
 				for (int variant = 0; variant < tears.length; variant++) {
 					tears[variant] = new HashMap<>();
-					for (String name : new String[] {"body_paint", "body", "glass"}) {
-						float[] data = model.parts.get(name);
-						if (data != null) {
-							ShellTear.Torn torn = ShellTear.tear(name, data, model.cuts, variant);
-							tears[variant].put(name, torn.data());
-							model.sectionsOf.put(torn.data(), torn.sections());
-						}
+					for (Map.Entry<String, ShellTear.Torn> torn : ShellTear.tear(shell, model.cuts, variant, steel, black).entrySet()) {
+						tears[variant].put(torn.getKey(), torn.getValue().data());
+						model.sectionsOf.put(torn.getValue().data(), torn.getValue().sections());
+						model.rupturesOf.put(torn.getValue().data(), torn.getValue().ruptures());
 					}
 				}
 				model.tears = tears;
@@ -220,7 +229,51 @@ public final class CarMesh {
 		}
 		WindscreenRain.reload();
 		sectionData = null;
+		ruptured = 0;
 		torn = model.tears != null ? model.tears[0] : Map.of();
+	}
+
+	/**
+	 * The place in the texture of the single colour most faces of a part are filled with, other than a given one;
+	 * null if it has none.
+	 */
+	private static float[] plainColour(float[] part, float[] not) {
+		if (part == null) {
+			return null;
+		}
+		Map<Long, Integer> counts = new HashMap<>();
+		float[] best = null;
+		int most = 0;
+		for (int q = 0; q + QUAD_FLOATS <= part.length; q += QUAD_FLOATS) {
+			float u = part[q + 3];
+			float v = part[q + 4];
+			if (part[q + 8] != u || part[q + 9] != v || part[q + 13] != u || part[q + 14] != v || not != null && not[0] == u && not[1] == v) {
+				continue;
+			}
+			int count = counts.merge((long) Float.floatToIntBits(u) << 32 | Float.floatToIntBits(v) & 0xFFFFFFFFL, 1, Integer::sum);
+			if (count > most) {
+				most = count;
+				best = new float[] {u, v};
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Which of the shell's ruptures are open, from the crush of its zones (front left and right, rear left and
+	 * right, the sides, the roof): a panel splits once when it is crushed deeply, and again when it is written off.
+	 */
+	public static int ruptures(float... zones) {
+		int open = 0;
+		for (int zone = 0; zone < zones.length; zone++) {
+			open |= (zones[zone] > 0.45f ? 1 : 0) << zone * ShellTear.RUPTURES_PER_ZONE | (zones[zone] > 0.72f ? 2 : 0) << zone * ShellTear.RUPTURES_PER_ZONE;
+		}
+		return open;
+	}
+
+	/** Opens the given ruptures (see {@link #ruptures}) in everything drawn from now on; 0 closes them all. */
+	public static void setRuptures(int open) {
+		ruptured = open;
 	}
 
 	/**
@@ -256,9 +309,18 @@ public final class CarMesh {
 		if (data != sectionData) {
 			sectionData = data;
 			sectionOf = current.sectionsOf.get(data);
+			ruptureOf = current.rupturesOf.get(data);
 		}
 		if (sectionOf == null) {
 			return false;
+		}
+		int rupture = ruptureOf[q / QUAD_FLOATS];
+		if (rupture != 0) {
+			// Swallowed by a rupture that has opened, or the curled edge of one that has not
+			boolean open = (ruptured >> (rupture & 0x3F) - 1 & 1) != 0;
+			if (open == ((rupture & ShellTear.RUPTURE_LIP) == 0)) {
+				return true;
+			}
 		}
 		int section = sectionOf[q / QUAD_FLOATS];
 		if ((section & ShellTear.LIP) != 0) {
