@@ -523,6 +523,14 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	public float yawDeltaDegrees() {
+		return this.yawDelta;
+	}
+
+	public boolean isBladeFloat() {
+		return this.spec.tool == VehicleSpec.TOOL_BLADE && (machineBits() & Machinery.BLADE_FLOAT) != 0;
+	}
+
 	public Vec3d bodyToWorld(double x, double y, double z) {
 		return toWorld(x, y, z);
 	}
@@ -1421,7 +1429,7 @@ public class GolfEntity extends Entity {
 				// Bent suspension and flat tyres drag the car to one side once it is rolling
 				double wheel = MathHelper.clamp(this.steer + pull * Math.min(1, absV / 4), -1, 1);
 				// Tracks slew the machine round, on the spot if need be, for as long as the engine drives them
-				double yawRate = this.spec.tracked ? wheel * (running ? 0.85 : 0.0) * (vF < -0.2 ? -1 : 1) * Math.min(1, grip * 1.5)
+				double yawRate = this.spec.tracked ? this.machinery.trackedYawRate(wheel, vF, running, grip)
 						: vF * Math.tan(wheel * maxSteerAngle(absV, grip)) / this.spec.wheelbase;
 				boolean rearLoose = handbrake && absV > 3;
 				if (rearLoose && Math.abs(vL) > 0.5) {
@@ -1437,6 +1445,9 @@ public class GolfEntity extends Entity {
 				vF = nf;
 				double lateral = grip * cornering * G * (rearLoose ? 0.35 : 1.0) * dt;
 				vL -= MathHelper.clamp(vL, -lateral, lateral);
+				if (this.spec.tracked) {
+					vF -= vF * this.machinery.trackScrub(wheel, absV) * dt;
+				}
 			}
 		}
 		if (this.autoShiftCooldown > 0) {
@@ -1702,7 +1713,7 @@ public class GolfEntity extends Entity {
 		if (state.isAir()) {
 			return null;
 		}
-		if (isBladeDown() && state.isIn(BlockTags.SHOVEL_MINEABLE)) {
+		if (isBladeDown() && (isBladeFloat() ? state.isOf(Blocks.SNOW) : state.isIn(BlockTags.SHOVEL_MINEABLE))) {
 			return SMASH_EARTH;
 		}
 		Block block = state.getBlock();
@@ -1803,7 +1814,9 @@ public class GolfEntity extends Entity {
 						world.setBlockState(hit, state.getFluidState().getBlockState(), Block.NOTIFY_ALL);
 						clientSmashSender.accept(hit);
 					} else if (world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)) {
-						world.breakBlock(hit, true, this);
+						if (!(smash == SMASH_EARTH && this.machinery.cutEarth(hit, state))) {
+							world.breakBlock(hit, true, this);
+						}
 					}
 				}
 			}
@@ -1822,7 +1835,9 @@ public class GolfEntity extends Entity {
 		boolean allowed = smash != null && pos.getSquaredDistance(getPos()) < 64 && this.recentSpeed >= smash.minSpeed * 0.6f
 				&& world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING) && player.canModifyBlocks() && world.canPlayerModifyAt(player, pos);
 		if (allowed) {
-			world.breakBlock(pos, true, this);
+			if (!(smash == SMASH_EARTH && this.machinery.cutEarth(pos, state))) {
+				world.breakBlock(pos, true, this);
+			}
 		} else {
 			player.networkHandler.sendPacket(new BlockUpdateS2CPacket(world, pos));
 		}
@@ -3324,6 +3339,9 @@ public class GolfEntity extends Entity {
 	@Override
 	public void remove(RemovalReason reason) {
 		if (!getWorld().isClient) {
+			if (reason.shouldDestroy()) {
+				this.machinery.spillPile();
+			}
 			for (BlockPos pos : this.glow) {
 				if (getWorld().getBlockState(pos).isOf(GolfGti.HEADLIGHT_GLOW)) {
 					getWorld().setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
@@ -3416,8 +3434,7 @@ public class GolfEntity extends Entity {
 				setSwitch(F_MANUAL_CLUTCH, !hasSwitch(F_MANUAL_CLUTCH));
 				player.sendMessage(Text.translatable(hasSwitch(F_MANUAL_CLUTCH) ? "golfgti.msg.clutch_on" : "golfgti.msg.clutch_off"), true);
 			}
-			default -> {
-			}
+			default -> this.machinery.action(action, player);
 		}
 	}
 
@@ -3435,6 +3452,7 @@ public class GolfEntity extends Entity {
 			spin += 9f * Math.signum(this.gear);
 		}
 		this.wheelRot += spin / 20f / this.spec.wheelRadius;
+		this.machinery.clientTick();
 
 		// Wipers always finish their sweep before parking
 		if (hasSwitch(F_WIPERS) || this.wiperPhase > 0) {

@@ -6,7 +6,13 @@ import net.minecraft.block.BlockEntityProvider;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import dev.golfgti.GolfGti;
+import dev.golfgti.net.CarActionPayload;
 import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.ItemScatterer;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
@@ -49,6 +55,14 @@ public final class Machinery {
 	/** How far the tipper body has come up, 0 to 1; the client works this out for itself from the switch. */
 	private float tip;
 	private int loadCheck;
+	/** What a lowered blade has pushed up before it. */
+	private final SimpleInventory pile = new SimpleInventory(15);
+	private boolean bladeWasDown;
+	/** Client: how far each track has run, in blocks. */
+	public float trackL;
+	public float trackR;
+	public float prevTrackL;
+	public float prevTrackR;
 
 	public Machinery(GolfEntity car) {
 		this.car = car;
@@ -60,13 +74,22 @@ public final class Machinery {
 		return this.car.spec.tool == VehicleSpec.TOOL_TIPPER;
 	}
 
+	public boolean isBlade() {
+		return this.car.spec.tool == VehicleSpec.TOOL_BLADE;
+	}
+
+	/** Where the carried load is kept: the blade pile, or the body. */
+	private SimpleInventory body() {
+		return isBlade() ? this.pile : this.car.cargo();
+	}
+
 	public boolean isBox() {
 		return this.car.spec.id.equals("box_truck");
 	}
 
 	/** What a full body weighs, in kilograms; nothing for vehicles whose boot is not a working body. */
 	public int payloadKg() {
-		return isTipper() ? 12000 : isBox() ? 3200 : 0;
+		return isTipper() ? 12000 : isBox() ? 3200 : isBlade() ? 3000 : 0;
 	}
 
 	/** 0 for an empty body to 1 for a full one. */
@@ -81,7 +104,7 @@ public final class Machinery {
 	}
 
 	private void refreshLoad() {
-		SimpleInventory cargo = this.car.cargo();
+		SimpleInventory cargo = body();
 		int payload = payloadKg();
 		if (payload == 0) {
 			this.car.setLoad(0, ItemStack.EMPTY);
@@ -117,6 +140,9 @@ public final class Machinery {
 				tipLoad();
 			}
 		}
+		if (isBlade()) {
+			tickBlade();
+		}
 		if (isBox() && (this.car.machineBits() & CARGO_DOOR) != 0 && Math.abs(this.car.getSpeed()) > 3f) {
 			// Rear doors cannot stay open at speed: they swing shut
 			this.car.setMachineBits(this.car.machineBits() & ~CARGO_DOOR);
@@ -126,6 +152,140 @@ public final class Machinery {
 			this.loadCheck = 0;
 			refreshLoad();
 		}
+	}
+
+	// ------------------------------------------------------------------ dozer blade
+
+	/** The blade took up a block of earth: it joins the pile before the blade instead of dropping where it was. */
+	public boolean cutEarth(BlockPos pos, BlockState state) {
+		if (!isBlade() || !this.car.isBladeDown() || this.car.isBladeFloat() || !(this.car.getWorld() instanceof ServerWorld world)) {
+			return false;
+		}
+		List<ItemStack> drops = Block.getDroppedStacks(state, world, pos, world.getBlockEntity(pos), this.car, ItemStack.EMPTY);
+		world.breakBlock(pos, false, this.car);
+		for (ItemStack drop : drops) {
+			ItemStack left = this.pile.addStack(drop);
+			if (!left.isEmpty()) {
+				// A blade only holds so much: the rest rolls off to the side
+				Vec3d at = this.car.bodyToWorld(this.car.getRandom().nextBoolean() ? 2.3 : -2.3, 0.8, this.car.spec.nose + 0.5);
+				world.spawnEntity(new ItemEntity(world, at.x, at.y, at.z, left));
+			}
+		}
+		return true;
+	}
+
+	/** Lifted, the blade lets go of what it pushed, ahead of itself. */
+	private void tickBlade() {
+		boolean down = this.car.isBladeDown();
+		if (!down && !this.pile.isEmpty() && this.car.age % 2 == 0) {
+			World world = this.car.getWorld();
+			int moved = 0;
+			for (int slot = 0; slot < this.pile.size() && moved < 8; slot++) {
+				ItemStack stack = this.pile.getStack(slot);
+				if (stack.isEmpty()) {
+					continue;
+				}
+				int count = Math.min(stack.getCount(), 8 - moved);
+				Vec3d at = this.car.bodyToWorld((this.car.getRandom().nextFloat() - 0.5f) * 3.2, 0.9, this.car.spec.nose + 0.7 + this.car.getRandom().nextFloat() * 0.8);
+				Vec3d out = this.car.bodyToWorld(0, 0, 1).subtract(this.car.getPos()).multiply(0.08);
+				ItemEntity dropped = new ItemEntity(world, at.x, at.y, at.z, stack.copyWithCount(count), out.x, 0.04, out.z);
+				dropped.setToDefaultPickupDelay();
+				world.spawnEntity(dropped);
+				stack.decrement(count);
+				if (stack.isEmpty()) {
+					this.pile.setStack(slot, ItemStack.EMPTY);
+				}
+				moved += count;
+			}
+			if (moved > 0 && this.car.age % 6 == 0) {
+				this.car.playSound(SoundEvents.BLOCK_GRAVEL_BREAK, 0.8f, 0.7f);
+			}
+		}
+		if (this.bladeWasDown && !down) {
+			// Floating and tilt reset with the blade
+			this.car.setMachineBits(this.car.machineBits() & ~(BLADE_FLOAT | 3 << TILT_SHIFT));
+		}
+		this.bladeWasDown = down;
+	}
+
+	public void spillPile() {
+		if (this.car.getWorld() instanceof ServerWorld world) {
+			ItemScatterer.spawn(world, this.car, this.pile);
+			this.pile.clear();
+		}
+	}
+
+	/** Float and tilt: the extra blade controls. */
+	public void action(int action, ServerPlayerEntity player) {
+		if (!isBlade() || !this.car.isBladeDown()) {
+			return;
+		}
+		int bits = this.car.machineBits();
+		int tilt = bits >> TILT_SHIFT & 3;
+		switch (action) {
+			case CarActionPayload.BLADE_FLOAT -> {
+				bits ^= BLADE_FLOAT;
+				player.sendMessage(Text.translatable((bits & BLADE_FLOAT) != 0 ? "golfgti.msg.blade_float_on" : "golfgti.msg.blade_float_off"), true);
+			}
+			case CarActionPayload.BLADE_TILT_LEFT, CarActionPayload.BLADE_TILT_RIGHT -> {
+				// One press goes a step towards the side asked for, passing through level
+				int want = action == CarActionPayload.BLADE_TILT_LEFT ? 1 : 2;
+				int next = tilt == 0 ? want : tilt == want ? tilt : 0;
+				bits = bits & ~(3 << TILT_SHIFT) | next << TILT_SHIFT;
+				player.sendMessage(Text.translatable("golfgti.msg.blade_tilt_" + next), true);
+			}
+			default -> {
+				return;
+			}
+		}
+		this.car.setMachineBits(bits);
+		this.car.playSound(GolfGti.SWITCH, 0.8f, 0.6f);
+	}
+
+	/** -1 low on the right, 0 level, 1 low on the left. */
+	public int tilt() {
+		int t = this.car.machineBits() >> TILT_SHIFT & 3;
+		return t == 1 ? 1 : t == 2 ? -1 : 0;
+	}
+
+	// ------------------------------------------------------------------ tracks
+
+	/**
+	 * Yaw rate of a crawler, in radians a second with left positive. On the spot the tracks counter-rotate and the
+	 * machine pivots; under way one track is held back, and the faster the machine goes the wider the turn.
+	 */
+	public double trackedYawRate(double wheel, double vF, boolean running, double grip) {
+		if (!running) {
+			return 0;
+		}
+		double speed = Math.abs(vF);
+		double base = MathHelper.lerp(MathHelper.clamp(speed / 3.0, 0, 1), 0.95, 0.5);
+		double laden = 0.8 + 0.2 * this.car.spec.mass / this.car.effectiveMass();
+		double rate = wheel * base * laden * Math.min(1, grip * 1.5) * (vF < -1.0 ? -1 : 1);
+		if (isBlade() && this.car.isBladeDown() && !this.car.isBladeFloat() && speed > 0.5) {
+			// A tilted blade digs in on its low side and drags the machine round
+			rate += tilt() * 0.05 * Math.min(1, speed / 3);
+		}
+		return rate;
+	}
+
+	/** Skid steering gives up speed: the held-back track drags. Share of speed lost a second. */
+	public double trackScrub(double wheel, double speed) {
+		return 0.3 * Math.abs(wheel) * MathHelper.clamp(speed / 2.0, 0, 1);
+	}
+
+	/** Each track runs at the speed of its own side of the machine. */
+	public void clientTick() {
+		if (!this.car.spec.tracked) {
+			return;
+		}
+		this.prevTrackL = this.trackL;
+		this.prevTrackR = this.trackR;
+		float v = this.car.getSpeed() / 20f;
+		float turn = (float) -Math.toRadians(this.car.yawDeltaDegrees());
+		float gauge = 1.19f;
+		this.trackL += v - turn * gauge;
+		this.trackR += v + turn * gauge;
 	}
 
 	/** Items dropped, or let fall from a dropper, into an open body stay in it. */
@@ -267,10 +427,16 @@ public final class Machinery {
 
 	public void write(NbtCompound nbt) {
 		nbt.putInt("Machinery", this.car.machineBits());
+		if (isBlade()) {
+			nbt.put("BladePile", this.pile.toNbtList(this.car.getRegistryManager()));
+		}
 	}
 
 	public void read(NbtCompound nbt) {
 		this.car.setMachineBits(nbt.getInt("Machinery"));
+		if (isBlade()) {
+			this.pile.readNbtList(nbt.getList("BladePile", NbtElement.COMPOUND_TYPE), this.car.getRegistryManager());
+		}
 		refreshLoad();
 	}
 }

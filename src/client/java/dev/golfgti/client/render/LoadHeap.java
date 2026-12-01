@@ -22,19 +22,20 @@ final class LoadHeap {
 	}
 
 	static void draw(GolfEntity car, MatrixStack.Entry at, VertexConsumerProvider consumers, int light) {
-		if (!car.machinery.isTipper() || car.loadKg() <= 0 || at == null) {
+		if (!(car.machinery.isTipper() || car.machinery.isBlade()) || car.loadKg() <= 0 || at == null) {
 			return;
 		}
 		float fill = car.machinery.fill();
-		float height = Machinery.BED_FLOOR + 0.03f + fill * (Machinery.BED_RIM - Machinery.BED_FLOOR + 0.1f);
+		boolean blade = car.machinery.isBlade();
+		float height = blade ? 0.15f + fill * 1.2f : Machinery.BED_FLOOR + 0.03f + fill * (Machinery.BED_RIM - Machinery.BED_FLOOR + 0.1f);
 		ItemStack shown = car.loadShown();
 		BlockState state = shown.getItem() instanceof BlockItem item ? item.getBlock().getDefaultState() : Blocks.GRAVEL.getDefaultState();
 		Sprite sprite = MinecraftClient.getInstance().getBlockRenderManager().getModels().getModelParticleSprite(state);
 		VertexConsumer out = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE));
-		float h = Machinery.BED_HALF - 0.06f;
-		float z0 = Machinery.BED_Z0 + 0.7f;
-		float z1 = Machinery.BED_Z1 + 0.05f;
-		float floor = Machinery.BED_FLOOR + 0.02f;
+		float h = blade ? 2.0f : Machinery.BED_HALF - 0.06f;
+		float z0 = blade ? 3.7f : Machinery.BED_Z0 + 0.7f;
+		float z1 = blade ? 3.8f + fill * 1.5f : Machinery.BED_Z1 + 0.05f;
+		float floor = blade ? 0.02f : Machinery.BED_FLOOR + 0.02f;
 		// A heap slopes in towards its crown, which sits towards the tail where it settled
 		float inset = 0.55f * Math.min(1f, fill * 3f);
 		float tx = h - inset;

@@ -31,6 +31,9 @@ public final class DriverControls {
 	private static KeyBinding manualClutch;
 	private static KeyBinding seatBelt;
 	private static KeyBinding tool;
+	private static KeyBinding bladeFloat;
+	private static KeyBinding bladeTiltLeft;
+	private static KeyBinding bladeTiltRight;
 
 	private static boolean hornHeld;
 	private static boolean wasDriving;
@@ -59,6 +62,9 @@ public final class DriverControls {
 		manualClutch = key("manual_clutch", GLFW.GLFW_KEY_K);
 		seatBelt = key("seat_belt", GLFW.GLFW_KEY_O);
 		tool = key("tool", GLFW.GLFW_KEY_R);
+		bladeFloat = key("blade_float", GLFW.GLFW_KEY_X);
+		bladeTiltLeft = key("blade_tilt_left", GLFW.GLFW_KEY_LEFT_BRACKET);
+		bladeTiltRight = key("blade_tilt_right", GLFW.GLFW_KEY_RIGHT_BRACKET);
 	}
 
 	private static void send(int action) {
@@ -81,7 +87,7 @@ public final class DriverControls {
 		GolfEntity car = seated && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;
 		if (car == null) {
 			// Drop presses made on foot so they do not fire on the next drive
-			for (KeyBinding binding : new KeyBinding[] {ignition, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch, tool}) {
+			for (KeyBinding binding : new KeyBinding[] {ignition, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch, tool, bladeFloat, bladeTiltLeft, bladeTiltRight}) {
 				while (binding.wasPressed()) {
 				}
 			}
@@ -129,6 +135,15 @@ public final class DriverControls {
 		}
 		while (tool.wasPressed()) {
 			send(CarActionPayload.TOOL);
+		}
+		while (bladeFloat.wasPressed()) {
+			send(CarActionPayload.BLADE_FLOAT);
+		}
+		while (bladeTiltLeft.wasPressed()) {
+			send(CarActionPayload.BLADE_TILT_LEFT);
+		}
+		while (bladeTiltRight.wasPressed()) {
+			send(CarActionPayload.BLADE_TILT_RIGHT);
 		}
 		while (signalLeft.wasPressed()) {
 			send(CarActionPayload.SIGNAL_LEFT);

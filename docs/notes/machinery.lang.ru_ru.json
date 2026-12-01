@@ -5,5 +5,13 @@
   "golfgti.msg.cargo_rear": "Груз берут через задние двери",
   "golfgti.msg.cargo_open": "Задние двери открыты",
   "golfgti.msg.cargo_closed": "Задние двери закрыты",
-  "container.golfgti.cargo": "Груз"
+  "container.golfgti.cargo": "Груз",
+  "key.golfgti.blade_float": "Плавающий отвал",
+  "key.golfgti.blade_tilt_left": "Перекос отвала влево",
+  "key.golfgti.blade_tilt_right": "Перекос отвала вправо",
+  "golfgti.msg.blade_float_on": "Отвал плавает",
+  "golfgti.msg.blade_float_off": "Отвал режет",
+  "golfgti.msg.blade_tilt_0": "Отвал ровно",
+  "golfgti.msg.blade_tilt_1": "Отвал перекошен влево",
+  "golfgti.msg.blade_tilt_2": "Отвал перекошен вправо"
 }

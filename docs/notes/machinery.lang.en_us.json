@@ -5,5 +5,13 @@
   "golfgti.msg.cargo_rear": "Cargo is reached by the rear doors",
   "golfgti.msg.cargo_open": "Rear doors open",
   "golfgti.msg.cargo_closed": "Rear doors closed",
-  "container.golfgti.cargo": "Cargo"
+  "container.golfgti.cargo": "Cargo",
+  "key.golfgti.blade_float": "Blade Float",
+  "key.golfgti.blade_tilt_left": "Tilt Blade Left",
+  "key.golfgti.blade_tilt_right": "Tilt Blade Right",
+  "golfgti.msg.blade_float_on": "Blade floating",
+  "golfgti.msg.blade_float_off": "Blade cutting",
+  "golfgti.msg.blade_tilt_0": "Blade level",
+  "golfgti.msg.blade_tilt_1": "Blade tilted left",
+  "golfgti.msg.blade_tilt_2": "Blade tilted right"
 }
