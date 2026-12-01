@@ -53,7 +53,8 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 		if (debris.isShell()) {
 			// A section stands on its wheels if it has any left, and otherwise lies on its lowest edge
 			float[] centre = CarMesh.sectionCentre(section);
-			int wheels = kind == DebrisEntity.FRONT_CLIP ? GolfEntity.P_WHEEL * 3 : kind == DebrisEntity.REAR_CLIP ? GolfEntity.P_WHEEL * 12 : -1;
+			VehicleSpec from = VehicleSpec.byId(debris.getModel());
+			int wheels = kind == DebrisEntity.FRONT_CLIP ? (from.frontAxle > from.cutFront ? GolfEntity.P_WHEEL * 3 : 0) : kind == DebrisEntity.REAR_CLIP ? (from.rearAxle < from.cutRear ? GolfEntity.P_WHEEL * 12 : 0) : -1;
 			boolean onWheels = wheels != -1 && (debris.getShellParts() & wheels) != wheels;
 			matrices.translate(0, centre[1] - (onWheels ? 0f : centre[3]) + 0.25f * (1f - lay), 0);
 		} else {

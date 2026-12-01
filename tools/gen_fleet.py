@@ -6831,7 +6831,9 @@ FLEET = [
          art=art_190e, interior_fn=interior_190e, brake_fn=brake_190e, mirrors_fn=mirrors_190e, polar_wall=True, views=VIEWS_190E,
          spec=dict(mass=1110, idle=800, redline=6200, curve=[[0, 90], [800, 130], [2000, 162], [3500, 178], [4500, 172], [5100, 168.5], [6000, 140], [6500, 100]],
                    ratios=[3.91, 2.17, 1.37, 1.00, 0.78], reverse=4.27, final_drive=3.46, tire=0.300, cd_a=0.63, turn=5.3,
-                   drive="rear", share=0.47, tank=55, color=0xA9ADB0, trunk=3, litres=2.0, diesel=False, box=(1.9, 1.6))),
+                   drive="rear", share=0.47, tank=55, color=0xA9ADB0, trunk=3, litres=2.0, diesel=False, box=(1.9, 1.6),
+                   # Where the shell parts: ahead of the doors, behind the rear doors, the waist, the lining
+                   cuts=[1.10, -1.38, 1.10, 1.56])),
     dict(id="estate", build=car, rear_doors=True, details=details_240,
          name="Volvo 240 Estate", name_ru="Volvo 240 универсал",
          tip="2.3 l · 116 PS · rear-wheel drive, 45-slot load bay", tip_ru="2,3 л · 116 л.с. · задний привод, багажник на 45 ячеек",
@@ -6844,7 +6846,8 @@ FLEET = [
          art=art_240, interior_fn=interior_240, mirrors_fn=mirrors_190e, brake_fn=brake_240, polar_wall=True, views=VIEWS_240, kmh_max=200, rpm_max=7000,
          spec=dict(mass=1370, idle=850, redline=6000, curve=[[0, 100], [850, 150], [2000, 178], [2750, 185], [4000, 175], [5400, 150.3], [6000, 125], [6500, 90]],
                    ratios=[4.03, 2.16, 1.37, 1.00, 0.82], reverse=3.68, final_drive=3.73, tire=0.307, cd_a=0.88, turn=4.9,
-                   drive="rear", share=0.48, tank=60, color=0x24375E, trunk=5, litres=2.3, diesel=False, tough=1.25, box=(1.9, 1.7))),
+                   drive="rear", share=0.48, tank=60, color=0x24375E, trunk=5, litres=2.3, diesel=False, tough=1.25, box=(1.9, 1.7),
+                   cuts=[1.16, -1.42, 1.10, 1.62])),
     dict(id="coupe", build=car, details=details_944,
          name="Porsche 944 S2", name_ru="Porsche 944 S2",
          tip="3.0 l · 211 PS · rear transaxle, pop-up headlamps", tip_ru="3,0 л · 211 л.с. · трансэксл, подъёмные фары",
@@ -6874,7 +6877,9 @@ FLEET = [
          kmh_max=200, rpm_max=6000,
          spec=dict(mass=2140, idle=650, redline=5000, curve=[[0, 200], [650, 330], [1200, 405], [2000, 440], [3200, 454], [4000, 436], [4600, 372], [5000, 312], [5250, 150]],
                    ratios=[4.02, 2.32, 1.40, 1.00, 0.73], reverse=3.55, final_drive=3.55, tire=0.387, cd_a=1.45, turn=6.2,
-                   drive="all", share=1.0, tank=98, color=0xB21E23, trunk=4, litres=5.9, diesel=False, tough=1.35, offroad=0.6, box=(2.2, 2.25))),
+                   drive="all", share=1.0, tank=98, color=0xB21E23, trunk=4, litres=5.9, diesel=False, tough=1.35, offroad=0.6, box=(2.2, 2.25),
+                   # Where the shell parts: the bonnet, the cab's back wall (the bed goes), the waist, the lining
+                   cuts=[1.22, -0.85, 1.45, 2.12])),
     dict(id="crew_pickup", build=car, rear_doors=True, details=details_defender,
          name="Land Rover Defender 130", name_ru="Land Rover Defender 130",
          tip="2.5 l turbodiesel · 107 PS · permanent four-wheel drive", tip_ru="2,5 л турбодизель · 107 л.с. · постоянный полный привод",
@@ -6889,7 +6894,8 @@ FLEET = [
          mirror_arm=0.08, mirror_mat="paint", mirror_h=0.16, mirror_w=0.11, mirror_up=0.10,
          spec=dict(mass=2090, idle=750, redline=4300, curve=[[0, 120], [750, 180], [1200, 225], [1800, 255], [2500, 245], [3200, 222], [3900, 196], [4300, 150], [4700, 80]],
                    ratios=[3.692, 2.132, 1.397, 1.000, 0.770], reverse=3.429, final_drive=4.99, tire=0.395, cd_a=1.75, turn=7.55,
-                   drive="all", share=1.0, tank=75, color=0x2F4A37, trunk=4, litres=2.5, diesel=True, tough=1.4, offroad=0.7, box=(2.0, 2.35))),
+                   drive="all", share=1.0, tank=75, color=0x2F4A37, trunk=4, litres=2.5, diesel=True, tough=1.4, offroad=0.7, box=(2.0, 2.35),
+                   cuts=[1.26, -1.36, 1.35, 2.2])),
     dict(id="box_truck", build=box_truck,
          name="Mercedes-Benz 814", name_ru="Mercedes-Benz 814",
          tip="4.0 l turbodiesel · 136 PS · 7.5 t box lorry, 54 slots", tip_ru="4,0 л турбодизель · 136 л.с. · фургон 7,5 т, 54 ячейки",
@@ -6901,7 +6907,9 @@ FLEET = [
          dish=0.10, art=art_814, interior_fn=interior_814, brake_fn=brake_814, polar_wall=True, views=VIEWS_814, kmh_max=125, rpm_max=3000,
          spec=dict(mass=4300, idle=650, redline=2800, curve=[[0, 200], [650, 300], [1000, 370], [1400, 402], [1600, 402], [2100, 385], [2600, 367.3], [2800, 300], [3050, 100]],
                    ratios=[5.72, 2.94, 1.61, 1.00, 0.76], reverse=5.24, final_drive=4.78, tire=0.37, cd_a=5.6, turn=7.0,
-                   drive="rear", share=0.50, tank=125, color=0xE6E3DA, trunk=6, litres=4.0, diesel=True, tough=2.2, box=(2.5, 3.0))),
+                   drive="rear", share=0.50, tank=125, color=0xE6E3DA, trunk=6, litres=4.0, diesel=True, tough=2.2, box=(2.5, 3.0),
+                   # Where the shell parts: the cab's nose, the cab's back wall (the box and frame go), the waist, the lining
+                   cuts=[1.62, -0.55, 1.75, 2.95])),
     dict(id="dump_truck", build=dump_truck,
          name="KrAZ-256B", name_ru="КрАЗ-256Б",
          tip="14.9 l V8 diesel · 240 hp · 6x4, 12 t rock body", tip_ru="14,9 л V8 дизель · 240 л.с. · 6x4, самосвал на 12 т",
@@ -6916,7 +6924,9 @@ FLEET = [
          art=art_kraz, interior_fn=interior_kraz, brake_fn=brake_kraz, extras=details_kraz, polar_wall=True, views=VIEWS_KRAZ,
          spec=dict(mass=11000, idle=550, redline=2275, curve=[[0, 450], [550, 650], [1000, 830], [1500, 883], [1800, 850], [2100, 802.6], [2275, 600], [2450, 150]],
                    ratios=[5.26, 2.90, 1.52, 1.00, 0.664], reverse=5.48, final_drive=10.10, tire=0.535, cd_a=6.6, turn=13.0,
-                   drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1))),
+                   drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1),
+                   # The bonnet and wings, the tail of the frame behind the bogie (the tipper stays), the waist, the lining
+                   cuts=[1.22, -5.2, 2.25, 3.05])),
     dict(id="bulldozer", build=bulldozer,
          art=art_d7g, interior_fn=station_d7g, extras=details_d7g, views=VIEWS_D7G,
          name="Caterpillar D7G", name_ru="Caterpillar D7G",
@@ -6926,7 +6936,9 @@ FLEET = [
          spec=dict(mass=20500, idle=700, redline=2200, curve=[[0, 500], [700, 760], [1000, 880], [1300, 925], [1700, 820], [2000, 711.4], [2200, 450], [2350, 100]],
                    ratios=[4.075, 2.325, 1.50], reverse=3.35, final_drive=20.0, tire=0.40, cd_a=7.0, turn=3.0,
                    drive="all", share=1.0, tank=435, color=0xE5A812, trunk=1, litres=10.5, diesel=True, tough=7.0, offroad=0.95, tool="blade", tracked=True,
-                   nose=2.45, half_width=1.84, box=(2.7, 3.6))),
+                   nose=2.45, half_width=1.84, box=(2.7, 3.6),
+                   # The engine hood, a strip of tail, the canopy; the hull itself does not tear
+                   cuts=[0.80, -1.85, 2.60, 3.55])),
 ]
 
 
