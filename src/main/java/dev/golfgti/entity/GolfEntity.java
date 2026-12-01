@@ -2856,6 +2856,23 @@ public class GolfEntity extends Entity {
 	 * what is bolted to it, and what the car cannot do without: the engine at one end, the fuel tank at the other.
 	 */
 	/** How much harder than a car's the shell is to tear: heavy steel (see {@link VehicleSpec#tough}) parts only under far harder blows. */
+	/** Whether the front wheels are carried off with the front clip: not if the axle lies behind where the shell parts. */
+	public boolean frontWheelsGo() {
+		return this.spec.frontAxle > this.spec.cutFront;
+	}
+
+	public boolean rearWheelsGo() {
+		return this.spec.rearAxle < this.spec.cutRear;
+	}
+
+	private int withFront() {
+		return frontWheelsGo() ? P_WITH_FRONT : P_WITH_FRONT & ~(P_WHEEL | P_WHEEL << 1);
+	}
+
+	private int withRear() {
+		return rearWheelsGo() ? P_WITH_REAR : P_WITH_REAR & ~(P_WHEEL << 2 | P_WHEEL << 3);
+	}
+
 	private float tearResist() {
 		return (float) Math.pow(Math.max(1.0, this.spec.tough), 0.9);
 	}
@@ -2875,7 +2892,7 @@ public class GolfEntity extends Entity {
 			kind = DebrisEntity.FRONT_CLIP;
 			along = (this.spec.cutFront + this.spec.nose) / 2;
 			height = 0.25;
-			parts |= P_FRONT_CLIP | P_WITH_FRONT;
+			parts |= P_FRONT_CLIP | withFront();
 			loose &= ~(L_BONNET | L_BUMPER_F);
 			this.dataTracker.set(ENGINE_HEALTH, 0f);
 			this.dataTracker.set(ENGINE, ENGINE_OFF);
@@ -2887,7 +2904,7 @@ public class GolfEntity extends Entity {
 			kind = DebrisEntity.REAR_CLIP;
 			along = (this.spec.cutRear + this.spec.tail) / 2;
 			height = 0.25;
-			parts = (parts | P_REAR_CLIP | P_WITH_REAR) & ~P_FUEL_LEAK;
+			parts = (parts | P_REAR_CLIP | withRear()) & ~P_FUEL_LEAK;
 			loose = loose & ~(L_HATCH | L_BUMPER_R | L_EXHAUST_HANGING) | L_EXHAUST_LOST;
 			// The tank goes with it
 			this.dataTracker.set(FUEL, 0f);
@@ -2951,11 +2968,11 @@ public class GolfEntity extends Entity {
 		int parts = this.dataTracker.get(PARTS);
 		float[] zones = zones();
 		if ((parts & P_FRONT_CLIP) != 0) {
-			parts &= ~(P_FRONT_CLIP | P_WITH_FRONT | P_TYRE | P_TYRE << 1 | P_FUEL_LEAK);
+			parts &= ~(P_FRONT_CLIP | withFront() | P_TYRE | P_TYRE << 1 | P_FUEL_LEAK);
 			zones[Z_FRONT_L] = zones[Z_FRONT_R] = 0f;
 			this.dataTracker.set(ENGINE_HEALTH, Math.max(getEngineHealth(), 0.6f));
 		} else if ((parts & P_REAR_CLIP) != 0) {
-			parts &= ~(P_REAR_CLIP | P_WITH_REAR | P_TYRE << 2 | P_TYRE << 3);
+			parts &= ~(P_REAR_CLIP | withRear() | P_TYRE << 2 | P_TYRE << 3);
 			zones[Z_REAR_L] = zones[Z_REAR_R] = 0f;
 			this.dataTracker.set(LOOSE, getLoose() & ~(L_EXHAUST_LOST | L_EXHAUST_HANGING));
 		} else {
@@ -3217,10 +3234,10 @@ public class GolfEntity extends Entity {
 		// Ingots beat out dents; a section that was torn off has to be replaced whole
 		keep |= parts & P_SHELL;
 		if ((parts & P_FRONT_CLIP) != 0) {
-			keep |= parts & P_WITH_FRONT;
+			keep |= parts & withFront();
 		}
 		if ((parts & P_REAR_CLIP) != 0) {
-			keep |= parts & P_WITH_REAR;
+			keep |= parts & withRear();
 		}
 		if ((parts & P_ROOF) != 0) {
 			keep |= parts & P_WINDSCREEN;

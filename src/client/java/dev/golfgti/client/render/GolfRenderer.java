@@ -664,7 +664,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			// The wheels of a second rear axle share the fate of the ones in front of them
 			int i = axle < 4 ? axle : 2 + axle % 2;
 			String whole = axle >= 2 && CarMesh.has("wheel_rear") ? "wheel_rear" : "wheel";
-			if (car.isBroken(axle < 2 ? GolfEntity.P_FRONT_CLIP : GolfEntity.P_REAR_CLIP)) {
+			if (car.isBroken(axle < 2 ? GolfEntity.P_FRONT_CLIP : GolfEntity.P_REAR_CLIP) && (axle < 2 ? car.frontWheelsGo() : car.rearWheelsGo())) {
 				// The hubs went with that end of the car
 				continue;
 			}
