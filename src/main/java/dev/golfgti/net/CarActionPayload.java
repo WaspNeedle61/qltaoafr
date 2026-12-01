@@ -30,6 +30,10 @@ public record CarActionPayload(int action) implements CustomPayload {
 	public static final int TOOL = 17;
 	/** Locks or unlocks the doors from the driver's seat. */
 	public static final int LOCK = 24;
+	/** Dozer blade: float, tilt left, tilt right (numbered well clear of the other switches). */
+	public static final int BLADE_FLOAT = 60;
+	public static final int BLADE_TILT_LEFT = 61;
+	public static final int BLADE_TILT_RIGHT = 62;
 
 	public static final CustomPayload.Id<CarActionPayload> ID = new CustomPayload.Id<>(GolfGti.id("car_action"));
 	public static final PacketCodec<RegistryByteBuf, CarActionPayload> CODEC = PacketCodec.tuple(

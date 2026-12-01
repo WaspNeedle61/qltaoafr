@@ -276,6 +276,16 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> BELTS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** What the customs workshop has fitted, packed as {@link Tuning} has it. */
 	private static final TrackedData<Long> MODS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.LONG);
+	/** Machinery state: see {@link Machinery}. */
+	private static final TrackedData<Integer> MACH = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Mass of what a tipper or box body carries, in kilograms. */
+	/** Entity id of the vehicle this one is towed by, 0 for none. */
+	private static final TrackedData<Integer> TOW_LEADER = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Mass being pulled behind this vehicle, in kilograms. */
+	private static final TrackedData<Integer> TOWED_KG = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Integer> LOAD = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** One of whatever there is most of in the load, for drawing the heap. */
+	private static final TrackedData<ItemStack> LOAD_SHOWN = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.ITEM_STACK);
 	public static final int SCRAPE_ROOF = 0;
 	public static final int SCRAPE_LEFT = 1;
 	public static final int SCRAPE_RIGHT = 2;
@@ -386,6 +396,7 @@ public class GolfEntity extends Entity {
 	/** Which vehicle of the fleet this is. Not yet set while the entity's own constructor runs. */
 	public final VehicleSpec spec = VehicleSpec.of(getType());
 	private final SimpleInventory trunk = new SimpleInventory(this.spec.trunkRows * 9);
+	public final Machinery machinery = new Machinery(this);
 
 	// Interpolation for sides that do not simulate
 	private int lerpSteps;
@@ -481,6 +492,77 @@ public class GolfEntity extends Entity {
 		builder.add(SCRAPES, 0);
 		builder.add(BELTS, 0);
 		builder.add(MODS, 0L);
+		builder.add(MACH, 0);
+		builder.add(LOAD, 0);
+		builder.add(TOWED_KG, 0);
+		builder.add(TOW_LEADER, 0);
+		builder.add(LOAD_SHOWN, ItemStack.EMPTY);
+	}
+
+	// ------------------------------------------------------------------ machinery access
+
+	public SimpleInventory cargo() {
+		return this.trunk;
+	}
+
+	public int machineBits() {
+		return this.dataTracker.get(MACH);
+	}
+
+	public void setMachineBits(int bits) {
+		this.dataTracker.set(MACH, bits);
+	}
+
+	public int towLeaderId() {
+		return this.dataTracker.get(TOW_LEADER);
+	}
+
+	public void setTowLeaderId(int id) {
+		this.dataTracker.set(TOW_LEADER, id);
+	}
+
+	public int towedKg() {
+		return this.dataTracker.get(TOWED_KG);
+	}
+
+	public void setTowedKg(int kg) {
+		if (kg != towedKg()) {
+			this.dataTracker.set(TOWED_KG, kg);
+		}
+	}
+
+	public int loadKg() {
+		return this.dataTracker.get(LOAD);
+	}
+
+	public ItemStack loadShown() {
+		return this.dataTracker.get(LOAD_SHOWN);
+	}
+
+	public void setLoad(int kg, ItemStack shown) {
+		if (kg != loadKg()) {
+			this.dataTracker.set(LOAD, kg);
+		}
+		if (!ItemStack.areItemsAndComponentsEqual(shown, loadShown())) {
+			this.dataTracker.set(LOAD_SHOWN, shown);
+		}
+	}
+
+	public float yawDeltaDegrees() {
+		return this.yawDelta;
+	}
+
+	public boolean isBladeFloat() {
+		return this.spec.tool == VehicleSpec.TOOL_BLADE && (machineBits() & Machinery.BLADE_FLOAT) != 0;
+	}
+
+	public Vec3d bodyToWorld(double x, double y, double z) {
+		return toWorld(x, y, z);
+	}
+
+	/** Mass with whatever it carries, which is what handling answers to. */
+	public double effectiveMass() {
+		return mass() + loadKg() + towedKg();
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -1065,7 +1147,7 @@ public class GolfEntity extends Entity {
 		this.prevTumblePitch = this.tumblePitch;
 		super.tick();
 
-		if (isLogicalSideForUpdatingMovement()) {
+		if (isLogicalSideForUpdatingMovement() && !this.machinery.isCarried()) {
 			this.lerpSteps = 0;
 			updateTrackedPosition(getX(), getY(), getZ());
 			if (getControllingPassenger() == null) {
@@ -1442,7 +1524,7 @@ public class GolfEntity extends Entity {
 			}
 
 			// Only the weight on the driven wheels gives traction: a little under 60% of it on a front-wheel-drive car
-			double traction = grip * mass() * G * this.spec.drivenShare * drivenWheels() * drivenContact;
+			double traction = grip * effectiveMass() * G * this.spec.drivenShare * drivenWheels() * drivenContact;
 			if (Math.abs(drive) > traction) {
 				if (Math.abs(drive) > traction * 1.04 && absV < 14) {
 					flags |= D_WHEELSPIN;
@@ -1451,20 +1533,20 @@ public class GolfEntity extends Entity {
 			}
 			double resist = airDrag * vF * vF;
 			if (ground) {
-				resist += rolling * mass() * G + this.brake * fade * grip * mass() * G + (handbrake ? 0.42 * grip * mass() * G : 0) + Math.min(hold, traction);
+				resist += rolling * effectiveMass() * G + this.brake * fade * grip * effectiveMass() * G + (handbrake ? 0.42 * grip * effectiveMass() * G : 0) + Math.min(hold, traction);
 			}
 			if (water) {
 				resist += 2500 + 600 * absV;
 			}
-			vF += drive / mass() * dt;
-			double dec = resist / mass() * dt;
+			vF += drive / effectiveMass() * dt;
+			double dec = resist / effectiveMass() * dt;
 			vF = Math.abs(vF) <= dec ? 0 : vF - Math.signum(vF) * dec;
 
 			if (ground) {
 				// Bent suspension and flat tyres drag the car to one side once it is rolling
 				double wheel = MathHelper.clamp(this.steer + pull * Math.min(1, absV / 4), -1, 1);
 				// Tracks slew the machine round, on the spot if need be, for as long as the engine drives them
-				double yawRate = this.spec.tracked ? wheel * (running ? 0.85 : 0.0) * (vF < -0.2 ? -1 : 1) * Math.min(1, grip * 1.5)
+				double yawRate = this.spec.tracked ? this.machinery.trackedYawRate(wheel, vF, running, grip)
 						: vF * Math.tan(wheel * maxSteerAngle(absV, grip)) / this.spec.wheelbase;
 				boolean rearLoose = handbrake && absV > 3 && !this.spec.tracked;
 				if (rearLoose && Math.abs(vL) > 0.5) {
@@ -1480,6 +1562,9 @@ public class GolfEntity extends Entity {
 				vF = nf;
 				double lateral = grip * cornering * G * (rearLoose ? 0.35 : 1.0) * dt;
 				vL -= MathHelper.clamp(vL, -lateral, lateral);
+				if (this.spec.tracked) {
+					vF -= vF * this.machinery.trackScrub(wheel, absV) * dt;
+				}
 			}
 		}
 		if (this.autoShiftCooldown > 0) {
@@ -1745,7 +1830,7 @@ public class GolfEntity extends Entity {
 		if (state.isAir()) {
 			return null;
 		}
-		if (isBladeDown() && state.isIn(BlockTags.SHOVEL_MINEABLE)) {
+		if (isBladeDown() && (isBladeFloat() ? state.isOf(Blocks.SNOW) : state.isIn(BlockTags.SHOVEL_MINEABLE))) {
 			return SMASH_EARTH;
 		}
 		Block block = state.getBlock();
@@ -1846,7 +1931,9 @@ public class GolfEntity extends Entity {
 						world.setBlockState(hit, state.getFluidState().getBlockState(), Block.NOTIFY_ALL);
 						clientSmashSender.accept(hit);
 					} else if (world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)) {
-						world.breakBlock(hit, true, this);
+						if (!(smash == SMASH_EARTH && this.machinery.cutEarth(hit, state))) {
+							world.breakBlock(hit, true, this);
+						}
 					}
 				}
 			}
@@ -1865,7 +1952,9 @@ public class GolfEntity extends Entity {
 		boolean allowed = smash != null && pos.getSquaredDistance(getPos()) < 64 && this.recentSpeed >= smash.minSpeed * 0.6f
 				&& world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING) && player.canModifyBlocks() && world.canPlayerModifyAt(player, pos);
 		if (allowed) {
-			world.breakBlock(pos, true, this);
+			if (!(smash == SMASH_EARTH && this.machinery.cutEarth(pos, state))) {
+				world.breakBlock(pos, true, this);
+			}
 		} else {
 			player.networkHandler.sendPacket(new BlockUpdateS2CPacket(world, pos));
 		}
@@ -2337,9 +2426,7 @@ public class GolfEntity extends Entity {
 		tickHitParts();
 		tickWear(absSpeed);
 		tickDamage();
-		if (this.spec.tool == VehicleSpec.TOOL_TIPPER && hasSwitch(F_TOOL) && this.age % 4 == 0) {
-			tipLoad();
-		}
+		this.machinery.serverTick();
 
 		if (absSpeed > 3f) {
 			runOver(absSpeed);
@@ -2350,21 +2437,6 @@ public class GolfEntity extends Entity {
 		}
 		if (this.damageTaken > 0) {
 			this.damageTaken -= 0.25f;
-		}
-	}
-
-	/** With the body raised, the load slides out over the tail a stack at a time. */
-	private void tipLoad() {
-		for (int slot = 0; slot < this.trunk.size(); slot++) {
-			ItemStack stack = this.trunk.removeStack(slot);
-			if (!stack.isEmpty()) {
-				Vec3d at = toWorld((this.random.nextFloat() - 0.5f) * this.spec.halfWidth, 0.9, this.spec.tail - 0.5);
-				ItemEntity dropped = new ItemEntity(getWorld(), at.x, at.y, at.z, stack);
-				dropped.setToDefaultPickupDelay();
-				getWorld().spawnEntity(dropped);
-				playSound(SoundEvents.BLOCK_GRAVEL_FALL, 0.7f, 0.8f);
-				return;
-			}
 		}
 	}
 
@@ -3409,6 +3481,9 @@ public class GolfEntity extends Entity {
 	public void remove(RemovalReason reason) {
 		if (!getWorld().isClient) {
 			discardHitParts();
+			if (reason.shouldDestroy()) {
+				this.machinery.spillPile();
+			}
 			for (BlockPos pos : this.glow) {
 				if (getWorld().getBlockState(pos).isOf(GolfGti.HEADLIGHT_GLOW)) {
 					getWorld().setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
@@ -3502,8 +3577,7 @@ public class GolfEntity extends Entity {
 				setSwitch(F_MANUAL_CLUTCH, !hasSwitch(F_MANUAL_CLUTCH));
 				player.sendMessage(Text.translatable(hasSwitch(F_MANUAL_CLUTCH) ? "golfgti.msg.clutch_on" : "golfgti.msg.clutch_off"), true);
 			}
-			default -> {
-			}
+			default -> this.machinery.action(action, player);
 		}
 	}
 
@@ -3521,6 +3595,7 @@ public class GolfEntity extends Entity {
 			spin += 9f * Math.signum(this.gear);
 		}
 		this.wheelRot += spin / 20f / this.spec.wheelRadius;
+		this.machinery.clientTick();
 
 		// Wipers always finish their sweep before parking
 		if (hasSwitch(F_WIPERS) || this.wiperPhase > 0) {
@@ -3863,6 +3938,10 @@ public class GolfEntity extends Entity {
 			}
 			return ActionResult.success(world.isClient);
 		}
+		ActionResult worked = this.machinery.interact(player, stack, hand);
+		if (worked != null) {
+			return worked;
+		}
 		if (isOverturned()) {
 			// Heave it back onto its wheels
 			if (!world.isClient) {
@@ -4109,6 +4188,9 @@ public class GolfEntity extends Entity {
 
 	@Override
 	protected boolean canAddPassenger(Entity passenger) {
+		if (this.machinery.isCarried()) {
+			return false;
+		}
 		return getPassengerList().size() < seatCount();
 	}
 
@@ -4296,6 +4378,7 @@ public class GolfEntity extends Entity {
 		nbt.putInt("RadioVolume", getRadioVolume());
 		nbt.putInt("RadioPosition", getRadioPosition());
 		nbt.put("Trunk", this.trunk.toNbtList(getRegistryManager()));
+		this.machinery.write(nbt);
 	}
 
 	@Override
@@ -4344,5 +4427,6 @@ public class GolfEntity extends Entity {
 			setRadio(nbt.getString("RadioTrack"), nbt.getInt("RadioVolume"), false, Math.max(0, nbt.getInt("RadioPosition")), null);
 		}
 		this.trunk.readNbtList(nbt.getList("Trunk", NbtElement.COMPOUND_TYPE), getRegistryManager());
+		this.machinery.read(nbt);
 	}
 }

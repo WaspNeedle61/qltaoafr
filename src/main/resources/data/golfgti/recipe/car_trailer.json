@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "  I",
+    "IIB",
+    "W W"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "B": {
+      "item": "minecraft:iron_block"
+    },
+    "W": {
+      "item": "golfgti:tyre_set"
+    }
+  },
+  "result": {
+    "id": "golfgti:car_trailer",
+    "count": 1
+  }
+}
