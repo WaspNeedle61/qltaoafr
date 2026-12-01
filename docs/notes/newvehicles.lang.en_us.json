@@ -2,5 +2,8 @@
   "subtitles.golfgti.air_brake": "Air brakes hiss",
   "entity.golfgti.bus": "Ikarus 260",
   "item.golfgti.bus": "Ikarus 260",
-  "item.golfgti.bus.tooltip.1": "10.6 l Rába-MAN diesel · 192 PS · 11 m bus, 40 seats"
+  "item.golfgti.bus.tooltip.1": "10.6 l Rába-MAN diesel · 192 PS · 11 m bus, 40 seats",
+  "entity.golfgti.rally_car": "Lancia Delta HF Integrale",
+  "item.golfgti.rally_car": "Lancia Delta HF Integrale",
+  "item.golfgti.rally_car.tooltip.1": "2.0 l 16V turbo · 210 PS · permanent 4WD, gravel specialist"
 }

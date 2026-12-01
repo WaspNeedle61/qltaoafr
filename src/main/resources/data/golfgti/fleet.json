@@ -1062,6 +1062,104 @@
    "headroom": 3.42,
    "door_x": 2.255,
    "passenger_doors": true
+  },
+  {
+   "id": "rally_car",
+   "width": 1.9,
+   "height": 1.45,
+   "mass": 1230,
+   "idle": 900,
+   "redline": 6700,
+   "curve": [
+    [
+     0,
+     110
+    ],
+    [
+     1000,
+     150
+    ],
+    [
+     2000,
+     210
+    ],
+    [
+     3000,
+     290
+    ],
+    [
+     3500,
+     298
+    ],
+    [
+     4500,
+     285
+    ],
+    [
+     5750,
+     262
+    ],
+    [
+     6700,
+     215
+    ],
+    [
+     7000,
+     120
+    ]
+   ],
+   "ratios": [
+    3.909,
+    2.238,
+    1.52,
+    1.156,
+    0.911
+   ],
+   "reverse": 3.55,
+   "final_drive": 3.5,
+   "tire": 0.31,
+   "drag": 0.396,
+   "steer": 36.3,
+   "drive": "all",
+   "share": 1.0,
+   "fuel_idle": 1.11,
+   "fuel_power": 1.0,
+   "tank": 55,
+   "color": 15790058,
+   "trunk_rows": 2,
+   "tough": 1.0,
+   "offroad": 0.0,
+   "tool": "none",
+   "tracked": false,
+   "front_axle": 1.488,
+   "rear_axle": -1.488,
+   "track": 0.894,
+   "wheel_radius": 0.372,
+   "seats": [
+    [
+     0.456,
+     0.29,
+     -0.24
+    ],
+    [
+     -0.456,
+     0.29,
+     -0.24
+    ]
+   ],
+   "exhaust": [
+    -0.48,
+    0.264,
+    -2.364
+   ],
+   "nose": 2.592,
+   "tail": -2.606,
+   "half_width": 1.069,
+   "roll_pivot": 0.836,
+   "headroom": 1.548,
+   "door_x": 1.819,
+   "loose_grip": 0.8,
+   "anti_lag": true
   }
  ]
 }

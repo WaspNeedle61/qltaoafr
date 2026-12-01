@@ -1259,7 +1259,12 @@ public class GolfEntity extends Entity {
 		// Tracks and four-wheel drive find grip where road tyres do not
 		long mods = getMods();
 		double offroad = MathHelper.clamp(this.spec.offroad + Tuning.offroad(this.spec, mods), 0, 1);
-		double grip = ground ? (surface.grip + (1 - surface.grip) * 0.7 * offroad) * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
+		double base = surface.grip + (1 - surface.grip) * 0.7 * offroad;
+		if (surface.loose) {
+			// Gravel tyres, long-travel suspension and a drivetrain tuned for it: a rally car keeps most of its road grip on dirt
+			base += (1 - base) * this.spec.looseGrip;
+		}
+		double grip = ground ? base * weatherGrip(surface) * damagedGrip() * (0.5 + 0.5 * contact(0, 4))
 				* Tuning.grip(this.spec, mods, Math.abs(vF)) : 0;
 		double drivenContact = this.spec.drive == VehicleSpec.DRIVE_FRONT ? contact(0, 2) : this.spec.drive == VehicleSpec.DRIVE_REAR ? contact(2, 4) : contact(0, 4);
 		// Hot brakes fade
@@ -3514,6 +3519,11 @@ public class GolfEntity extends Entity {
 			this.boostPeak = 0f;
 		}
 		this.boostPeak = Math.max(this.boostPeak * 0.9f, this.boost);
+		if (lifted && this.spec.antiLag && this.rpm > 3800f) {
+			// Anti-lag: the turbo flutters as the throttle shuts, and the exhaust crackles through the overrun
+			world.playSound(getX(), getY() + 0.8, getZ(), GolfGti.TURBO_BLOWOFF, SoundCategory.NEUTRAL, 0.85f, 1.2f, false);
+			this.popTicks = 14 + this.random.nextInt(14);
+		}
 		if (lifted && Tuning.Slot.EXHAUST.of(mods) == 3 && this.rpm > 3800f) {
 			this.popTicks = 6 + this.random.nextInt(10);
 		}
