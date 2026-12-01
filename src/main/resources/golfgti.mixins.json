@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "dev.golfgti.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["FloatingAccessor"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

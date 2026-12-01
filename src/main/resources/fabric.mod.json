@@ -13,6 +13,7 @@
     "client": ["dev.golfgti.client.GolfGtiClient"]
   },
   "mixins": [
+    "golfgti.mixins.json",
     {
       "config": "golfgti.client.mixins.json",
       "environment": "client"

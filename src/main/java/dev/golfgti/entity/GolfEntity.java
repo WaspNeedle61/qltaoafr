@@ -1995,9 +1995,23 @@ public class GolfEntity extends Entity {
 		return false;
 	}
 
+	/** Who stands on the vehicle, and where in the world they were when it last looked: they are carried along. */
+	private final Map<Entity, Vec3d> aboard = new java.util.WeakHashMap<>();
+	/** Where on the vehicle (along, across) each of them last had a footing. */
+	private final Map<Entity, double[]> footing = new java.util.WeakHashMap<>();
+	private double carriedX;
+	private double carriedY;
+	private double carriedZ;
+	private float carriedYaw;
+	private boolean carriedKnown;
+	/** How far below a surface feet may be and still step up onto it. */
+	private static final double DECK_STEP = 0.5;
+
 	/**
 	 * The bonnet, the boot and a lorry's body lie outside the hitbox, where nothing would stop a creature walking
-	 * through them: whoever is inside the outline is eased out by the shortest way. The server moves creatures, and
+	 * through them. Whoever is over the outline at the height of its surface stands on it: on a roof, a bonnet, or
+	 * the floor of a load bed between its sides, and is carried along as the vehicle moves. Whoever is inside it is
+	 * eased back to where they last stood on it, or else out by the shortest way. The server moves creatures, and
 	 * each client its own player.
 	 */
 	private void keepClear() {
@@ -2006,17 +2020,64 @@ public class GolfEntity extends Entity {
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
 		double reach = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
-		Box zone = new Box(getX() - reach, getY(), getZ() - reach, getX() + reach, getY() + this.spec.outlineTop, getZ() + reach);
-		for (Entity entity : world.getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !e.noClip && !e.hasVehicle())) {
-			boolean own = entity instanceof PlayerEntity player && player.isMainPlayer();
-			if (entity instanceof PlayerEntity ? !own : world.isClient) {
+		Box zone = new Box(getX() - reach, getY(), getZ() - reach, getX() + reach, getY() + this.spec.outlineTop + 2.0, getZ() + reach);
+		float turned = this.carriedKnown ? MathHelper.wrapDegrees(getYaw() - this.carriedYaw) : 0f;
+		double cos = Math.cos(Math.toRadians(turned));
+		double sin = Math.sin(Math.toRadians(turned));
+		double fromX = this.carriedX;
+		double fromY = this.carriedY;
+		double fromZ = this.carriedZ;
+		// Not after a teleport
+		boolean carries = this.carriedKnown && squaredDistanceTo(fromX, fromY, fromZ) < 64;
+		this.carriedX = getX();
+		this.carriedY = getY();
+		this.carriedZ = getZ();
+		this.carriedYaw = getYaw();
+		this.carriedKnown = true;
+		Map<Entity, Vec3d> before = this.aboard.isEmpty() ? Map.of() : new HashMap<>(this.aboard);
+		this.aboard.clear();
+		for (Entity entity : world.getOtherEntities(this, zone, e -> (e instanceof LivingEntity || e instanceof ItemEntity) && e.isAlive() && !e.isSpectator() && !e.noClip && !e.hasVehicle())) {
+			double r = entity.getWidth() / 2;
+			if (entity instanceof PlayerEntity player && !player.isMainPlayer()) {
+				// A player is moved by their own client. Here it is only noted that they ride, with room for the
+				// distance by which the two sides differ about a moving vehicle
+				double along = (entity.getX() - getX()) * fx + (entity.getZ() - getZ()) * fz;
+				double across = (entity.getX() - getX()) * fz - (entity.getZ() - getZ()) * fx;
+				if (!world.isClient && entity.getY() > getY() + 0.6 && along < this.spec.outlineNose + 2 && along > this.spec.outlineTail - 2
+						&& Math.abs(across) < this.spec.sliceAt(along)[2] + 1) {
+					this.aboard.put(entity, entity.getPos());
+					if (player instanceof ServerPlayerEntity rider && rider.networkHandler != null) {
+						((dev.golfgti.mixin.FloatingAccessor) rider.networkHandler).golfgti$setFloatingTicks(0);
+					}
+				}
 				continue;
+			}
+			if (world.isClient && !(entity instanceof PlayerEntity)) {
+				continue;
+			}
+			Vec3d was = before.get(entity);
+			if (was != null && carries) {
+				double rx = was.x - fromX;
+				double rz = was.z - fromZ;
+				Vec3d carry = new Vec3d(getX() + rx * cos - rz * sin - was.x, getY() - fromY, getZ() + rz * cos + rx * sin - was.z);
+				if (carry.lengthSquared() > 1.0e-8) {
+					entity.move(MovementType.SELF, carry);
+				}
+				if (turned != 0f) {
+					entity.setYaw(entity.getYaw() + turned);
+					if (entity instanceof LivingEntity living) {
+						living.setHeadYaw(living.getHeadYaw() + turned);
+						living.setBodyYaw(living.bodyYaw + turned);
+					}
+				}
 			}
 			double dx = entity.getX() - getX();
 			double dz = entity.getZ() - getZ();
-			double r = entity.getWidth() / 2;
-			// The hitbox itself stops whoever walks into the cabin
+			// The hitbox itself stops whoever walks into the cabin, and bears whoever stands on top of it
 			if (Math.abs(dx) < this.spec.width / 2 + r && Math.abs(dz) < this.spec.width / 2 + r) {
+				if (Math.abs(entity.getY() - getBoundingBox().maxY) < 0.15) {
+					this.aboard.put(entity, entity.getPos());
+				}
 				continue;
 			}
 			double along = dx * fx + dz * fz;
@@ -2028,11 +2089,42 @@ public class GolfEntity extends Entity {
 			}
 			double[] slice = this.spec.sliceAt(along);
 			double beside = slice[2] + r - Math.abs(across);
-			if (beside <= 0 || entity.getY() >= getY() + slice[3] - 0.2 || entity.getY() + entity.getHeight() <= getY() + 0.25) {
+			if (beside <= 0) {
 				continue;
 			}
-			double step = Math.min(0.2, Math.min(beside, Math.min(ahead, behind)));
+			double feet = entity.getY() - getY();
+			boolean over = ahead >= r && behind >= r && beside >= r;
+			// Between the sides of a load bed the floor lies lower than they stand
+			double deck = slice.length > 4 && Math.abs(across) < slice[2] - 0.3 ? slice[4] : slice[3];
+			if (over && feet <= deck + 1.6 && (feet >= deck - DECK_STEP || entity.prevY - fromY >= deck - 0.05 && before.containsKey(entity))) {
+				if (feet < deck + 0.02 && entity.getVelocity().y <= 0.05) {
+					entity.setPosition(entity.getX(), getY() + deck, entity.getZ());
+					entity.setVelocity(entity.getVelocity().multiply(1, 0, 1));
+					entity.setOnGround(true);
+					entity.fallDistance = 0f;
+				}
+				this.aboard.put(entity, entity.getPos());
+				this.footing.put(entity, new double[] {along, across});
+				continue;
+			}
+			if (feet >= slice[3] - 0.2 || entity.getY() + entity.getHeight() <= getY() + 0.25) {
+				continue;
+			}
+			double[] foot = was != null ? this.footing.get(entity) : null;
 			Vec3d out;
+			if (foot != null) {
+				// Against the side of the bed or the back of the cab from on board: back to where there was footing
+				double da = foot[0] - along;
+				double dc = foot[1] - across;
+				double far = Math.max(1.0e-4, Math.sqrt(da * da + dc * dc));
+				double step = Math.min(0.3, far) / far;
+				out = new Vec3d((fx * da + fz * dc) * step, 0, (fz * da - fx * dc) * step);
+				entity.move(MovementType.SELF, out);
+				this.aboard.put(entity, entity.getPos());
+				continue;
+			}
+			this.footing.remove(entity);
+			double step = Math.min(0.2, Math.min(beside, Math.min(ahead, behind)));
 			if (beside <= ahead && beside <= behind) {
 				double side = across < 0 ? -step : step;
 				out = new Vec3d(fz * side, 0, -fx * side);
@@ -2175,7 +2267,7 @@ public class GolfEntity extends Entity {
 		Box zone = getBoundingBox().expand(0.1, 0, 0.1).offset(fx * ahead, 0, fz * ahead);
 		DamageSource source = new DamageSource(
 				getWorld().getRegistryManager().get(RegistryKeys.DAMAGE_TYPE).entryOf(GolfGti.RUN_OVER), this, getControllingPassenger());
-		for (Entity entity : getWorld().getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !isConnectedThroughVehicle(e))) {
+		for (Entity entity : getWorld().getOtherEntities(this, zone, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !isConnectedThroughVehicle(e) && !this.aboard.containsKey(e))) {
 			if (entity.damage(source, (absSpeed - 2f) * 0.7f)) {
 				entity.addVelocity(fx * absSpeed * 0.05, 0.25 + absSpeed * 0.01, fz * absSpeed * 0.05);
 				entity.velocityModified = true;

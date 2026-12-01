@@ -82,7 +82,19 @@ def outline(mesh):
         for i in range(count):
             if z_lo + (i + 1) * step > rear and z_lo + i * step < front:
                 note(i, x, y)
-    return [[round(z_lo + i * step, 3), round(z_lo + (i + 1) * step, 3), round(half[i], 3), round(top[i], 3)] for i in range(count)]
+    # What can be stood on along the middle: the floor of a load bed lies lower than its sides
+    deck = [0.0] * count
+    for pts in faces:
+        # Sampled closely enough that a long roof panel is found in every slice it spans
+        n = max(2, math.ceil(max(math.dist(pts[0], pts[2]), math.dist(pts[1], pts[3])) / 0.1))
+        grid = [k / n for k in range(n + 1)]
+        for s in grid:
+            for t in grid:
+                x, y, z = (((pts[0][c] * (1 - s) + pts[1][c] * s) * (1 - t) + (pts[3][c] * (1 - s) + pts[2][c] * s) * t) for c in range(3))
+                i = max(0, min(count - 1, int((z - z_lo) / step)))
+                if abs(x) < 0.4 * half[i]:
+                    deck[i] = max(deck[i], y)
+    return [[round(z_lo + i * step, 3), round(z_lo + (i + 1) * step, 3), round(half[i], 3), round(top[i], 3), round(deck[i] or top[i], 3)] for i in range(count)]
 
 
 def main():
