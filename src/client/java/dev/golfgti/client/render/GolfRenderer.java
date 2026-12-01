@@ -81,6 +81,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float windowL;
 		float windowR;
 		float tool;
+		/** Dozer blade tilt, -1 to 1. */
+		float bladeTilt;
 		float pods;
 		final WindscreenRain.State rain = new WindscreenRain.State();
 	}
@@ -163,6 +165,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	public void render(GolfEntity car, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
 		CarMesh.select(car);
 		CarMesh.setTear(car.getUuid().hashCode());
+		TowRope.draw(car, tickDelta, matrices, vertexConsumers, light);
 		Identifier texture = CarMesh.texture();
 		matrices.push();
 		float heave = applyBodyFrame(car, tickDelta, matrices);
@@ -252,7 +255,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		MatrixStack.Entry tool = null;
 		if (CarMesh.has("tool")) {
 			float raised = MathHelper.lerp(cabin.tool, CarMesh.anchor("tool_rest")[0], CarMesh.anchor("tool_active")[0]);
-			tool = hinged(matrices, CarMesh.anchor("tool_pivot"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-raised));
+			tool = hinged(matrices, CarMesh.anchor("tool_pivot"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(-raised).rotateZ(cabin.bladeTilt * 0.09f));
 		}
 		this.toolAt = tool;
 		// A lorry's livery is a part of its own on the box or the tipper body; a blade's fittings move with the blade
@@ -364,6 +367,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		drawTool("tool", tool, crash, solid, light, dull, dull, dull);
+		LoadHeap.draw(car, tool, vertexConsumers, light);
 		if (this.pods != null) {
 			CarMesh.draw("pod", this.pods, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
@@ -733,8 +737,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		float arc = MathHelper.PI * radius;
 		float loop = 2f * (run + arc);
 		int pads = Math.max(1, Math.round(loop / CarMesh.anchor("track_pitch")[0]));
-		float moved = MathHelper.lerp(tickDelta, car.prevWheelRot, car.wheelRot) * car.spec.wheelRadius;
 		for (int side = 0; side < 2; side++) {
+			float moved = side == 0 ? MathHelper.lerp(tickDelta, car.machinery.prevTrackL, car.machinery.trackL) : MathHelper.lerp(tickDelta, car.machinery.prevTrackR, car.machinery.trackR);
 			float x = side == 0 ? track[0] : -track[0];
 			for (int pad = 0; pad < pads; pad++) {
 				// On the ground a pad stays where it is, so against the machine it travels backwards
@@ -827,6 +831,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			cabin.windowL = car.hasSwitch(GolfEntity.F_WINDOW_L) ? 1f : 0f;
 			cabin.windowR = car.hasSwitch(GolfEntity.F_WINDOW_R) ? 1f : 0f;
 			cabin.tool = car.hasSwitch(GolfEntity.F_TOOL) ? 1f : 0f;
+			cabin.bladeTilt = car.hasSwitch(GolfEntity.F_TOOL) ? car.machinery.tilt() : 0f;
 			cabin.pods = car.getLights() == GolfEntity.LIGHTS_LOW ? 1f : 0f;
 			int[] cell = GEAR_CELLS[MathHelper.clamp(car.getGear() + 1, 0, GEAR_CELLS.length - 1)];
 			cabin.leverX = cell[0] * CarMesh.anchor("gear_pattern")[0];
@@ -843,6 +848,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		cabin.pods = MathHelper.clamp(cabin.pods + (car.getLights() == GolfEntity.LIGHTS_LOW ? dt : -dt) / 12f, 0f, 1f);
 		// Hydraulics take a couple of seconds
 		cabin.tool = MathHelper.clamp(cabin.tool + (car.hasSwitch(GolfEntity.F_TOOL) ? dt : -dt) / 45f, 0f, 1f);
+		cabin.bladeTilt = approach(cabin.bladeTilt, car.hasSwitch(GolfEntity.F_TOOL) ? car.machinery.tilt() : 0f, 0.05f, dt);
 		// About two seconds on the winder
 		cabin.windowL = MathHelper.clamp(cabin.windowL + (car.hasSwitch(GolfEntity.F_WINDOW_L) ? dt : -dt) / 40f, 0f, 1f);
 		cabin.windowR = MathHelper.clamp(cabin.windowR + (car.hasSwitch(GolfEntity.F_WINDOW_R) ? dt : -dt) / 40f, 0f, 1f);
