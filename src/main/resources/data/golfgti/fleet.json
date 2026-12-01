@@ -210,7 +210,13 @@
    "roll_pivot": 0.899,
    "headroom": 1.668,
    "door_x": 1.794,
-   "rear_door": -0.666
+   "rear_door": -0.666,
+   "cuts": [
+    1.16,
+    -1.42,
+    1.1,
+    1.62
+   ]
   },
   {
    "id": "coupe",
@@ -408,7 +414,13 @@
    "half_width": 1.202,
    "roll_pivot": 1.176,
    "headroom": 2.202,
-   "door_x": 1.952
+   "door_x": 1.952,
+   "cuts": [
+    1.22,
+    -0.85,
+    1.45,
+    2.12
+   ]
   },
   {
    "id": "crew_pickup",
@@ -515,7 +527,13 @@
    "roll_pivot": 1.229,
    "headroom": 2.304,
    "door_x": 1.841,
-   "rear_door": -0.45
+   "rear_door": -0.45,
+   "cuts": [
+    1.26,
+    -1.36,
+    1.35,
+    2.2
+   ]
   },
   {
    "id": "box_truck",

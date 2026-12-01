@@ -2546,21 +2546,22 @@ public class GolfEntity extends Entity {
 		int torn = 0;
 		if (solid && this.spec.tears && !this.vandal && severity >= MIN_IMPACT) {
 			float[] before = zones();
+			float resist = tearResist();
 			boolean weakNose = Math.max(before[Z_FRONT_L], before[Z_FRONT_R]) >= 0.95f;
 			boolean weakTail = Math.max(before[Z_REAR_L], before[Z_REAR_R]) >= 0.95f;
 			// Head-on at about 100 km/h, or at half that into a nose that is already a write-off
-			if (contactF > 0.75f && (severity > 27f || weakNose && severity > 15f)) {
+			if (contactF > 0.75f && (severity > 27f * resist || weakNose && severity > 15f * resist)) {
 				torn |= P_FRONT_CLIP;
 			}
-			if (contactF < -0.75f && (severity > 27f || weakTail && severity > 15f)) {
+			if (contactF < -0.75f && (severity > 27f * resist || weakTail && severity > 15f * resist)) {
 				torn |= P_REAR_CLIP;
 			}
 			// Broadside into something that does not give, the shell breaks its back behind the doors
-			if (Math.abs(contactL) > 0.75f && severity > 19f) {
+			if (Math.abs(contactL) > 0.75f && severity > 19f * resist) {
 				torn |= P_REAR_CLIP;
 			}
 			// Beyond 160 km/h nothing holds together
-			if (severity > 44f) {
+			if (severity > 44f * resist) {
 				torn |= P_SHELL;
 			}
 		}
@@ -2854,6 +2855,11 @@ public class GolfEntity extends Entity {
 	 * Tears a whole section off the shell: the front clip, everything behind the doors, or the roof. It takes with it
 	 * what is bolted to it, and what the car cannot do without: the engine at one end, the fuel tank at the other.
 	 */
+	/** How much harder than a car's the shell is to tear: heavy steel (see {@link VehicleSpec#tough}) parts only under far harder blows. */
+	private float tearResist() {
+		return (float) Math.pow(Math.max(1.0, this.spec.tough), 0.9);
+	}
+
 	private void tearShell(int section, Vec3d thrown, float force) {
 		if (!this.spec.tears || !(getWorld() instanceof ServerWorld world) || (this.dataTracker.get(PARTS) & section) != 0) {
 			return;
@@ -3179,7 +3185,7 @@ public class GolfEntity extends Entity {
 		spawnDebris(parts & ~before, new Vec3d((this.random.nextFloat() - 0.5f) * 0.3, 0, (this.random.nextFloat() - 0.5f) * 0.3), 1.8f, 1f);
 		// The blast opens the shell up: more often than not the roof goes, and as often as not an end with it
 		for (int section : new int[] {P_ROOF, P_FRONT_CLIP, P_REAR_CLIP}) {
-			if (this.random.nextFloat() < (section == P_ROOF ? 0.8f : 0.5f)) {
+			if (this.random.nextFloat() < (section == P_ROOF ? 0.8f : 0.5f) / tearResist()) {
 				tearShell(section, new Vec3d((this.random.nextFloat() - 0.5f) * 0.4, 0, (this.random.nextFloat() - 0.5f) * 0.4), 1.7f);
 			}
 		}
@@ -3773,7 +3779,7 @@ public class GolfEntity extends Entity {
 			double fz = Math.cos(yaw);
 			float force = Math.min(30f, amount * 1.2f);
 			applyImpact((float) (away.x * fx + away.z * fz) * force, (float) (away.x * fz - away.z * fx) * force, 0, 0, false);
-			if (this.spec.tears && amount > 16f) {
+			if (this.spec.tears && amount > 16f * tearResist()) {
 				// Close by, the blast takes off whatever faces it, or lifts the roof
 				double along = away.x * fx + away.z * fz;
 				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(MathHelper.clamp(amount / 45f, 0.4f, 0.9f)), 1.4f);
