@@ -6831,7 +6831,9 @@ FLEET = [
          art=art_190e, interior_fn=interior_190e, brake_fn=brake_190e, mirrors_fn=mirrors_190e, polar_wall=True, views=VIEWS_190E,
          spec=dict(mass=1110, idle=800, redline=6200, curve=[[0, 90], [800, 130], [2000, 162], [3500, 178], [4500, 172], [5100, 168.5], [6000, 140], [6500, 100]],
                    ratios=[3.91, 2.17, 1.37, 1.00, 0.78], reverse=4.27, final_drive=3.46, tire=0.300, cd_a=0.63, turn=5.3,
-                   drive="rear", share=0.47, tank=55, color=0xA9ADB0, trunk=3, litres=2.0, diesel=False, box=(1.9, 1.6))),
+                   drive="rear", share=0.47, tank=55, color=0xA9ADB0, trunk=3, litres=2.0, diesel=False, box=(1.9, 1.6),
+                   # Where the shell parts: ahead of the doors, behind the rear doors, the waist, the lining
+                   cuts=[1.10, -1.38, 1.10, 1.56])),
     dict(id="estate", build=car, rear_doors=True, details=details_240,
          name="Volvo 240 Estate", name_ru="Volvo 240 универсал",
          tip="2.3 l · 116 PS · rear-wheel drive, 45-slot load bay", tip_ru="2,3 л · 116 л.с. · задний привод, багажник на 45 ячеек",

@@ -101,7 +101,13 @@
    "roll_pivot": 0.858,
    "headroom": 1.59,
    "door_x": 1.766,
-   "rear_door": -0.708
+   "rear_door": -0.708,
+   "cuts": [
+    1.1,
+    -1.38,
+    1.1,
+    1.56
+   ]
   },
   {
    "id": "estate",
