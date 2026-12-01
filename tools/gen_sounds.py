@@ -197,6 +197,19 @@ def door():
     return env_fade(y, 0.0006, 0.04)
 
 
+def air_brake():
+    """A bus's air let off as it stops: a thump of the valve, then a long hiss that thins out, and a pneumatic door cylinder's cough."""
+    n = int(1.5 * SR)
+    t = np.arange(n) / SR
+    hiss = bandpass(fnoise(n, 1500, 11000, 0.2), 1800, 10000) * (np.exp(-t * 3.2) * (1 - np.exp(-t * 90)))
+    body = lowpass(fnoise(n, 100, 1200, 0.5), 700) * np.exp(-t * 6) * 0.5
+    y = hiss + body
+    y[:int(0.03 * SR)] += 0.8 * np.sin(TAU * 85 * t[:int(0.03 * SR)]) * np.exp(-t[:int(0.03 * SR)] * 90)
+    cough = bandpass(fnoise(int(0.25 * SR), 500, 5000), 600, 4500) * np.exp(-tt(0.25) * 14)
+    place(y, 0.7 * cough, 0.55)
+    return env_fade(y, 0.001, 0.05)
+
+
 def crash():
     t = tt(0.9)
     n = len(t)
@@ -343,6 +356,7 @@ def main(only=()):
         "stall": (stall, -4, 0), "grind": (grind, -5, 0), "belt": (belt, -10, 0),
         "scrape": (scrape, -6, 0), "burst": (burst, -3, 0), "wind": (wind, -8, 1),
         "gravel": (gravel, -7, 1), "cabin": (cabin, -5, 1),
+        "air_brake": (air_brake, -4, 0),
     }
     for name, (fn, pk, lp) in sounds.items():
         if not only or name in only:
