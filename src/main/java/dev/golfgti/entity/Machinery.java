@@ -60,6 +60,7 @@ public final class Machinery {
 	/** How far the tipper body has come up, 0 to 1; the client works this out for itself from the switch. */
 	private float tip;
 	private int loadCheck;
+	private int dumped;
 	/** What a lowered blade has pushed up before it. */
 	private final SimpleInventory pile = new SimpleInventory(15);
 	private boolean bladeWasDown;
@@ -143,6 +144,9 @@ public final class Machinery {
 		if (isTipper()) {
 			boolean up = this.car.hasSwitch(GolfEntity.F_TOOL);
 			this.tip = MathHelper.clamp(this.tip + (up ? 1f : -1f) / 45f, 0f, 1f);
+			if (this.tip < 0.1f) {
+				this.dumped = 0;
+			}
 			if (this.tip < 0.2f && this.car.age % 5 == 0) {
 				catchFallingItems();
 			}
@@ -390,20 +394,23 @@ public final class Machinery {
 		if (block instanceof BlockEntityProvider || !state.isFullCube(world, BlockPos.ORIGIN) || state.isAir()) {
 			return false;
 		}
-		float spread = this.car.getRandom().nextFloat();
-		Vec3d at = this.car.bodyToWorld((this.car.getRandom().nextFloat() - 0.5f) * 2.0, 0, this.car.spec.tail - 1.0 - spread * 2.2);
-		BlockPos column = BlockPos.ofFloored(at.x, this.car.getY() + 1.5, at.z);
+		// The heap spreads wider as it grows; a column that has reached the limit sends the block to another
+		double reachZ = 2.2 + Math.min(8.0, this.dumped / 8.0);
+		double reachX = 1.0 + Math.min(2.0, this.dumped / 30.0);
 		int floor = this.car.getBlockY() - 2;
-		BlockPos pos = column;
-		while (pos.getY() > floor && world.getBlockState(pos).getCollisionShape(world, pos).isEmpty() && world.getFluidState(pos).isEmpty()) {
-			pos = pos.down();
+		for (int attempt = 0; attempt < 4; attempt++) {
+			Vec3d at = this.car.bodyToWorld((this.car.getRandom().nextDouble() - 0.5) * 2 * reachX, 0, this.car.spec.tail - 1.0 - this.car.getRandom().nextDouble() * reachZ);
+			BlockPos pos = BlockPos.ofFloored(at.x, this.car.getY() + 1.5, at.z);
+			while (pos.getY() > floor && world.getBlockState(pos).getCollisionShape(world, pos).isEmpty() && world.getFluidState(pos).isEmpty()) {
+				pos = pos.down();
+			}
+			BlockPos place = pos.up();
+			if (pos.getY() > floor && place.getY() <= this.car.getBlockY() + 2 && world.getBlockState(place).isReplaceable() && world.setBlockState(place, state)) {
+				this.dumped++;
+				return true;
+			}
 		}
-		BlockPos place = pos.up();
-		// Heaps stop at a sensible height; the rest falls loose
-		if (pos.getY() <= floor || place.getY() > this.car.getBlockY() + 2 || !world.getBlockState(place).isReplaceable()) {
-			return false;
-		}
-		return world.setBlockState(place, state);
+		return false;
 	}
 
 	// ------------------------------------------------------------------ using the body
