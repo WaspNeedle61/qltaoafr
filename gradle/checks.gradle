@@ -1,0 +1,244 @@
+// Cheap consistency checks on resources and metadata, run by `./gradlew check` (and so by `build` and CI).
+import groovy.json.JsonSlurper
+
+tasks.register('verifyResources') {
+    group = 'verification'
+    description = 'Checks JSON validity, translations, registered ids, mixin configs and manual pages.'
+
+    def srcDir = file('src')
+    def notesDir = file('docs/notes')
+    inputs.dir(srcDir)
+    inputs.dir(notesDir)
+
+    doLast {
+        def slurper = new JsonSlurper()
+        def errors = []
+        def main = file('src/main/resources')
+        def assets = new File(main, 'assets/golfgti')
+        def javaFiles = fileTree('src') { include '**/*.java' }.files
+        def javaText = javaFiles.collectEntries { [(it): it.getText('UTF-8')] }
+
+        def parse = { File f ->
+            try {
+                return slurper.parse(f, 'UTF-8')
+            } catch (Exception e) {
+                errors << "${rootProject.relativePath(f)}: invalid JSON (${e.message.readLines().first()})".toString()
+                return null
+            }
+        }
+
+        // 1. Every JSON file parses
+        def jsonFiles = fileTree('src') { include '**/*.json', '**/*.mcmeta' }.files
+        jsonFiles.each { parse(it) }
+
+        // 2. Translations: en_us and ru_ru, merged with the fragments in docs/notes, have identical keys
+        def lang = [:]
+        ['en_us', 'ru_ru'].each { locale ->
+            def merged = [:]
+            def base = parse(new File(assets, "lang/${locale}.json"))
+            if (base != null) {
+                merged.putAll(base)
+            }
+            notesDir.listFiles({ File f -> f.name.endsWith(".lang.${locale}.json") } as FileFilter)?.sort()?.each { f ->
+                def fragment = parse(f)
+                if (fragment != null) {
+                    fragment.each { k, v ->
+                        if (!(v instanceof String)) {
+                            errors << "${f.name}: value of ${k} is not a string".toString()
+                        }
+                    }
+                    merged.putAll(fragment)
+                }
+            }
+            lang[locale] = merged
+        }
+        def placeholders = { String s -> (s =~ /%(\d+\$)?[sd]/).collect { it[0] }.sort() }
+        (lang.en_us.keySet() - lang.ru_ru.keySet()).sort().each { errors << "ru_ru lacks translation key ${it}".toString() }
+        (lang.ru_ru.keySet() - lang.en_us.keySet()).sort().each { errors << "en_us lacks translation key ${it}".toString() }
+        lang.en_us.each { k, v ->
+            def ru = lang.ru_ru[k]
+            if (v instanceof String && ru instanceof String && placeholders(v).size() != placeholders(ru).size()) {
+                errors << "${k}: en_us and ru_ru use a different number of %s/%d placeholders".toString()
+            }
+        }
+        def needKey = { String key, String why ->
+            ['en_us', 'ru_ru'].each { locale ->
+                if (!lang[locale].containsKey(key)) {
+                    errors << "${locale} lacks ${key} (${why})".toString()
+                }
+            }
+        }
+
+        // 3. Everything registered has a name, and items/blocks have models and states
+        def registered = { String registry ->
+            def ids = [] as Set
+            javaText.each { f, text ->
+                (text =~ /Registries\.${registry},\s*id\("([a-z0-9_]+)"/).each { ids << it[1] }
+            }
+            ids
+        }
+        def fleet = parse(new File(main, 'data/golfgti/fleet.json'))
+        def vehicles = ['golf_gti'] as Set
+        fleet?.vehicles?.each { vehicles << it.id }
+        def items = registered('ITEM') + vehicles
+        def blocks = registered('BLOCK')
+        def entities = registered('ENTITY_TYPE') + vehicles
+        items.each { id ->
+            if (!blocks.contains(id)) {
+                needKey("item.golfgti.${id}", 'registered item')
+            }
+            if (!new File(assets, "models/item/${id}.json").exists()) {
+                errors << "models/item/${id}.json missing (registered item)".toString()
+            }
+        }
+        vehicles.each { needKey("item.golfgti.${it}.tooltip.1", 'vehicle tooltip') }
+        blocks.each { id ->
+            needKey("block.golfgti.${id}", 'registered block')
+            if (!new File(assets, "blockstates/${id}.json").exists()) {
+                errors << "blockstates/${id}.json missing (registered block)".toString()
+            }
+        }
+        entities.each { needKey("entity.golfgti.${it}", 'registered entity type') }
+        needKey('itemGroup.golfgti.main', 'item group')
+
+        // 4. Key bindings
+        def keys = [] as Set
+        javaText.each { f, text ->
+            (text =~ /\bkey\("([a-z0-9_]+)",/).each { keys << "key.golfgti.${it[1]}".toString() }
+            (text =~ /new KeyBinding\("(key\.golfgti\.[a-z0-9_]+)"/).each { keys << it[1] }
+            (text =~ /new KeyBinding\(PREFIX \+ "([a-z0-9_]+)"/).each { keys << "key.golfgti.${it[1]}".toString() }
+        }
+        keys.each { needKey(it, 'key binding') }
+        needKey('key.categories.golfgti', 'key category')
+
+        // 5. Item models and blockstates point at files that exist
+        fileTree(assets) { include 'models/**/*.json' }.files.each { f ->
+            def model = slurper.parse(f, 'UTF-8')
+            if (model instanceof Map) {
+                model.textures?.each { name, tex ->
+                    if (tex instanceof String && tex.startsWith('golfgti:') && !new File(assets, "textures/${tex.substring(8)}.png").exists()) {
+                        errors << "${rootProject.relativePath(f)}: texture ${tex} missing".toString()
+                    }
+                }
+                if (model.parent instanceof String && model.parent.startsWith('golfgti:') && !new File(assets, "models/${model.parent.substring(8)}.json").exists()) {
+                    errors << "${rootProject.relativePath(f)}: parent ${model.parent} missing".toString()
+                }
+            }
+        }
+
+        // 6. Sound events point at sound files
+        def sounds = parse(new File(assets, 'sounds.json'))
+        sounds?.each { event, def entry ->
+            entry.sounds?.each { s ->
+                def name = s instanceof Map ? s.name : s
+                if (name.startsWith('golfgti:') && !new File(assets, "sounds/${name.substring(8)}.ogg").exists()) {
+                    errors << "sounds.json: ${event} uses ${name}, which has no .ogg file".toString()
+                }
+            }
+        }
+
+        // 7. Recipes produce registered items
+        fileTree(new File(main, 'data/golfgti/recipe')) { include '*.json' }.files.each { f ->
+            def recipe = slurper.parse(f, 'UTF-8')
+            def result = recipe instanceof Map ? recipe.result : null
+            def id = result instanceof Map ? result.id : null
+            if (id instanceof String && id.startsWith('golfgti:') && !items.contains(id.substring(8))) {
+                errors << "${f.name}: result ${id} is not a registered item".toString()
+            }
+        }
+
+        // 8. fabric.mod.json and mixin configs
+        def classFile = { String fqcn ->
+            fqcn.replace('.', '/') + '.java'
+        }
+        def sourceExists = { String fqcn ->
+            ['main', 'client'].any { new File(srcDir, "${it}/java/${classFile(fqcn)}").exists() }
+        }
+        def mod = parse(new File(main, 'fabric.mod.json'))
+        if (mod != null) {
+            mod.entrypoints?.each { kind, list ->
+                list.each { entry ->
+                    def cls = entry instanceof Map ? entry.value : entry
+                    if (!sourceExists(cls.split('::')[0])) {
+                        errors << "fabric.mod.json: ${kind} entrypoint ${cls} has no source file".toString()
+                    }
+                }
+            }
+            if (mod.icon && !new File(main, mod.icon).exists()) {
+                errors << "fabric.mod.json: icon ${mod.icon} missing".toString()
+            }
+            mod.mixins?.each { entry ->
+                def configName = entry instanceof Map ? entry.config : entry
+                def config = ['main', 'client'].collect { new File(srcDir, "${it}/resources/${configName}") }.find { it.exists() }
+                if (config == null) {
+                    errors << "fabric.mod.json: mixin config ${configName} not found".toString()
+                    return
+                }
+                def json = parse(config)
+                if (json == null) {
+                    return
+                }
+                def listed = ((json.mixins ?: []) + (json.client ?: []) + (json.server ?: [])) as Set
+                listed.each { name ->
+                    if (!sourceExists("${json.package}.${name}")) {
+                        errors << "${configName}: mixin ${json.package}.${name} has no source file".toString()
+                    }
+                }
+                def packageDir = json.package.replace('.', '/')
+                ['main', 'client'].each { set ->
+                    def dir = new File(srcDir, "${set}/java/${packageDir}")
+                    dir.listFiles({ File f -> f.name.endsWith('.java') } as FileFilter)?.each { f ->
+                        def simple = f.name - '.java'
+                        if (!listed.contains(simple)) {
+                            errors << "${configName}: ${json.package}.${simple} exists but is not listed, so it would never apply".toString()
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Owner's manual: every listed page exists in both languages, and its key tokens name real keys
+        def manual = new File(assets, 'manual')
+        def index = parse(new File(manual, 'pages.json'))
+        def vanillaKeys = ['forward', 'back', 'left', 'right', 'jump', 'sneak', 'attack', 'use', 'sprint', 'inventory', 'drop', 'chat'] as Set
+        index?.pages?.each { page ->
+            ['en_us', 'ru_ru'].each { locale ->
+                def f = new File(manual, "${locale}/${page}.json")
+                if (!f.exists()) {
+                    errors << "manual page ${locale}/${page}.json missing".toString()
+                    return
+                }
+                def json = parse(f)
+                if (json == null) {
+                    return
+                }
+                if (!(json.title instanceof String) || !(json.text instanceof String)) {
+                    errors << "manual page ${locale}/${page}.json needs a string title and text".toString()
+                    return
+                }
+                (json.text =~ /\{key:(vanilla:)?([a-z0-9_.]+)}/).each { m ->
+                    if (m[1] ? !vanillaKeys.contains(m[2]) : !keys.contains("key.golfgti.${m[2]}".toString())) {
+                        errors << "manual page ${locale}/${page}.json refers to unknown key ${m[0]}".toString()
+                    }
+                }
+            }
+        }
+        def pageDirs = ['en_us', 'ru_ru'].collect { new File(manual, it) }
+        pageDirs.each { dir ->
+            dir.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter)?.each { f ->
+                if (!(index?.pages ?: []).contains(f.name - '.json')) {
+                    errors << "manual page ${dir.name}/${f.name} is not listed in pages.json".toString()
+                }
+            }
+        }
+
+        if (errors) {
+            throw new GradleException("verifyResources found ${errors.size()} problem(s):\n  " + errors.join('\n  '))
+        }
+        println "verifyResources: ${jsonFiles.size()} JSON files, ${lang.en_us.size()} translation keys, ${items.size()} items, ${blocks.size()} blocks, ${keys.size()} key bindings OK"
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyResources'
+}
