@@ -87,7 +87,10 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 			}
 			if (kind == DebrisEntity.DOOR_L || kind == DebrisEntity.DOOR_R) {
 				// A door takes its mirror with it
-				CarMesh.draw(kind == DebrisEntity.DOOR_L ? "mirror_l" : "mirror_r", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+				String mirror = kind == DebrisEntity.DOOR_L ? "mirror_l" : "mirror_r";
+				CarMesh.draw(mirror + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(paint)), light, NO_OVERLAY, red, green, blue, 1f);
+				CarMesh.draw(mirror + "_paint", entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
+				CarMesh.draw(mirror, entry, vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture)), light, NO_OVERLAY, dull, dull, dull, 1f);
 			}
 			if (charred < 0.5f) {
 				CarMesh.draw(name + "_glass", entry, vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(texture)), light, NO_OVERLAY, 1f, 1f, 1f, 1f);

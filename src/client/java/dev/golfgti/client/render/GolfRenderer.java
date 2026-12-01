@@ -279,6 +279,15 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 				CarMesh.draw(PANELS[i] + "_paint", at[i], paint, light, NO_OVERLAY, red, green, blue, 1f);
 			}
 		}
+		// Mirror housings in the body colour (the fleet's cars); they go with their doors
+		boolean mirrorLeft = attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L);
+		boolean mirrorRight = attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R);
+		if (mirrorLeft) {
+			CarMesh.draw("mirror_l_paint", at[3], paint, light, NO_OVERLAY, red, green, blue, 1f);
+		}
+		if (mirrorRight) {
+			CarMesh.draw("mirror_r_paint", at[4], paint, light, NO_OVERLAY, red, green, blue, 1f);
+		}
 		drawTool("tool_paint", tool, crash, paint, light, red, green, blue);
 		if (this.pods != null) {
 			CarMesh.draw("pod_paint", this.pods, paint, light, NO_OVERLAY, red, green, blue, 1f);
@@ -299,6 +308,12 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 
+		if (mirrorLeft) {
+			CarMesh.draw("mirror_l_paint", at[3], trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
+		if (mirrorRight) {
+			CarMesh.draw("mirror_r_paint", at[4], trim, light, NO_OVERLAY, dull, dull, dull, 1f);
+		}
 		drawTool("tool_paint", tool, crash, trim, light, dull, dull, dull);
 		if (this.pods != null) {
 			CarMesh.draw("pod_paint", this.pods, trim, light, NO_OVERLAY, dull, dull, dull, 1f);
@@ -343,11 +358,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (this.pods != null) {
 			CarMesh.draw("pod", this.pods, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
-		// The mirrors go with their doors, unless they have been knocked off already
-		if (attached[3] && !car.isLoose(GolfEntity.L_MIRROR_L)) {
+		if (mirrorLeft) {
 			CarMesh.draw("mirror_l", at[3], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
-		if (attached[4] && !car.isLoose(GolfEntity.L_MIRROR_R)) {
+		if (mirrorRight) {
 			CarMesh.draw("mirror_r", at[4], solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}
 		int exhaust = rearGone ? 0 : Tuning.Slot.EXHAUST.of(mods);

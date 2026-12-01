@@ -1976,7 +1976,7 @@ def flanks_944(v, B):
 
 
 def mirrors_944(v, B):
-    """Door mirrors on their bases; the shell is black because only painted parts can take the body colour."""
+    """Door mirrors on their bases, the housings in the body colour."""
     z = v["roof"][0][0] - 0.12
     r = B.ring(z)
     for sx, name in ((1, "mirror_l"), (-1, "mirror_r")):
@@ -1987,10 +1987,10 @@ def mirrors_944(v, B):
             box(name, (min(sx * xi, sx * (xi + 0.07)), y0, z + dz - 0.012), (max(sx * xi, sx * (xi + 0.07)), y0 + 0.032 + dy, z + dz + 0.012), "black")
         x1 = xi + 0.075
         hx0, hx1 = sorted((sx * x1, sx * (x1 + 0.115)))
-        box(name, (hx0, y0 + 0.004, z - 0.045), (hx1, y0 + 0.108, z + 0.05), "plastic", skip=("z-",))
+        box(name, (hx0, y0 + 0.004, z - 0.045), (hx1, y0 + 0.108, z + 0.05), "paint", skip=("z-",))
         # Chamfered top and bottom, to take the edge off the box
-        box(name, (hx0, y0 + 0.108, z - 0.035), (hx1, y0 + 0.118, z + 0.04), "plastic", skip=("y-",))
-        box(name, (hx0, y0 - 0.006, z - 0.035), (hx1, y0 + 0.004, z + 0.04), "plastic", skip=("y+",))
+        box(name, (hx0, y0 + 0.108, z - 0.035), (hx1, y0 + 0.118, z + 0.04), "paint", skip=("y-",))
+        box(name, (hx0, y0 - 0.006, z - 0.035), (hx1, y0 + 0.004, z + 0.04), "paint", skip=("y+",))
         xa, xb = (hx1 - 0.012, hx0 + 0.012) if sx > 0 else (hx0 + 0.012, hx1 - 0.012)
         za, zb = (z - 0.047 + (0.02 if sx < 0 else 0.0), z - 0.047 + (0.0 if sx < 0 else 0.02))
         Q(name + "_glass", [V(xa, y0 + 0.014, za), V(xb, y0 + 0.014, zb), V(xb, y0 + 0.098, zb), V(xa, y0 + 0.098, za)],
@@ -3386,7 +3386,7 @@ def art_190e(v):
 
 
 def mirrors_190e(v, B):
-    """Black door mirrors on a stalk each; the driver's is the larger, as on the W201."""
+    """Door mirrors on a black stalk each, the housings in the body colour; the driver's is the larger, as on the W201."""
     z = v["roof"][0][0] - 0.10
     r = B.ring(z)
     for sx, name, k in ((1, "mirror_l", 1.0), (-1, "mirror_r", 0.84)):
@@ -3396,7 +3396,7 @@ def mirrors_190e(v, B):
         x1 = xi + 0.05
         hx0, hx1 = sorted((sx * x1, sx * (x1 + 0.125 * k)))
         hh, hd = 0.105 * k, 0.05 * k
-        box(name, (hx0, y0 + 0.004, z - hd), (hx1, y0 + 0.004 + hh, z + hd * 0.8), "plastic", skip=("z-",))
+        box(name, (hx0, y0 + 0.004, z - hd), (hx1, y0 + 0.004 + hh, z + hd * 0.8), "paint", skip=("z-",))
         box(name, (hx0 + 0.004, y0 + 0.004 + hh, z - hd + 0.01), (hx1 - 0.004, y0 + 0.012 + hh, z + hd * 0.8 - 0.01), "black", skip=("y-",))
         box(name, (hx0 + 0.004, y0 - 0.004, z - hd + 0.01), (hx1 - 0.004, y0 + 0.004, z + hd * 0.8 - 0.01), "black", skip=("y+",))
         xa, xb = (hx1 - 0.012, hx0 + 0.012) if sx > 0 else (hx0 + 0.012, hx1 - 0.012)
@@ -4407,7 +4407,7 @@ def art_ram(v):
 
 
 def mirrors_ram(v, B):
-    """Big black trailer-type mirrors on two arms each, the driver's the larger."""
+    """Big trailer-type mirrors on two arms each, body colour, the driver's the larger."""
     z = v["roof"][0][0] - 0.07
     r = B.ring(z)
     for sx, name, k in ((1, "mirror_l", 1.0), (-1, "mirror_r", 0.92)):
@@ -4420,7 +4420,7 @@ def mirrors_ram(v, B):
         # Arms to the door's skin, housing with a rim, the glass facing back
         for ya in (y0 + 0.05, y1 - 0.05):
             rod(name, (sx * xs, ya - 0.02, z + 0.02), (sx * (x0 + 0.01), ya, z), 0.012, "black", 5)
-        box(name, (hx0, y0, z - hd), (hx1, y1, z + hd * 0.55), "black", skip=("z-",))
+        box(name, (hx0, y0, z - hd), (hx1, y1, z + hd * 0.55), "paint", skip=("z-",))
         box(name, (hx0 + 0.004, y0 - 0.006, z - hd + 0.01), (hx1 - 0.004, y0 + 0.002, z + hd * 0.5), "plastic", skip=("y+",))
         box(name, (hx0 + 0.004, y1 - 0.002, z - hd + 0.01), (hx1 - 0.004, y1 + 0.006, z + hd * 0.5), "plastic", skip=("y-",))
         xa, xb = (hx1 - 0.012, hx0 + 0.012) if sx > 0 else (hx0 + 0.012, hx1 - 0.012)
@@ -6884,7 +6884,7 @@ FLEET = [
          bed=(-1.05, -2.72), bed_floor=0.92, hatch_cap=True, floor=0.70, floor_mat="rubber", tread=P_TREAD_MUD,
          seats=[(0.42, 0.86, 0.07), (-0.42, 0.86, 0.07), (0.42, 0.88, -0.50), (-0.42, 0.88, -0.50)], bench=True, lever_len=0.36, wheel_spokes=2, steer_tilt=30.0,
          art=art_defender, interior_fn=interior_defender, brake_fn=brake_defender, polar_wall=True, views=VIEWS_DEFENDER, kmh_max=160, rpm_max=5000,
-         mirror_arm=0.08, mirror_h=0.16, mirror_w=0.11, mirror_up=0.10,
+         mirror_arm=0.08, mirror_mat="paint", mirror_h=0.16, mirror_w=0.11, mirror_up=0.10,
          spec=dict(mass=2090, idle=750, redline=4300, curve=[[0, 120], [750, 180], [1200, 225], [1800, 255], [2500, 245], [3200, 222], [3900, 196], [4300, 150], [4700, 80]],
                    ratios=[3.692, 2.132, 1.397, 1.000, 0.770], reverse=3.429, final_drive=4.99, tire=0.395, cd_a=1.75, turn=7.55,
                    drive="all", share=1.0, tank=75, color=0x2F4A37, trunk=4, litres=2.5, diesel=True, tough=1.4, offroad=0.7, box=(2.0, 2.35))),
