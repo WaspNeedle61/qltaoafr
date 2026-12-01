@@ -436,5 +436,11 @@
   "golfgti.customs.preset.rally": "Rally / Off-Road",
   "golfgti.customs.preset.track": "Track",
   "golfgti.customs.preset.show": "Show",
-  "golfgti.customs.preset.sleeper": "Sleeper"
+  "golfgti.customs.preset.sleeper": "Sleeper",
+  "block.golfgti.timing_line": "Timing Line",
+  "block.golfgti.timing_sector": "Sector Marker",
+  "golfgti.msg.lap_start": "Lap started",
+  "golfgti.msg.sector": "Sector %s: %s  (lap so far %s)",
+  "golfgti.msg.lap": "Lap %s: %s  (best %s)",
+  "golfgti.msg.lap_best": "Lap %s: %s, the best yet"
 }

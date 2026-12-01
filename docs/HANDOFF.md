@@ -480,3 +480,25 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   to 15 blocks off, the front clip 5.5 to 7.6 blocks along the blast, the body 11 to 13.5. Not checked: a driven
   crash (needs a client), how far pieces fly at motorway speeds, whether pieces now end up inside walls' reach.
 
+
+## Race tracks and lap timing (v1.18.0)
+
+- `tools/gen_tracks.py` builds two circuits as functions: `golfgti:race_track` (the Golf-Ring) and `golfgti:monza`.
+  A circuit is a list of straights and arcs (`GOLF_RING`, `MONZA`); two straights are left as `None` and solved so
+  the lap closes. To add a circuit, add a list and a `Site(...)` line in `main()`; the first and last segments must
+  be the main straight, driven westwards, as the pits are painted in axis coordinates along it.
+- Sites are larger than the loaded area, so the start function summons a marker, force-loads the site tile by tile
+  (96 x 96) and schedules `<name>/tick`, which lays one `tile_N` per turn once its corners are loaded
+  (`execute if loaded`), then runs `<name>/done`: releases the chunks, teleports whoever is near to the pit lane and
+  removes the marker. Running a start function again restarts the build.
+- Lap timing: blocks `timing_line` and `timing_sector` (plain blocks), read in `GolfEntity.tickTiming()` on the
+  server from the block under the car's middle. State is per car and not saved. A lap needs a driver and at least
+  five seconds; direction is not checked, and sectors are not required for a lap to count.
+- Found while testing: the client froze for good when a player was teleported far from the car in the same tick as
+  being taken out of it (`MirrorRenderer.render` drew a mirror thousands of blocks away and the game's frustum
+  search never ended). `MirrorRenderer.render` now refuses a glass more than eight blocks from the eye.
+- Checked in-game: both functions build completely on a flat world and release their chunks; the pit teleport; a
+  lap started and finished on the line with the time in the chat; looks by day and night. Not checked: a whole lap
+  driven, the sector message (the HUD was hidden), gravel slowing a car, building on uneven terrain, a second client.
+- Not done: a rally stage. Hills need slab ramps, because a block-high step at speed throws a car (`vault`), and
+  there are no gravel or dirt slabs for the cars to read as loose surface.

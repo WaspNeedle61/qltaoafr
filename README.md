@@ -163,6 +163,46 @@ replaces the ground under it, so use it in a flat world or somewhere you can spa
 - **Circuit**: a ten-block-wide track round the whole site with kerbed corners and a start line; lamps are let
   into the ground for night use.
 
+## Race tracks
+
+Since 1.18.0 two circuits are built by a command each, the way the proving ground is:
+
+```
+/function golfgti:race_track
+/function golfgti:monza
+```
+
+Stand where the middle of the site should be, on flat ground, with operator rights or cheats on, and stay there
+until the chat says it is built (about half a minute). A site is much larger than what is loaded round a player, so
+the command keeps its chunks loaded and lays it in parts, then puts you in the pit lane. It clears 20 blocks of air
+over the site and replaces the ground under it, so use a flat world or somewhere you can spare.
+
+| | Site | Lap | |
+| --- | --- | --- | --- |
+| **Golf-Ring** | 576 x 384 | 1,353 blocks | the mod's own circuit: a fast first corner, esses, a hook, an infield loop, sweepers, a long right-hander and a chicane |
+| **Monza** | 768 x 384 | 1,406 blocks | the Autodromo Nazionale Monza at about one block to four metres: Rettifilo, Curva Grande, Roggia, the Lesmos, Ascari, Parabolica |
+
+![Plan of the Golf-Ring](docs/track_race_track.png)
+![Plan of Monza](docs/track_monza.png)
+
+Both are driven clockwise and have an eleven-block road with edge lines, red and white kerbs through the corners,
+gravel traps on their outsides (gravel slows a car down), barriers a car cannot climb with tyre walls behind the
+gravel, three-two-one boards before the corners that follow a straight, lamps in the verges for the night, corner
+names on the grass and trees round about. Along the main straight are a pit lane with fifteen garages under a glazed
+upper floor, race control, a twelve-place grid under a start gantry, and two stands.
+
+![Grid, gantry and pits](docs/track_grid.png)
+
+**Lap timing.** The start line is made of **Timing Line** blocks and two **Sector Marker** bands split the lap. A
+vehicle with a driver that crosses the line starts a lap; crossing it again ends the lap and starts the next, with
+the time and your best in the chat (to a twentieth of a second), and each sector marker shows a split above the
+hotbar. Both blocks can be crafted (four from five grey concrete, a white or orange dye and redstone) and laid
+across any road of your own, four deep so that a fast car cannot step over them in one tick.
+
+Monza's layout is drawn from the shape of the circuit, not surveyed: the order, direction and proportions of its
+corners and straights are the real ones, the chicanes are opened out to what an eleven-block road can turn, and it
+is flat, as the real one very nearly is.
+
 ## The fleet
 
 Since 1.4.0 the Golf has company, and since 1.5.0 each of the others is modelled on a real vehicle of the same years:
