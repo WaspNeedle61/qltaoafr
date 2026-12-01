@@ -300,7 +300,13 @@
    "half_width": 1.059,
    "roll_pivot": 0.78,
    "headroom": 1.44,
-   "door_x": 1.809
+   "door_x": 1.809,
+   "cuts": [
+    0.62,
+    -0.8,
+    1.0,
+    1.38
+   ]
   },
   {
    "id": "pickup",

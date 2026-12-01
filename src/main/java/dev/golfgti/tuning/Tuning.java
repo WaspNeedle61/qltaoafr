@@ -359,6 +359,115 @@ public final class Tuning {
 		return dozer(spec) && slot == Slot.SPOILER && option == 2 ? 40 : slot.price(option);
 	}
 
+	/** Which of the workshop's four sets of parts a vehicle is dressed from. */
+	public enum Style {
+		ROAD, OFFROAD, TRUCK, DOZER;
+
+		public static Style of(VehicleSpec spec) {
+			return dozer(spec) ? DOZER : truck(spec) ? TRUCK : offroader(spec) ? OFFROAD : ROAD;
+		}
+	}
+
+	/**
+	 * A ready-made bundle of options, one list per {@link Style} since the same option number is a different part on a
+	 * lorry or a pickup. A slot the vehicle lacks, or an option past its list, is left out; a bundle with nothing left is
+	 * not offered. Prices are those of the parts changed, as for a single order.
+	 */
+	public record Preset(String key, java.util.Map<Style, java.util.Map<Slot, Integer>> styles) {
+		public String nameKey() {
+			return "golfgti.customs.preset." + this.key;
+		}
+
+		public String descKey() {
+			return "golfgti.customs.preset." + this.key + ".desc";
+		}
+
+		/** What the bundle sets on this vehicle, in the order of the sheet. */
+		public java.util.Map<Slot, Integer> parts(VehicleSpec spec) {
+			java.util.Map<Slot, Integer> out = new java.util.EnumMap<>(Slot.class);
+			java.util.Map<Slot, Integer> wanted = this.styles.getOrDefault(Style.of(spec), java.util.Map.of());
+			for (Slot slot : slots(spec)) {
+				Integer option = wanted.get(slot);
+				if (option != null && option > 0 && option < options(spec, slot)) {
+					// An estate's roof options are a rack and a box: only the first is a wing
+					out.put(slot, spec.id.equals("estate") && slot == Slot.SPOILER ? Math.min(option, 1) : option);
+				}
+			}
+			return out;
+		}
+
+		public boolean offered(VehicleSpec spec) {
+			return !parts(spec).isEmpty();
+		}
+
+		/** What the vehicle would be fitted with once the bundle is on. */
+		public long apply(VehicleSpec spec, long mods) {
+			for (java.util.Map.Entry<Slot, Integer> part : parts(spec).entrySet()) {
+				mods = part.getKey().with(mods, part.getValue());
+			}
+			return mods;
+		}
+
+		/** In emeralds: only the parts not already fitted are charged. */
+		public int price(VehicleSpec spec, long mods) {
+			int total = 0;
+			for (java.util.Map.Entry<Slot, Integer> part : parts(spec).entrySet()) {
+				if (part.getKey().of(mods) != part.getValue()) {
+					total += Tuning.price(spec, part.getKey(), part.getValue());
+				}
+			}
+			return total;
+		}
+	}
+
+	private static java.util.Map<Slot, Integer> parts(Object... pairs) {
+		java.util.Map<Slot, Integer> out = new java.util.EnumMap<>(Slot.class);
+		for (int i = 0; i < pairs.length; i += 2) {
+			out.put((Slot) pairs[i], (Integer) pairs[i + 1]);
+		}
+		return out;
+	}
+
+	private static Preset preset(String key, java.util.Map<Slot, Integer> road, java.util.Map<Slot, Integer> offroad,
+			java.util.Map<Slot, Integer> truck, java.util.Map<Slot, Integer> dozer) {
+		return new Preset(key, java.util.Map.of(Style.ROAD, road, Style.OFFROAD, offroad, Style.TRUCK, truck, Style.DOZER, dozer));
+	}
+
+	/** The workshop's bundles, in the order of the sheet; the order is what an order refers to. */
+	public static final java.util.List<Preset> PRESETS = java.util.List.of(
+			preset("street",
+					parts(Slot.ENGINE, 1, Slot.EXHAUST, 1, Slot.BRAKES, 1, Slot.SUSPENSION, 1, Slot.TYRES, 1, Slot.WHEELS, 1, Slot.HORN, 1),
+					parts(Slot.ENGINE, 1, Slot.EXHAUST, 1, Slot.BRAKES, 1, Slot.SUSPENSION, 1, Slot.TYRES, 1, Slot.HORN, 1),
+					parts(Slot.ENGINE, 1, Slot.BRAKES, 1, Slot.SUSPENSION, 1, Slot.TYRES, 1, Slot.HORN, 2),
+					parts(Slot.ENGINE, 1, Slot.BRAKES, 1, Slot.HORN, 2)),
+			preset("rally",
+					parts(Slot.ENGINE, 2, Slot.TURBO, 1, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 3, Slot.TYRES, 1, Slot.ARMOUR, 2,
+							Slot.FRONT_BUMPER, 3, Slot.BONNET, 1, Slot.WHEELS, 5, Slot.RIM_COLOR, 3, Slot.HEADLIGHTS, 2, Slot.LIVERY, 3),
+					parts(Slot.ENGINE, 2, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 4, Slot.TYRES, 2, Slot.ARMOUR, 2,
+							Slot.FRONT_BUMPER, 3, Slot.SKIRTS, 2, Slot.BONNET, 2, Slot.WHEELS, 5, Slot.HEADLIGHTS, 2),
+					parts(Slot.ENGINE, 2, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 2, Slot.TYRES, 2, Slot.ARMOUR, 2,
+							Slot.FRONT_BUMPER, 2, Slot.SPOILER, 3, Slot.HEADLIGHTS, 2),
+					parts(Slot.ENGINE, 2, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.ARMOUR, 2, Slot.FRONT_BUMPER, 3, Slot.BONNET, 1, Slot.HEADLIGHTS, 2)),
+			preset("track",
+					parts(Slot.ENGINE, 3, Slot.TURBO, 1, Slot.EXHAUST, 2, Slot.TRANSMISSION, 3, Slot.BRAKES, 3, Slot.SUSPENSION, 4, Slot.TYRES, 2,
+							Slot.ARMOUR, 2, Slot.FRONT_BUMPER, 2, Slot.REAR_BUMPER, 2, Slot.SPOILER, 3, Slot.SKIRTS, 1, Slot.WHEELS, 2, Slot.RIM_COLOR, 1),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 3, Slot.BRAKES, 3, Slot.SUSPENSION, 1, Slot.TYRES, 3, Slot.ARMOUR, 2, Slot.EXHAUST, 2),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 3, Slot.BRAKES, 3, Slot.EXHAUST, 3, Slot.ARMOUR, 2, Slot.SUSPENSION, 1),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 3, Slot.BRAKES, 3, Slot.ARMOUR, 2, Slot.EXHAUST, 1)),
+			preset("show",
+					parts(Slot.FINISH, 2, Slot.WHEELS, 3, Slot.RIM_COLOR, 4, Slot.TINT, 2, Slot.NEON, 2, Slot.HEADLIGHTS, 1, Slot.FRONT_BUMPER, 1,
+							Slot.SKIRTS, 1, Slot.SPOILER, 2, Slot.LIVERY, 1),
+					parts(Slot.FINISH, 2, Slot.WHEELS, 3, Slot.TINT, 2, Slot.NEON, 2, Slot.HEADLIGHTS, 1, Slot.FRONT_BUMPER, 1, Slot.SKIRTS, 1,
+							Slot.SPOILER, 2),
+					parts(Slot.FINISH, 2, Slot.WHEELS, 2, Slot.TINT, 2, Slot.NEON, 2, Slot.HEADLIGHTS, 1, Slot.FRONT_BUMPER, 1, Slot.SPOILER, 1,
+							Slot.BONNET, 1, Slot.EXHAUST, 1, Slot.LIVERY, 1),
+					parts(Slot.FINISH, 2, Slot.NEON, 2, Slot.HEADLIGHTS, 1, Slot.FRONT_BUMPER, 1, Slot.BONNET, 1, Slot.EXHAUST, 1, Slot.LIVERY, 3)),
+			preset("sleeper",
+					parts(Slot.ENGINE, 3, Slot.TURBO, 2, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 2, Slot.TYRES, 2, Slot.TINT, 1),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 1, Slot.TYRES, 1),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 2, Slot.BRAKES, 2, Slot.SUSPENSION, 1),
+					parts(Slot.ENGINE, 3, Slot.TRANSMISSION, 2, Slot.BRAKES, 2)));
+
 	/** Opacity of the film on the windows. */
 	public static float tint(long mods) {
 		return TINT[Slot.TINT.of(mods)];

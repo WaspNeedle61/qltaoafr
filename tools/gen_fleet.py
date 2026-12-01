@@ -6858,7 +6858,9 @@ FLEET = [
          views=VIEWS_944,
          spec=dict(mass=1310, idle=840, redline=6500, curve=[[0, 140], [840, 200], [2000, 245], [3000, 268], [4100, 280], [5000, 272], [5800, 255.2], [6500, 215], [7000, 150]],
                    ratios=[3.500, 2.059, 1.400, 1.034, 0.829], reverse=3.500, final_drive=3.875, tire=0.316, cd_a=0.62, turn=5.15,
-                   drive="rear", share=0.51, tank=80, color=0xE9E7E1, trunk=2, litres=3.0, diesel=False, box=(1.9, 1.45))),
+                   drive="rear", share=0.51, tank=80, color=0xE9E7E1, trunk=2, litres=3.0, diesel=False, box=(1.9, 1.45),
+                   # Where the shell parts: behind the bonnet, behind the doors, the waist under the glass, the lining
+                   cuts=[0.62, -0.80, 1.00, 1.38])),
     dict(id="pickup", build=car, details=details_ram,
          name="Dodge Ram 1500", name_ru="Dodge Ram 1500",
          tip="5.9 l V8 · 245 hp · four-wheel drive, open load bed", tip_ru="5,9 л V8 · 245 л.с. · полный привод, открытый кузов",
@@ -7090,6 +7092,8 @@ def spec_of(v, mesh, body):
         "roll_pivot": round(roof * S * 0.52, 3), "headroom": round((roof - 0.05) * S, 3), "door_x": round(half + 0.75, 3),
         # Where along the car its back doors are, if it has any
         **({"rear_door": round(a["door_rl_center"][2], 3)} if "door_rl_center" in a else {}),
+        # A shell that tears into sections (see VehicleSpec.tears)
+        **({"cuts": s["cuts"]} if "cuts" in s else {}),
     }
 
 
