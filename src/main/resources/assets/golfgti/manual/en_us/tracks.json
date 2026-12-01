@@ -1,0 +1,4 @@
+{
+  "title": "Race tracks and lap timing",
+  "text": "# Building a track\nStand at the middle of the site, on flat ground, with operator rights or cheats on, and run /function golfgti:race_track (the Golf-Ring) or /function golfgti:monza. Stay put until the chat says it is built, about half a minute. The command clears 20 blocks of air over the site and replaces the ground under it, so use a flat world or somewhere you can spare.\n\n# Lap timing\nThe start line is made of Timing Line blocks and two Sector Marker bands split the lap. A vehicle with a driver that crosses the line starts a lap; crossing it again ends it, with the time and your best in the chat. Each sector marker shows a split above the hotbar.\n\nBoth blocks can be crafted and laid across any road of your own, four deep so that a fast car cannot step over them in one tick.\n\nGravel traps slow a vehicle down; barriers cannot be climbed."
+}

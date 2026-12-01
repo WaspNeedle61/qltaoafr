@@ -1,5 +1,6 @@
 package dev.golfgti.client.render;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import net.fabricmc.fabric.api.client.particle.v1.FabricSpriteProvider;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleFactory;
@@ -53,6 +54,9 @@ public class SmokeParticle extends SpriteBillboardParticle {
 	public record Exhaust(FabricSpriteProvider sprites) implements ParticleFactory<SimpleParticleType> {
 		@Override
 		public Particle createParticle(SimpleParticleType type, ClientWorld world, double x, double y, double z, double vx, double vy, double vz) {
+			if (!GolfGtiConfig.get().particles.keep(world.random)) {
+				return null;
+			}
 			return new SmokeParticle(world, x, y, z, vx, vy, vz, this.sprites, 0.11f, 14, 0.62f, 0.5f, 1.07f);
 		}
 	}
@@ -60,6 +64,9 @@ public class SmokeParticle extends SpriteBillboardParticle {
 	public record TireSmoke(FabricSpriteProvider sprites) implements ParticleFactory<SimpleParticleType> {
 		@Override
 		public Particle createParticle(SimpleParticleType type, ClientWorld world, double x, double y, double z, double vx, double vy, double vz) {
+			if (!GolfGtiConfig.get().particles.keep(world.random)) {
+				return null;
+			}
 			return new SmokeParticle(world, x, y, z, vx, vy, vz, this.sprites, 0.32f, 26, 0.95f, 0.6f, 1.05f);
 		}
 	}

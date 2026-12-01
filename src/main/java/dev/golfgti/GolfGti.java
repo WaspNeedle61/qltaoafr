@@ -85,6 +85,7 @@ public class GolfGti implements ModInitializer {
 	public static final Item FUEL_CANISTER = Registry.register(Registries.ITEM, id("fuel_canister"), new Item(new Item.Settings().maxCount(16)));
 	/** Cut to a car by using it on one; after that it locks and unlocks that car. */
 	public static final Item CAR_KEY = Registry.register(Registries.ITEM, id("car_key"), new Item(new Item.Settings().maxCount(1)));
+	public static final Item OWNERS_MANUAL = Registry.register(Registries.ITEM, id("owners_manual"), new dev.golfgti.item.ManualItem(new Item.Settings().maxCount(1)));
 	public static final Item JACK = Registry.register(Registries.ITEM, id("jack"), new Item(new Item.Settings().maxCount(1)));
 	public static final Item SPARE_WHEEL = Registry.register(Registries.ITEM, id("spare_wheel"), new Item(new Item.Settings().maxCount(4)));
 	public static final Item TYRE_SET = Registry.register(Registries.ITEM, id("tyre_set"), new Item(new Item.Settings().maxCount(4)));
@@ -181,6 +182,7 @@ public class GolfGti implements ModInitializer {
 				entries.add(TIMING_LINE_ITEM);
 				entries.add(TIMING_SECTOR_ITEM);
 				entries.add(CAR_KEY);
+				entries.add(OWNERS_MANUAL);
 				entries.add(JACK);
 				entries.add(SPARE_WHEEL);
 				entries.add(TYRE_SET);
@@ -232,6 +234,7 @@ public class GolfGti implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(TrackRequestPayload.ID, (payload, context) -> TrackRelay.request(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(TrackChunkPayload.ID, (payload, context) -> TrackRelay.receive(context.player(), payload));
 		ServerTickEvents.END_SERVER_TICK.register(TrackRelay::tick);
+		ServerTickEvents.END_SERVER_TICK.register(ManualGiver::tick);
 
 		// Only the player in the driver's seat may steer the car's state.
 		ServerPlayNetworking.registerGlobalReceiver(CarStatePayload.ID, (payload, context) -> {

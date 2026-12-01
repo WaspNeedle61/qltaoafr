@@ -1,5 +1,6 @@
 package dev.golfgti.client.render;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import net.fabricmc.fabric.api.client.particle.v1.FabricSpriteProvider;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.particle.Particle;
@@ -44,7 +45,7 @@ public class ShardParticle extends SpriteBillboardParticle {
 	/** Throws one shard. Does nothing until the particle textures have been loaded. */
 	public static void spawn(ClientWorld world, double x, double y, double z, double vx, double vy, double vz,
 			int kind, float r, float g, float b, float size, int life) {
-		if (sprites != null) {
+		if (sprites != null && GolfGtiConfig.get().debris.keep(world.random)) {
 			MinecraftClient.getInstance().particleManager.addParticle(new ShardParticle(world, x, y, z, vx, vy, vz, kind, r, g, b, size, life));
 		}
 	}

@@ -1,0 +1,4 @@
+{
+  "title": "Clutch and gears",
+  "text": "# The gear lever\nGears are changed by hand. In first person, look down at the gear lever (the knob lights up), hold Attack and move the mouse: sideways along the neutral row, forwards or backwards into a gear. Let go and the lever stays in its gear.\n\nThe gearbox refuses a gear that would over-rev the engine, or reverse while rolling forwards.\n\n# Shift assist\n{key:auto_shift} turns shift assist on or off. With it on the box changes gear by itself, and holding {key:vanilla:back} at a standstill selects reverse.\n\n# Manual clutch\nThe clutch is automatic by default. {key:manual_clutch} switches the manual clutch on; {key:clutch} is then the pedal. If the pedal comes up badly the engine stalls; a vehicle rolling in gear with a dead engine fires up when the clutch is let in (a bump start). With the manual clutch on, the lever grinds until the pedal is down."
+}

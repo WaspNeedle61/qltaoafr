@@ -1,5 +1,6 @@
 package dev.golfgti.client.render;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.GolfGti;
 import dev.golfgti.entity.GolfEntity;
 import net.minecraft.client.render.OverlayTexture;
@@ -113,6 +114,7 @@ public final class WindscreenRain {
 
 	/** Moves the state on to the frame being drawn: rain falls on the glass, the blades clear what they pass over. */
 	public static void advance(State state, GolfEntity car, float tickDelta, boolean glass) {
+		glass &= GolfGtiConfig.get().windscreenRain;
 		if (!prepare()) {
 			return;
 		}

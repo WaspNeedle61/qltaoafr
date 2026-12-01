@@ -1,5 +1,6 @@
 package dev.golfgti.client.render;
 
+import dev.golfgti.client.config.GolfGtiConfig;
 import dev.golfgti.entity.GolfEntity;
 import java.util.ArrayDeque;
 import java.util.Map;
@@ -41,12 +42,26 @@ public final class SkidMarks {
 	private SkidMarks() {
 	}
 
+	/** The skid-mark setting trades how long marks last and how many are kept for drawing cost. */
+	private static int lifetime() {
+		return switch (GolfGtiConfig.get().skidMarks) {
+			case OFF -> 1;
+			case LOW -> LIFETIME / 4;
+			default -> LIFETIME;
+		};
+	}
+
+	private static int limit() {
+		return GolfGtiConfig.get().skidMarks == GolfGtiConfig.Density.LOW ? LIMIT / 5 : LIMIT;
+	}
+
 	public static void register() {
 		WorldRenderEvents.AFTER_ENTITIES.register(SkidMarks::render);
 	}
 
 	public static void mark(GolfEntity car, int wheel, double x, double y, double z) {
-		if (!(car.getWorld() instanceof ClientWorld now)) {
+		GolfGtiConfig.Density density = GolfGtiConfig.get().skidMarks;
+		if (density == GolfGtiConfig.Density.OFF || !(car.getWorld() instanceof ClientWorld now)) {
 			return;
 		}
 		if (now != world) {
@@ -72,7 +87,7 @@ public final class SkidMarks {
 			segments.addLast(new Segment(
 					(float) trail.x[wheel] + px, (float) trail.z[wheel] + pz, (float) trail.x[wheel] - px, (float) trail.z[wheel] - pz, (float) trail.y[wheel],
 					(float) x + nx, (float) z + nz, (float) x - nx, (float) z - nz, (float) y, time));
-			if (segments.size() > LIMIT) {
+			if (segments.size() > limit()) {
 				segments.removeFirst();
 			}
 		}
@@ -89,7 +104,7 @@ public final class SkidMarks {
 			return;
 		}
 		long time = world.getTime();
-		while (!segments.isEmpty() && time - segments.peekFirst().born > LIFETIME) {
+		while (!segments.isEmpty() && time - segments.peekFirst().born > lifetime()) {
 			segments.removeFirst();
 		}
 		VertexConsumerProvider consumers = context.consumers();
@@ -106,7 +121,7 @@ public final class SkidMarks {
 			if (camera.squaredDistanceTo(s.x1l, s.y1, s.z1l) > 96 * 96) {
 				continue;
 			}
-			float age = (time - s.born) / (float) LIFETIME;
+			float age = (time - s.born) / (float) lifetime();
 			int alpha = (int) (150 * Math.min(1f, (1f - age) * 4f));
 			consumer.vertex(matrix, s.x0l, s.y0, s.z0l).color(12, 12, 14, alpha);
 			consumer.vertex(matrix, s.x1l, s.y1, s.z1l).color(12, 12, 14, alpha);

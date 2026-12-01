@@ -1,0 +1,4 @@
+{
+  "title": "Lights, indicators and horn",
+  "text": "# Lights\n{key:lights} steps the light switch: off, side lights, dipped beam. {key:high_beam} is the main beam. Brake and reversing lights come on by themselves.\n\n# Indicators\n{key:signal_left} and {key:signal_right} indicate. Like a real stalk, the indicator cancels itself once you have turned the wheel into the corner and straightened it again. {key:hazard} switches the hazard lights on and off.\n\n# Horn and wipers\nHold {key:horn} to sound the horn; its note depends on the horn fitted. {key:wipers} switches the wipers on and off. Rain gathers on the windscreen faster the faster you drive, and the wipers clear what the blades sweep.\n\nA lamp that was hit in a crash stops working until the side is repaired."
+}
