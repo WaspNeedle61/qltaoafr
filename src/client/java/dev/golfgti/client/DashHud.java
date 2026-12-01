@@ -53,7 +53,7 @@ public final class DashHud {
 		// Warning lamps for the things that wear out or get forgotten, in a row above the cluster
 		boolean slow = car.age % 16 < 8;
 		int lampX = WIDTH - 14;
-		if (!car.isBelted(client.player) && (Math.abs(car.getSpeed()) < 3f || slow)) {
+		if (!car.spec.bike && !car.isBelted(client.player) && (Math.abs(car.getSpeed()) < 3f || slow)) {
 			lamp(context, 3, lampX, -15, 1);
 		}
 		if (car.getTyreWear() > 0.8f || (car.getParts() & (GolfEntity.P_TYRE * 15 | GolfEntity.P_WHEEL * 15)) != 0) {
