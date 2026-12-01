@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.HashMap;
 import dev.golfgti.net.CarStatePayload;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1860,7 +1861,138 @@ public class GolfEntity extends Entity {
 				}
 			}
 		}
+		horizontal = limitByVehicles(horizontal);
 		return new Vec3d(horizontal.x, motion.y, horizontal.z);
+	}
+
+	/**
+	 * The outline as boxes in the world, for meeting other vehicles: each slice cut across into pieces about as wide
+	 * as they are long, so that a vehicle standing at an angle is not made much fatter by boxing it.
+	 */
+	private List<Box> outlineBoxes() {
+		double yaw = Math.toRadians(getYaw());
+		double fx = -Math.sin(yaw);
+		double fz = Math.cos(yaw);
+		double ax = Math.abs(fx);
+		double az = Math.abs(fz);
+		List<Box> out = new ArrayList<>();
+		for (double[] slice : this.spec.outline) {
+			int cells = Math.max(1, (int) Math.round(slice[2] * 4));
+			double hw = slice[2] / cells;
+			double hl = (slice[1] - slice[0]) / 2;
+			double middle = (slice[0] + slice[1]) / 2;
+			double hx = az * hw + ax * hl;
+			double hz = ax * hw + az * hl;
+			for (int cell = 0; cell < cells; cell++) {
+				double across = -slice[2] + hw * (2 * cell + 1);
+				double cx = getX() + fx * middle + fz * across;
+				double cz = getZ() + fz * middle - fx * across;
+				out.add(new Box(cx - hx, getY() + 0.15, cz - hz, cx + hx, getY() + slice[3], cz + hz));
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * Vehicles meet each other outline to outline. The game itself only stops one square hitbox at another, which
+	 * lets a bonnet pass through a boot and leaves most of a lorry as thin air to other traffic.
+	 */
+	private Vec3d limitByVehicles(Vec3d horizontal) {
+		double own = Math.max(this.spec.outlineNose, -this.spec.outlineTail) + 1.0;
+		double reach = own + 9.0;
+		List<Entity> near = getWorld().getOtherEntities(this, new Box(getX() - reach, getY() - 4, getZ() - reach, getX() + reach,
+				getY() + this.spec.outlineTop + 4, getZ() + reach), e -> e instanceof GolfEntity && e.isAlive());
+		if (near.isEmpty()) {
+			return horizontal;
+		}
+		List<Box> mine = null;
+		double dx = horizontal.x;
+		double dz = horizontal.z;
+		for (Entity entity : near) {
+			GolfEntity other = (GolfEntity) entity;
+			double span = own + Math.max(other.spec.outlineNose, -other.spec.outlineTail) + 1.0;
+			double ox = other.getX() - getX();
+			double oz = other.getZ() - getZ();
+			if (ox * ox + oz * oz > span * span) {
+				continue;
+			}
+			if (mine == null) {
+				mine = outlineBoxes();
+			}
+			List<Box> theirs = other.outlineBoxes();
+			if (Math.abs(dx) >= Math.abs(dz)) {
+				dx = sweep(mine, theirs, true, dx, 0, 0);
+				dz = sweep(mine, theirs, false, dz, dx, 0);
+			} else {
+				dz = sweep(mine, theirs, false, dz, 0, 0);
+				dx = sweep(mine, theirs, true, dx, 0, dz);
+			}
+			// Turning can swing an end into the other vehicle, and boxes that already overlap no longer stop each
+			// other: then this one may draw away from it but not push further in
+			if ((dx != 0 || dz != 0) && overlaps(mine, theirs, dx, dz)) {
+				double away = Math.sqrt(ox * ox + oz * oz);
+				if (away > 1.0e-6) {
+					double toward = (dx * ox + dz * oz) / away;
+					if (toward > 0) {
+						dx -= ox / away * toward;
+						dz -= oz / away * toward;
+					}
+				}
+			}
+		}
+		return dx == horizontal.x && dz == horizontal.z ? horizontal : new Vec3d(dx, 0, dz);
+	}
+
+	/** How far of a move along one axis is left before any of these boxes, already shifted this far, meets any of those. */
+	private static double sweep(List<Box> mine, List<Box> theirs, boolean alongX, double move, double shiftX, double shiftZ) {
+		final double slack = 1.0e-7;
+		for (Box a : mine) {
+			if (move == 0) {
+				return 0;
+			}
+			double minX = a.minX + shiftX;
+			double maxX = a.maxX + shiftX;
+			double minZ = a.minZ + shiftZ;
+			double maxZ = a.maxZ + shiftZ;
+			for (Box b : theirs) {
+				if (a.maxY <= b.minY + slack || a.minY >= b.maxY - slack) {
+					continue;
+				}
+				if (alongX) {
+					if (maxZ <= b.minZ + slack || minZ >= b.maxZ - slack) {
+						continue;
+					}
+					if (move > 0 && b.minX >= maxX - slack) {
+						move = Math.min(move, Math.max(0, b.minX - maxX));
+					} else if (move < 0 && b.maxX <= minX + slack) {
+						move = Math.max(move, Math.min(0, b.maxX - minX));
+					}
+				} else {
+					if (maxX <= b.minX + slack || minX >= b.maxX - slack) {
+						continue;
+					}
+					if (move > 0 && b.minZ >= maxZ - slack) {
+						move = Math.min(move, Math.max(0, b.minZ - maxZ));
+					} else if (move < 0 && b.maxZ <= minZ + slack) {
+						move = Math.max(move, Math.min(0, b.maxZ - minZ));
+					}
+				}
+			}
+		}
+		return move;
+	}
+
+	private static boolean overlaps(List<Box> mine, List<Box> theirs, double dx, double dz) {
+		final double inset = 0.1;
+		for (Box a : mine) {
+			for (Box b : theirs) {
+				if (a.minX + dx + inset < b.maxX && a.maxX + dx - inset > b.minX && a.minZ + dz + inset < b.maxZ && a.maxZ + dz - inset > b.minZ
+						&& a.minY < b.maxY && a.maxY > b.minY) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -2394,8 +2526,12 @@ public class GolfEntity extends Entity {
 		double dvz = -(fz * forward - fx * lateral) * 0.8;
 		Vec3d at = toWorld(contactL * 1.1 * this.spec.halfWidth, 0.8, contactF * 1.02 * (contactF > 0 ? this.spec.nose : -this.spec.tail));
 		Box reach = new Box(at.x - 0.9, at.y - 0.8, at.z - 0.9, at.x + 0.9, at.y + 0.8, at.z + 0.9);
-		for (Entity entity : getWorld().getOtherEntities(this, reach, e -> e instanceof GolfEntity)) {
+		// Whatever part of another vehicle was struck, however far that is from the square round its cabin
+		for (Entity entity : getWorld().getOtherEntities(this, reach.expand(9.0), e -> e instanceof GolfEntity)) {
 			GolfEntity other = (GolfEntity) entity;
+			if (!other.getBoundingBox().intersects(reach) && other.outlineBoxes().stream().noneMatch(reach::intersects)) {
+				continue;
+			}
 			double otherYaw = Math.toRadians(other.getYaw());
 			double ox = -Math.sin(otherYaw);
 			double oz = Math.cos(otherYaw);

@@ -373,3 +373,14 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   turning; lorries under lintels; `keepClear` near doors when getting out; using a lorry by its far end; the dozer
   through a house and a wood (frame rate, drops), and that it still climbs a dirt slope with the blade up; the view
   from the driver's seat through the armour's slits (eye height was estimated).
+
+## 1.13.1: vehicles meet each other by outline too
+
+- 1.13.0 left vehicle against vehicle to the game, which only stops one square hitbox at another: a bonnet went
+  through a boot, and a lorry's body was thin air to traffic. `GolfEntity.limitByVehicles` (called at the end of
+  `limitByOverhangs`) sweeps this vehicle's outline boxes against every nearby vehicle's (`outlineBoxes()`: the
+  slices cut across into pieces about 0.5 square, so an angled vehicle is boxed closely). Overlapping already, a
+  vehicle may draw away from the other's middle but not push further in.
+- `shuntOtherCars` finds the vehicle that was struck by its outline, so hitting a lorry's tail damages and shoves it.
+- Not run in Minecraft. To check: nose to tail contact between two cars, a car against the side and the tail of a
+  lorry, two cars side by side in adjacent parking bays (they must not lock together), crash damage on both.
