@@ -6818,7 +6818,7 @@ VIEWS_240 = {
 
 
 FLEET = [
-    dict(id="saloon", build=car, details=details_190e,
+    dict(id="saloon", build=car, rear_doors=True, details=details_190e,
          name="Mercedes-Benz 190 E", name_ru="Mercedes-Benz 190 E",
          tip="2.0 l · 122 PS · rear-wheel drive, 5-speed", tip_ru="2,0 л · 122 л.с. · задний привод, 5 передач",
          W=0.839, sill=0.19, R=0.305, tw=0.185, track=0.718, track_rear=0.709, axles=[1.40, -1.265], taper=0.05, crease=0.56,
@@ -6832,7 +6832,7 @@ FLEET = [
          spec=dict(mass=1110, idle=800, redline=6200, curve=[[0, 90], [800, 130], [2000, 162], [3500, 178], [4500, 172], [5100, 168.5], [6000, 140], [6500, 100]],
                    ratios=[3.91, 2.17, 1.37, 1.00, 0.78], reverse=4.27, final_drive=3.46, tire=0.300, cd_a=0.63, turn=5.3,
                    drive="rear", share=0.47, tank=55, color=0xA9ADB0, trunk=3, litres=2.0, diesel=False, box=(1.9, 1.6))),
-    dict(id="estate", build=car, details=details_240,
+    dict(id="estate", build=car, rear_doors=True, details=details_240,
          name="Volvo 240 Estate", name_ru="Volvo 240 универсал",
          tip="2.3 l · 116 PS · rear-wheel drive, 45-slot load bay", tip_ru="2,3 л · 116 л.с. · задний привод, багажник на 45 ячеек",
          W=0.855, sill=0.20, R=0.315, tw=0.185, track=0.71, track_rear=0.675, axles=[1.36, -1.28], taper=0.04, taper_len=0.16, crease=0.60, crown=0.03,
@@ -6873,7 +6873,7 @@ FLEET = [
          spec=dict(mass=2140, idle=650, redline=5000, curve=[[0, 200], [650, 330], [1200, 405], [2000, 440], [3200, 454], [4000, 436], [4600, 372], [5000, 312], [5250, 150]],
                    ratios=[4.02, 2.32, 1.40, 1.00, 0.73], reverse=3.55, final_drive=3.55, tire=0.387, cd_a=1.45, turn=6.2,
                    drive="all", share=1.0, tank=98, color=0xB21E23, trunk=4, litres=5.9, diesel=False, tough=1.35, offroad=0.6, box=(2.2, 2.25))),
-    dict(id="crew_pickup", build=car, details=details_defender,
+    dict(id="crew_pickup", build=car, rear_doors=True, details=details_defender,
          name="Land Rover Defender 130", name_ru="Land Rover Defender 130",
          tip="2.5 l turbodiesel · 107 PS · permanent four-wheel drive", tip_ru="2,5 л турбодизель · 107 л.с. · постоянный полный привод",
          W=0.875, sill=0.52, R=0.40, tw=0.20, track=0.743, axles=[1.75, -1.476], taper=0.015, taper_len=0.1, crease=0.80, tuck=0.015, shoulder=0.02,
@@ -6949,8 +6949,59 @@ def bounds(names):
     return a.min(0), a.max(0)
 
 
+def split_quad(quad, c):
+    """A quad cut across at z = c into the piece below and the piece above; None if the cut does not leave two quads."""
+    p, uv, n = quad
+    for k in range(4):
+        a, b, d, e = k, (k + 1) % 4, (k + 2) % 4, (k + 3) % 4
+        # The cut must cross the edges a-b and d-e
+        if (p[a][2] - c) * (p[b][2] - c) < 0 and (p[d][2] - c) * (p[e][2] - c) < 0 and (p[a][2] - c) * (p[e][2] - c) > 0:
+            t0 = (c - p[a][2]) / (p[b][2] - p[a][2])
+            t1 = (c - p[e][2]) / (p[d][2] - p[e][2])
+            m0, m1 = p[a] + (p[b] - p[a]) * t0, p[e] + (p[d] - p[e]) * t1
+            u0 = tuple(uv[a][i] + (uv[b][i] - uv[a][i]) * t0 for i in range(2))
+            u1 = tuple(uv[e][i] + (uv[d][i] - uv[e][i]) * t1 for i in range(2))
+            one = ([p[a], m0, m1, p[e]], [uv[a], u0, u1, uv[e]], n)
+            two = ([m0, p[b], p[d], m1], [u0, uv[b], uv[d], u1], n)
+            return (one, two) if p[a][2] < c else (two, one)
+    return None
+
+
+def split_rear_doors(v):
+    """
+    The back doors of a four-door car as parts of their own (door_rl, door_rr): whatever of the shell, its trim and
+    its glass lies within them, as deep and as tall as the front doors, cut at the shut lines.
+    """
+    if not v.get("rear_doors"):
+        return
+    z_front, z_back = v["doors"][1], v["seams"][0]
+    eps = 1e-4
+    for sx, front, name in ((1, "door_l", "door_rl"), (-1, "door_r", "door_rr")):
+        b = bounds((front, front + "_paint", front + "_glass"))
+        inner = b[0][0] if sx > 0 else -b[1][0]
+        y_lo, y_hi = b[0][1], b[1][1]
+        for src, dst in (("body", name), ("body_paint", name + "_paint"), ("glass", name + "_glass")):
+            todo, keep = list(parts.get(src, [])), []
+            while todo:
+                quad = todo.pop()
+                p = quad[0]
+                zs = [q[2] for q in p]
+                if not all(sx * q[0] >= inner - eps and y_lo - eps <= q[1] <= y_hi + eps for q in p) or max(zs) <= z_back + eps or min(zs) >= z_front - eps:
+                    keep.append(quad)
+                elif min(zs) >= z_back - eps and max(zs) <= z_front + eps:
+                    parts[dst].append(quad)
+                else:
+                    cut = split_quad(quad, z_back if min(zs) < z_back - eps else z_front)
+                    if cut:
+                        todo += cut
+                    else:
+                        keep.append(quad)
+            parts[src][:] = keep[::-1]
+
+
 def finish_anchors(v):
-    for pn in ("bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"):
+    split_rear_doors(v)
+    for pn in ("bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "door_rl", "door_rr", "hatch"):
         b = bounds((pn, pn + "_paint", pn + "_glass"))
         if b:
             ANCH[pn + "_center"] = tuple((b[0] + b[1]) / 2)
@@ -6965,7 +7016,7 @@ def finish_anchors(v):
     if b:
         # A boot lid or tailgate swings up from its front edge, a pickup's drop tailgate hangs on
         ANCH["hatch_hinge"] = (0.0, b[1][1], b[1][2])
-    for pn, sx in (("door_l", 1), ("door_r", -1)):
+    for pn, sx in (("door_l", 1), ("door_r", -1), ("door_rl", 1), ("door_rr", -1)):
         b = bounds((pn + "_paint",))
         if b:
             ANCH[pn + "_hinge"] = (sx * max(abs(b[0][0]), abs(b[1][0])), (b[0][1] + b[1][1]) / 2, b[1][2])
@@ -7011,6 +7062,8 @@ STEER_HELP = S / 1.54
 def spec_of(v, mesh, body):
     """What the entity needs to know of a vehicle, in world units."""
     s = dict(v["spec"])
+    if v.get("rear_doors"):
+        s["rear_doors"] = True
     a = mesh["anchors"]
     seats = [[round(x * S, 3), round(c * S - 0.13, 3), round(z * S, 3)] for x, c, z in v["seats"]]
     nose = s.pop("nose", float(body[1][2])) * S
@@ -7035,6 +7088,8 @@ def spec_of(v, mesh, body):
         "wheel_radius": round(v["R"] * S, 4), "seats": seats, "exhaust": a["exhaust"],
         "nose": round(nose, 3), "tail": round(tail, 3), "half_width": round(half, 3),
         "roll_pivot": round(roof * S * 0.52, 3), "headroom": round((roof - 0.05) * S, 3), "door_x": round(half + 0.75, 3),
+        # Where along the car its back doors are, if it has any
+        **({"rear_door": round(a["door_rl_center"][2], 3)} if "door_rl_center" in a else {}),
     }
 
 
@@ -7053,7 +7108,7 @@ def _instances(mesh, steer=0.0, tool=None, pods=0.0):
     eye = np.eye(4)
     a = mesh["anchors"]
     inst = [(n, eye) for n in mesh["parts"] if n.endswith("_paint") and not n.startswith("tool") and not n.startswith("pod")]
-    inst += [(n, eye) for n in ("body", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust") if n in mesh["parts"]]
+    inst += [(n, eye) for n in ("body", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "door_rl", "door_rr", "hatch", "mirror_l", "mirror_r", "exhaust") if n in mesh["parts"]]
 
     def T(x, y, z):
         m = np.eye(4)
@@ -7127,7 +7182,7 @@ def _instances(mesh, steer=0.0, tool=None, pods=0.0):
     if "wiper" in mesh["parts"]:
         for w in a["wipers"]:
             inst.append(("wiper", T(*w) @ RX(a["wiper_tilt"]) @ RZ(86)))
-    inst += [(n, eye) for n in ("glass", "door_l_glass", "door_r_glass", "hatch_glass", "mirror_l_glass", "mirror_r_glass", "mirror_in_glass") if n in mesh["parts"]]
+    inst += [(n, eye) for n in ("glass", "door_l_glass", "door_r_glass", "door_rl_glass", "door_rr_glass", "hatch_glass", "mirror_l_glass", "mirror_r_glass", "mirror_in_glass") if n in mesh["parts"]]
     return inst
 
 

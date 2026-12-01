@@ -101,6 +101,8 @@ public final class VehicleSpec {
 	public final float headroom;
 	/** How far out from the centre line an occupant steps down. */
 	public final double doorX;
+	/** Where along the vehicle its back doors are; not a number on one that has none. */
+	public final double rearDoor;
 	/**
 	 * The bodywork from tail to nose as tools/gen_collision.py measured it from the mesh: per slice where it starts
 	 * and ends along the vehicle, its half width and its height. Walls, whoever walks into the vehicle and whoever
@@ -190,6 +192,7 @@ public final class VehicleSpec {
 		this.rollPivot = json.get("roll_pivot").getAsFloat();
 		this.headroom = json.get("headroom").getAsFloat();
 		this.doorX = json.get("door_x").getAsDouble();
+		this.rearDoor = json.has("rear_door") ? json.get("rear_door").getAsDouble() : Double.NaN;
 		double[] cuts = json.has("cuts") ? doubles(json.getAsJsonArray("cuts")) : null;
 		this.tears = cuts != null;
 		this.cutFront = cuts != null ? cuts[0] : Double.NaN;

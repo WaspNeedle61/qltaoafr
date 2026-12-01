@@ -20,9 +20,9 @@ public class DebrisRenderer extends EntityRenderer<DebrisEntity> {
 	private static final int NO_OVERLAY = OverlayTexture.DEFAULT_UV;
 
 	// How each kind comes to rest: roll and pitch in degrees, and the height of its centre above the ground
-	private static final float[] REST_ROLL = {90f, 0f, 0f, 0f, 90f, -90f, 0f, 90f, -90f, 0f, 0f, 0f, 0f};
-	private static final float[] REST_PITCH = {0f, 0f, 0f, 0f, 0f, 0f, -65f, 0f, 0f, 0f, 0f, 0f, 0f};
-	private static final float[] REST_HEIGHT = {0.14f, 0.1f, 0.2f, 0.2f, 0.1f, 0.1f, 0.15f, 0.08f, 0.08f, 0.12f, 0.5f, 0.5f, 0.3f};
+	private static final float[] REST_ROLL = {90f, 0f, 0f, 0f, 90f, -90f, 0f, 90f, -90f, 0f, 0f, 0f, 0f, 90f, -90f};
+	private static final float[] REST_PITCH = {0f, 0f, 0f, 0f, 0f, 0f, -65f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f};
+	private static final float[] REST_HEIGHT = {0.14f, 0.1f, 0.2f, 0.2f, 0.1f, 0.1f, 0.15f, 0.08f, 0.08f, 0.12f, 0.5f, 0.5f, 0.3f, 0.1f, 0.1f};
 
 	public DebrisRenderer(EntityRendererFactory.Context context) {
 		super(context);

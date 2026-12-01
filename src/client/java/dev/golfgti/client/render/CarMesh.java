@@ -73,7 +73,7 @@ public final class CarMesh {
 	public static final int PANE_LEFT = 4;
 	public static final int PANE_RIGHT = 8;
 	public static final int ALL_PANES = 15;
-	private static final String[] GLASS_PARTS = {"glass", "door_l_glass", "door_r_glass", "hatch_glass"};
+	private static final String[] GLASS_PARTS = {"glass", "door_l_glass", "door_r_glass", "hatch_glass", "door_rl_glass", "door_rr_glass"};
 	/** Per pane: min and max along its width (x, or z for side windows), then min and max height. */
 	private static float[][] paneBounds = new float[4][4];
 

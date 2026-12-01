@@ -98,8 +98,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 	private MatrixStack.Entry toolAt;
 
 	/** Panels that a crash can tear off, and the entity flags that say so. */
-	static final String[] PANELS = {"bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch"};
-	private static final int[] PANEL_BITS = {GolfEntity.P_BONNET, GolfEntity.P_BUMPER_F, GolfEntity.P_BUMPER_R, GolfEntity.P_DOOR_L, GolfEntity.P_DOOR_R, GolfEntity.P_HATCH};
+	static final String[] PANELS = {"bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "door_rl", "door_rr"};
+	private static final int[] PANEL_BITS = {GolfEntity.P_BONNET, GolfEntity.P_BUMPER_F, GolfEntity.P_BUMPER_R, GolfEntity.P_DOOR_L, GolfEntity.P_DOOR_R, GolfEntity.P_HATCH, GolfEntity.P_DOOR_RL, GolfEntity.P_DOOR_RR};
 	/** Colour of burnt paint. */
 	static final float SOOT = 0.09f;
 
@@ -188,8 +188,8 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			attached[i] = !car.isBroken(PANEL_BITS[i]);
 			at[i] = body;
 		}
-		float[] flap = new float[4];
-		for (int i = 0; i < 4; i++) {
+		float[] flap = new float[6];
+		for (int i = 0; i < 6; i++) {
 			flap[i] = MathHelper.lerp(tickDelta, car.prevFlap[i], car.flap[i]);
 		}
 		if (flap[0] > 0f) {
@@ -203,6 +203,12 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		}
 		if (flap[3] > 0f) {
 			at[5] = hinged(matrices, CarMesh.anchor("hatch_hinge"), 0, 0, 0, RotationAxis.POSITIVE_X.rotationDegrees(flap[3]));
+		}
+		if (flap[4] > 0f) {
+			at[6] = hinged(matrices, CarMesh.anchor("door_rl_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(-flap[4]));
+		}
+		if (flap[5] > 0f) {
+			at[7] = hinged(matrices, CarMesh.anchor("door_rr_hinge"), 0, 0, 0, RotationAxis.POSITIVE_Y.rotationDegrees(flap[5]));
 		}
 		// A bumper that has lost one mounting hangs from the other and drags its far end along the road
 		if (car.isLoose(GolfEntity.L_BUMPER_F)) {

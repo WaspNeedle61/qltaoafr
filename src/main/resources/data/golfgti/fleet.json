@@ -100,7 +100,8 @@
    "half_width": 1.016,
    "roll_pivot": 0.858,
    "headroom": 1.59,
-   "door_x": 1.766
+   "door_x": 1.766,
+   "rear_door": -0.708
   },
   {
    "id": "estate",
@@ -202,7 +203,8 @@
    "half_width": 1.044,
    "roll_pivot": 0.899,
    "headroom": 1.668,
-   "door_x": 1.794
+   "door_x": 1.794,
+   "rear_door": -0.666
   },
   {
    "id": "coupe",
@@ -500,7 +502,8 @@
    "half_width": 1.091,
    "roll_pivot": 1.229,
    "headroom": 2.304,
-   "door_x": 1.841
+   "door_x": 1.841,
+   "rear_door": -0.45
   },
   {
    "id": "box_truck",

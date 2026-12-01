@@ -131,6 +131,8 @@ public class GolfEntity extends Entity {
 	public static final int L_MIRROR_R = 1 << 7;
 	public static final int L_EXHAUST_HANGING = 1 << 8;
 	public static final int L_EXHAUST_LOST = 1 << 9;
+	public static final int L_DOOR_RL = 1 << 10;
+	public static final int L_DOOR_RR = 1 << 11;
 
 	/** What the tyres are running on. */
 	public enum Surface {
@@ -205,6 +207,9 @@ public class GolfEntity extends Entity {
 	public static final int P_REAR_CLIP = 1 << 26;
 	public static final int P_ROOF = 1 << 27;
 	public static final int P_SHELL = P_FRONT_CLIP | P_REAR_CLIP | P_ROOF;
+	// The back doors of a four-door car; see rearDoors()
+	public static final int P_DOOR_RL = 1 << 28;
+	public static final int P_DOOR_RR = 1 << 29;
 	private static final int P_WITH_FRONT = P_BONNET | P_BUMPER_F | P_WHEEL | P_WHEEL << 1 | P_HEAD_L | P_HEAD_R | P_RADIATOR;
 	private static final int P_WITH_REAR = P_HATCH | P_BUMPER_R | P_WHEEL << 2 | P_WHEEL << 3 | P_TAIL_L | P_TAIL_R | P_REAR_GLASS;
 
@@ -419,10 +424,10 @@ public class GolfEntity extends Entity {
 	private float heaveVel;
 	private boolean wasOnGround = true;
 	private float lastVy;
-	/** Opening angle of the loose bonnet, left door, right door and tailgate, in degrees. */
-	public final float[] flap = new float[4];
-	public final float[] prevFlap = new float[4];
-	private final float[] flapVel = new float[4];
+	/** Opening angle of the loose bonnet, left door, right door, tailgate and the two back doors, in degrees. */
+	public final float[] flap = new float[6];
+	public final float[] prevFlap = new float[6];
+	private final float[] flapVel = new float[6];
 	private boolean wasSignalling;
 	private float animSpeed;
 
@@ -2376,10 +2381,12 @@ public class GolfEntity extends Entity {
 				}
 				if (left > 0.4f && zones[Z_SIDE_L] > 0.2f) {
 					loose |= L_MIRROR_L | (zones[Z_SIDE_L] > 0.35f ? L_DOOR_L : 0);
+					loose |= zones[Z_SIDE_L] > 0.35f && this.random.nextFloat() < 0.6f ? L_DOOR_RL & looseBitsOf(rearDoors()) : 0;
 					addScrape(SCRAPE_LEFT, (int) (crush * 160f));
 				}
 				if (right > 0.4f && zones[Z_SIDE_R] > 0.2f) {
 					loose |= L_MIRROR_R | (zones[Z_SIDE_R] > 0.35f ? L_DOOR_R : 0);
+					loose |= zones[Z_SIDE_R] > 0.35f && this.random.nextFloat() < 0.6f ? L_DOOR_RR & looseBitsOf(rearDoors()) : 0;
 					addScrape(SCRAPE_RIGHT, (int) (crush * 160f));
 				}
 				// What is hit hard enough comes off
@@ -2400,6 +2407,12 @@ public class GolfEntity extends Entity {
 				}
 				if (zones[Z_SIDE_R] > 0.7f && (right > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.5f) {
 					parts |= P_DOOR_R;
+				}
+				if (zones[Z_SIDE_L] > 0.7f && (left > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.4f) {
+					parts |= P_DOOR_RL & rearDoors();
+				}
+				if (zones[Z_SIDE_R] > 0.7f && (right > 0.5f || spill > 0.1f) && this.random.nextFloat() < 0.4f) {
+					parts |= P_DOOR_RR & rearDoors();
 				}
 				if (severity > 30f && this.random.nextFloat() < 0.4f) {
 					parts |= P_FUEL_LEAK;
@@ -2580,8 +2593,14 @@ public class GolfEntity extends Entity {
 
 	/** Turns newly lost panels and wheels into wreckage that flies off on its own. */
 	private void spawnDebris(int lost, Vec3d thrown, float force, float charred) {
-		if ((lost & (P_PANELS | P_WHEELS)) == 0) {
+		if ((lost & (P_PANELS | P_WHEELS | P_DOOR_RL | P_DOOR_RR)) == 0) {
 			return;
+		}
+		if ((lost & P_DOOR_RL) != 0) {
+			throwDebris(DebrisEntity.DOOR_RL, this.spec.halfWidth, 0.9, this.spec.rearDoor, thrown, force, charred);
+		}
+		if ((lost & P_DOOR_RR) != 0) {
+			throwDebris(DebrisEntity.DOOR_RR, -this.spec.halfWidth, 0.9, this.spec.rearDoor, thrown, force, charred);
 		}
 		int[] bits = {P_BONNET, P_BUMPER_F, P_BUMPER_R, P_DOOR_L, P_DOOR_R, P_HATCH, P_WHEEL, P_WHEEL << 1, P_WHEEL << 2, P_WHEEL << 3};
 		int[] kinds = {DebrisEntity.BONNET, DebrisEntity.BUMPER_FRONT, DebrisEntity.BUMPER_REAR, DebrisEntity.DOOR_L, DebrisEntity.DOOR_R,
@@ -2925,7 +2944,9 @@ public class GolfEntity extends Entity {
 				shed(mirror, thrown, 0.5f);
 			}
 			if (getZoneDamage(left ? Z_SIDE_L : Z_SIDE_R) > 0.8f) {
-				tearOff(left ? P_DOOR_L : P_DOOR_R, thrown, 0.5f);
+				// The front door first, then the one behind it
+				int door = left ? P_DOOR_L : P_DOOR_R;
+				tearOff(isBroken(door) && rearDoors() != 0 ? (left ? P_DOOR_RL : P_DOOR_RR) : door, thrown, 0.5f);
 			}
 		}
 	}
@@ -2957,9 +2978,14 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/** The bits of its back doors, on a vehicle that has them. */
+	private int rearDoors() {
+		return Double.isNaN(this.spec.rearDoor) ? 0 : P_DOOR_RL | P_DOOR_RR;
+	}
+
 	/** The loose flags that stop meaning anything once the given panels are gone. */
 	private static int looseBitsOf(int parts) {
-		return ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
+		return ((parts & P_DOOR_RL) != 0 ? L_DOOR_RL : 0) | ((parts & P_DOOR_RR) != 0 ? L_DOOR_RR : 0) | ((parts & P_BONNET) != 0 ? L_BONNET : 0) | ((parts & P_BUMPER_F) != 0 ? L_BUMPER_F : 0) | ((parts & P_BUMPER_R) != 0 ? L_BUMPER_R : 0)
 				| ((parts & P_DOOR_L) != 0 ? L_DOOR_L : 0) | ((parts & P_DOOR_R) != 0 ? L_DOOR_R : 0) | ((parts & P_HATCH) != 0 ? L_HATCH : 0);
 	}
 
@@ -3041,7 +3067,7 @@ public class GolfEntity extends Entity {
 		this.exploding = false;
 
 		int before = getParts();
-		int parts = before | P_PANELS | P_GLASS | P_RADIATOR | P_TYRES | P_FIRE;
+		int parts = before | P_PANELS | rearDoors() | P_GLASS | P_RADIATOR | P_TYRES | P_FIRE;
 		for (int wheel = 0; wheel < 4; wheel++) {
 			if (this.random.nextFloat() < 0.6f) {
 				parts |= P_WHEEL << wheel;
@@ -3091,7 +3117,7 @@ public class GolfEntity extends Entity {
 		float nose = Math.max(zones[Z_FRONT_L], zones[Z_FRONT_R]);
 		float tail = Math.max(zones[Z_REAR_L], zones[Z_REAR_R]);
 		keep |= (nose > 0.4f ? parts & (P_BONNET | P_BUMPER_F) : 0) | (tail > 0.4f ? parts & (P_HATCH | P_BUMPER_R) : 0)
-				| (zones[Z_SIDE_L] > 0.4f ? parts & P_DOOR_L : 0) | (zones[Z_SIDE_R] > 0.4f ? parts & P_DOOR_R : 0);
+				| (zones[Z_SIDE_L] > 0.4f ? parts & (P_DOOR_L | P_DOOR_RL) : 0) | (zones[Z_SIDE_R] > 0.4f ? parts & (P_DOOR_R | P_DOOR_RR) : 0);
 		for (int wheel = 0; wheel < 4; wheel++) {
 			if (zones[wheel] > 0.4f) {
 				keep |= parts & (P_WHEEL << wheel);
@@ -3113,7 +3139,7 @@ public class GolfEntity extends Entity {
 		int loose = getLoose();
 		this.dataTracker.set(LOOSE, (nose > 0.4f ? loose & (L_BONNET | L_BUMPER_F) : 0)
 				| (tail > 0.4f ? loose & (L_HATCH | L_BUMPER_R | L_EXHAUST_HANGING | L_EXHAUST_LOST) : 0)
-				| (zones[Z_SIDE_L] > 0.4f ? loose & (L_DOOR_L | L_MIRROR_L) : 0) | (zones[Z_SIDE_R] > 0.4f ? loose & (L_DOOR_R | L_MIRROR_R) : 0));
+				| (zones[Z_SIDE_L] > 0.4f ? loose & (L_DOOR_L | L_DOOR_RL | L_MIRROR_L) : 0) | (zones[Z_SIDE_R] > 0.4f ? loose & (L_DOOR_R | L_DOOR_RR | L_MIRROR_R) : 0));
 		int scrapes = this.dataTracker.get(SCRAPES);
 		this.dataTracker.set(SCRAPES, Math.max(0, (scrapes & 0xFF) - 64) | Math.max(0, (scrapes >> 8 & 0xFF) - 64) << 8 | Math.max(0, (scrapes >> 16 & 0xFF) - 64) << 16);
 		this.tyreWearExact = Math.max(0f, this.tyreWearExact - 0.5f);
@@ -3367,6 +3393,8 @@ public class GolfEntity extends Entity {
 		flap(1, isLoose(L_DOOR_L) && !isBroken(P_DOOR_L), MathHelper.clamp(9f - lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
 		flap(2, isLoose(L_DOOR_R) && !isBroken(P_DOOR_R), MathHelper.clamp(9f + lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 62f));
 		flap(3, isLoose(L_HATCH) && !isBroken(P_HATCH), MathHelper.clamp(6f + Math.abs(accel) * 3f + airflow * 0.3f, 3f, 45f));
+		flap(4, isLoose(L_DOOR_RL) && !isBroken(P_DOOR_RL), MathHelper.clamp(8f - lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 58f));
+		flap(5, isLoose(L_DOOR_RR) && !isBroken(P_DOOR_RR), MathHelper.clamp(8f + lateral * 5f - accel * 2.5f - airflow * 0.5f, 3f, 58f));
 
 		spawnEffects(fx, fz);
 		tunedEffects(fx, fz);

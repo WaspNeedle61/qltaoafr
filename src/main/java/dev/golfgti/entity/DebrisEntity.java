@@ -39,15 +39,18 @@ public class DebrisEntity extends Entity {
 	public static final int FRONT_CLIP = 10;
 	public static final int REAR_CLIP = 11;
 	public static final int ROOF = 12;
+	// The back doors of a four-door car
+	public static final int DOOR_RL = 13;
+	public static final int DOOR_RR = 14;
 	/** In a section's record of what was still on it: the exhaust had already gone. */
 	public static final int NO_EXHAUST = 1 << 30;
 	/** Mesh part names, by kind. */
-	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof"};
+	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof", "door_rl", "door_rr"};
 	private static final int LIFETIME = 24000;
 	/** Width and height of each kind lying on the ground. */
-	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}};
+	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}, {1.1f, 0.2f}, {1.1f, 0.2f}};
 	/** Iron nuggets of scrap in each kind. */
-	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2, 18, 22, 9};
+	private static final int[] SCRAP = {4, 5, 3, 3, 5, 5, 5, 1, 1, 2, 18, 22, 9, 5, 5};
 
 	private static final TrackedData<Integer> KIND = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> COLOR = DataTracker.registerData(DebrisEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -158,7 +161,7 @@ public class DebrisEntity extends Entity {
 
 	/** A whole section of the body rather than a panel. */
 	public boolean isShell() {
-		return getKind() >= FRONT_CLIP;
+		return getKind() >= FRONT_CLIP && getKind() <= ROOF;
 	}
 
 	public int getShellParts() {
