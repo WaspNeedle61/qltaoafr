@@ -398,3 +398,30 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   Minecraft. To check: front, rear and roof torn off on two different Golfs (edges should differ), the wreckage
   edge matching the car's, no holes in the remaining shell, custom bumpers and spoiler on torn-off clips, wreckage
   from an older world (no seed saved: standard parts).
+
+## 1.15.0: standing on vehicles, back doors, body-coloured mirrors
+
+- **Decks.** `tools/gen_collision.py` writes a fifth number per outline slice: the height along the middle (the
+  floor of a load bed; elsewhere the same as the top). `GolfEntity.keepClear` no longer only eases creatures out of
+  the outline: whoever is over it within `DECK_STEP` of the surface is held up on it (position snapped, `onGround`
+  set), on the deck between the sides and on the top within 0.3 of the edge. Those on board are kept in `aboard`
+  and moved by the vehicle's displacement and turn each tick (`carried*`); pressed against a bed side from inside,
+  they are moved back to their last footing (`footing`) instead of out. The server does this for creatures and
+  items, each client for its own player; the server only notes players as riding (so `runOver` spares them) and
+  resets their floating count through `mixin/FloatingAccessor` (`golfgti.mixins.json`, the first common mixin), so
+  that a server without allow-flight does not kick them.
+- Checked on a dedicated dev server with armour stands on a Ram: one in the bed rests at 0.94, on the bonnet at
+  1.54, on the cab roof at 2.25; all follow a move of one block and a quarter turn of the truck. Not checked: a
+  player doing any of it (walking, jumping in and out, riding at speed, another player driving), mobs wandering
+  off, the tipper's body raised (the deck is measured with it down).
+- **Back doors.** `gen_fleet.py: split_rear_doors` (vehicles with `rear_doors=True`) moves what lies between the
+  B-pillar shut line and the seam, as deep and tall as the front door, from `body`/`body_paint`/`glass` into
+  `door_rl`/`door_rr` (+`_paint`, `_glass`), cutting quads at the shut lines, and gives them hinge and centre
+  anchors; `fleet.json` gets `rear_door` (where along the car they are). Entity: `P_DOOR_RL/RR` (bits 28, 29),
+  `L_DOOR_RL/RR` (bits 10, 11), `flap[4..5]`, `rearDoors()` masks them on vehicles without; debris kinds 13 and 14.
+  The renderer's `PANELS` simply has two more entries.
+- Checked: offline renders of the three cars with a door swung (`docs/rear_doors.png`); on the dev server a 190 E
+  that explodes throws wreckage kinds 13 and 14 and a 944 does not. Not seen in a client: the doors drawn shut,
+  swinging and as wreckage, their glass breaking with the side windows, liveries across them.
+- **Mirrors.** The housings are paintwork (`mirror_l_paint`, `mirror_r_paint`) on the five cars; `GolfRenderer`
+  and `DebrisRenderer` draw them with the paint. Not seen in a client.

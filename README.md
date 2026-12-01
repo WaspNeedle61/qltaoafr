@@ -118,10 +118,14 @@ round the cabin was solid, with a few fixed-size feelers for the ends.
 - **Walls and ceilings** stop the bonnet, the boot, a lorry's box or a blade where they really are, at their real
   width and height: a box lorry no longer fits under a three-block lintel, and a dozer's blade is wider than its body.
 - **Creatures and players** can no longer stand inside a bonnet, a boot or a lorry's body: they are eased out.
+- **Standing on a vehicle** (since 1.15.0): a bonnet, a roof, a boot lid and the floor of a load bed bear whoever
+  stands on them. The bed of the Ram, the Defender and the tipper is entered over its sides (jump at them), which
+  then hold you in; whoever is on board is carried along and turned with the vehicle as it drives, and is not run
+  over by it.
 - **Pointing**: any part of the vehicle can be used, struck or repaired, not just the cabin.
 - With hitboxes shown (**F3+B**) the outline is drawn in orange beside the game's own square hitbox.
 
-A single block in the way is still climbed, by all vehicles; nobody can stand on a bonnet or in a load bed.
+A single block in the way is still climbed, by all vehicles.
 
 ## The proving ground
 
@@ -295,6 +299,14 @@ The tearing applies to the Golf only; the other vehicles keep their panels, whee
 - **Suspension and surfaces**: each wheel follows the ground, so the body leans with one side on a kerb. Loose ground throws up dust and clods, locked or spinning tyres leave skid marks and smoke, and wet roads throw spray.
 - **Wear**: tyres wear with sliding and wheelspin, brakes fade when hot, and a holed radiator lets the engine overheat (steam from the bonnet, needle in the red) until it cuts out. Warning lamps for charge, fuel, tyres and the belt sit with the dials.
 - **Loose parts**: a bonnet with a broken catch lifts in the wind, loose doors swing open in corners, and both can tear off.
+- **Back doors** (since 1.15.0): on the 190 E, the Volvo and the Defender the rear doors are doors like the front
+  ones, with their glass, trim and handles: a blow to the side springs their catches so that they swing in corners, a
+  harder one or a tool tears them off as wreckage, and they are refitted when that side is repaired.
+- **Mirrors** (since 1.15.0): the door mirror housings of the 944, the 190 E, the Volvo, the Ram and the Defender
+  are in the body colour, also on a door that has come off. The lorries keep their black ones.
+
+![A back door of the 190 E swung open](docs/rear_doors.png)
+
 - **Dirt**: mud builds up on the lower body on loose ground and washes off in the rain.
 
 ![wipers](docs/wipers.png)
