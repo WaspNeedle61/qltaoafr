@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "golfgti:block/timing_sector"
+    }
+  }
+}

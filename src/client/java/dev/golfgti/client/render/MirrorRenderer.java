@@ -185,6 +185,11 @@ public final class MirrorRenderer {
 			// Seen from behind, or with the eye all but in the glass
 			return false;
 		}
+		if (!(corners[0].lengthSquared() < 64f)) {
+			// The viewer has been moved away from the car, by a command say, before being taken out of its seat. A view
+			// through a glass that far off has no depth to it, and the game never finishes looking for what is in it
+			return false;
+		}
 		// The reflected eye looks out through the glass, square on to it
 		Vector3f virtual = new Vector3f(normal).mul(-2f * height);
 		Vector3f right = new Vector3f(normal).cross(up).normalize();

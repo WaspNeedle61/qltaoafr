@@ -101,6 +101,14 @@ public class GolfGti implements ModInitializer {
 	public static final Block CUSTOMS_FLOOR = Registry.register(Registries.BLOCK, id("customs_floor"),
 			new Block(AbstractBlock.Settings.create().strength(2.5f, 6f).requiresTool().sounds(BlockSoundGroup.NETHERITE)));
 	public static final Item CUSTOMS_FLOOR_ITEM = Registry.register(Registries.ITEM, id("customs_floor"), new BlockItem(CUSTOMS_FLOOR, new Item.Settings()));
+	/** Laid across a track: a vehicle that crosses it starts its lap, and finishes the one it was on. */
+	public static final Block TIMING_LINE = Registry.register(Registries.BLOCK, id("timing_line"),
+			new Block(AbstractBlock.Settings.create().strength(1.8f).requiresTool().sounds(BlockSoundGroup.STONE)));
+	public static final Item TIMING_LINE_ITEM = Registry.register(Registries.ITEM, id("timing_line"), new BlockItem(TIMING_LINE, new Item.Settings()));
+	/** Laid across a track part of the way round: gives a split time, and shows that the lap was driven in full. */
+	public static final Block TIMING_SECTOR = Registry.register(Registries.BLOCK, id("timing_sector"),
+			new Block(AbstractBlock.Settings.create().strength(1.8f).requiresTool().sounds(BlockSoundGroup.STONE)));
+	public static final Item TIMING_SECTOR_ITEM = Registry.register(Registries.ITEM, id("timing_sector"), new BlockItem(TIMING_SECTOR, new Item.Settings()));
 	public static final Block CUSTOMS_SIGN = Registry.register(Registries.BLOCK, id("customs_sign"),
 			new CustomsSignBlock(AbstractBlock.Settings.create().strength(1.0f).nonOpaque().noCollision().luminance(state -> 13).sounds(BlockSoundGroup.GLASS)));
 	public static final Item CUSTOMS_SIGN_ITEM = Registry.register(Registries.ITEM, id("customs_sign"), new BlockItem(CUSTOMS_SIGN, new Item.Settings()));
@@ -170,6 +178,8 @@ public class GolfGti implements ModInitializer {
 				entries.add(CUSTOMS_WORKBENCH_ITEM);
 				entries.add(CUSTOMS_FLOOR_ITEM);
 				entries.add(CUSTOMS_SIGN_ITEM);
+				entries.add(TIMING_LINE_ITEM);
+				entries.add(TIMING_SECTOR_ITEM);
 				entries.add(CAR_KEY);
 				entries.add(JACK);
 				entries.add(SPARE_WHEEL);

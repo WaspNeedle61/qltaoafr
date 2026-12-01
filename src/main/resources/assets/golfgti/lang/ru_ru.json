@@ -436,5 +436,11 @@
   "golfgti.customs.preset.rally": "Ралли / бездорожье",
   "golfgti.customs.preset.track": "Трековый",
   "golfgti.customs.preset.show": "Шоу",
-  "golfgti.customs.preset.sleeper": "Спящий"
+  "golfgti.customs.preset.sleeper": "Спящий",
+  "block.golfgti.timing_line": "Линия хронометража",
+  "block.golfgti.timing_sector": "Отметка сектора",
+  "golfgti.msg.lap_start": "Круг начат",
+  "golfgti.msg.sector": "Сектор %s: %s  (круг пока %s)",
+  "golfgti.msg.lap": "Круг %s: %s  (лучший %s)",
+  "golfgti.msg.lap_best": "Круг %s: %s, лучший результат"
 }

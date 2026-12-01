@@ -3,6 +3,8 @@
   "values": [
     "golfgti:fuel_pump",
     "golfgti:customs_workbench",
-    "golfgti:customs_floor"
+    "golfgti:customs_floor",
+    "golfgti:timing_line",
+    "golfgti:timing_sector"
   ]
 }

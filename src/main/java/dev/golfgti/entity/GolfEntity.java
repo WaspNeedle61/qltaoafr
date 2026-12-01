@@ -68,6 +68,7 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.ItemScatterer;
 import net.minecraft.util.hit.BlockHitResult;
@@ -371,6 +372,15 @@ public class GolfEntity extends Entity {
 	private float dirtExact;
 	/** Ticks of fire after which the fuel tank goes up, or -1. */
 	private int fuse = -1;
+	// Lap timing, kept by the server for as long as the car is loaded
+	/** World time at which the car last crossed a timing line, or -1 if it is not on a lap. */
+	private long lapStart = -1;
+	private long sectorStart;
+	private int sectors;
+	private long bestLap = -1;
+	private int laps;
+	/** The timing block the car was on a tick ago, so that each crossing counts once. */
+	private Block timedOn;
 	private boolean exploding;
 	private final Set<BlockPos> glow = new HashSet<>();
 	/** Which vehicle of the fleet this is. Not yet set while the entity's own constructor runs. */
@@ -2240,6 +2250,7 @@ public class GolfEntity extends Entity {
 		if (absSpeed > 3f) {
 			runOver(absSpeed);
 		}
+		tickTiming();
 		if (this.age % 2 == 0) {
 			updateGlow();
 		}
@@ -2261,6 +2272,58 @@ public class GolfEntity extends Entity {
 				return;
 			}
 		}
+	}
+
+	private static String lapTime(long ticks) {
+		long hundredths = ticks * 5;
+		return String.format(java.util.Locale.ROOT, "%d:%02d.%02d", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
+	}
+
+	/**
+	 * Lap timing. Crossing a timing line starts a lap and ends the one before it; sector blocks on the way give split
+	 * times. A lap only counts with a driver at the wheel, and, where the track has sector blocks, with one crossed.
+	 */
+	private void tickTiming() {
+		World world = getWorld();
+		BlockState under = world.getBlockState(BlockPos.ofFloored(getX(), getY() - 0.3, getZ()));
+		Block on = under.isOf(GolfGti.TIMING_LINE) ? GolfGti.TIMING_LINE : under.isOf(GolfGti.TIMING_SECTOR) ? GolfGti.TIMING_SECTOR : null;
+		Block was = this.timedOn;
+		this.timedOn = on;
+		if (!(getControllingPassenger() instanceof ServerPlayerEntity driver)) {
+			this.lapStart = -1;
+			return;
+		}
+		if (on == null || on == was || isUpset()) {
+			return;
+		}
+		long now = world.getTime();
+		if (on == GolfGti.TIMING_SECTOR) {
+			if (this.lapStart >= 0) {
+				this.sectors++;
+				driver.sendMessage(Text.translatable("golfgti.msg.sector", this.sectors, lapTime(now - this.sectorStart), lapTime(now - this.lapStart)), true);
+				this.sectorStart = now;
+			}
+			return;
+		}
+		long lap = now - this.lapStart;
+		// Rolling back and forth over the line is not a lap
+		if (this.lapStart >= 0 && lap >= 100) {
+			this.laps++;
+			boolean best = this.bestLap < 0 || lap < this.bestLap;
+			if (best) {
+				this.bestLap = lap;
+			}
+			driver.sendMessage(Text.translatable(best ? "golfgti.msg.lap_best" : "golfgti.msg.lap", this.laps, lapTime(lap), lapTime(this.bestLap))
+					.formatted(best ? Formatting.GREEN : Formatting.WHITE), false);
+			playSound(GolfGti.SWITCH, 0.9f, best ? 1.6f : 1.2f);
+		} else if (this.lapStart < 0) {
+			driver.sendMessage(Text.translatable("golfgti.msg.lap_start"), true);
+		} else {
+			return;
+		}
+		this.lapStart = now;
+		this.sectorStart = now;
+		this.sectors = 0;
 	}
 
 	private void runOver(float absSpeed) {
