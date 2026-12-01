@@ -446,3 +446,20 @@ lift kits and tyre sizes on the lorries; frame rate with several 7000-quad vehic
   the same openings on a torn-off section, no see-through gaps beside an opening, frame rate with several wrecked
   Golfs in view.
 - The fleet has no `cuts`, so no ruptures either.
+
+## 1.16.1: wreckage scatters
+
+- Reported from a client: torn-off sections lay exactly where they came off while the body was thrown several
+  blocks. Reproduced on the dev server with TNT beside a Golf (body 13.5 blocks, front clip 0).
+- Causes, all in the common code (every vehicle): (1) `DebrisEntity.move` collided with the car the piece had just
+  left, whose box it starts inside, and bounced back; (2) for blows from outside (`applyImpact` with `solid` false:
+  shunts, blasts, mobs) `thrown` pointed against the blow; (3) the push out from the car's middle could cancel the
+  throw; (4) ground friction 0.7 stopped a panel within two blocks.
+- Now: `DebrisEntity.CLEARING` (12 ticks) during which wreckage neither collides with vehicles nor is knocked on by
+  them; `thrown` follows the blow when the car was struck; `GolfEntity.outwards` scales the push by distance from
+  the middle and drops the part against the throw; each piece gets its own speed and a turn off the line; friction
+  0.86 for panels, 0.8 for sections; a blast throws a section at 0.4 to 0.9 blocks a tick by its strength.
+- Checked on the dev server only (Golf, TNT at 2.5 and 3.2 blocks): the roof lands 4
+  to 15 blocks off, the front clip 5.5 to 7.6 blocks along the blast, the body 11 to 13.5. Not checked: a driven
+  crash (needs a client), how far pieces fly at motorway speeds, whether pieces now end up inside walls' reach.
+

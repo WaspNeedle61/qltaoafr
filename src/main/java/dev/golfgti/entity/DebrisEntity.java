@@ -1,5 +1,6 @@
 package dev.golfgti.entity;
 
+import java.util.List;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.Hand;
 import net.minecraft.util.ActionResult;
@@ -47,6 +48,8 @@ public class DebrisEntity extends Entity {
 	/** Mesh part names, by kind. */
 	private static final String[] PART_NAMES = {"wheel", "bonnet", "bumper_front", "bumper_rear", "door_l", "door_r", "hatch", "mirror_l", "mirror_r", "exhaust", "front_clip", "rear_clip", "roof", "door_rl", "door_rr"};
 	private static final int LIFETIME = 24000;
+	/** For this many ticks after it comes off, wreckage takes no notice of vehicles. */
+	private static final int CLEARING = 12;
 	/** Width and height of each kind lying on the ground. */
 	private static final float[][] SIZES = {{0.7f, 0.3f}, {1.3f, 0.2f}, {1.4f, 0.3f}, {1.4f, 0.3f}, {1.1f, 0.2f}, {1.1f, 0.2f}, {1.2f, 0.2f}, {0.3f, 0.2f}, {0.3f, 0.2f}, {0.9f, 0.25f}, {1.9f, 1.0f}, {1.9f, 1.25f}, {1.7f, 0.45f}, {1.1f, 0.2f}, {1.1f, 0.2f}};
 	/** Iron nuggets of scrap in each kind. */
@@ -116,6 +119,12 @@ public class DebrisEntity extends Entity {
 	@Override
 	public boolean isCollidable() {
 		return this.age > 10 && getVelocity().horizontalLengthSquared() < 0.01;
+	}
+
+	/** Fresh off a car it is still inside that car's box, and has to get out of it rather than be stopped by it. */
+	@Override
+	public boolean collidesWith(Entity other) {
+		return !(this.age < CLEARING && other instanceof GolfEntity) && super.collidesWith(other);
 	}
 
 	@Override
@@ -219,7 +228,8 @@ public class DebrisEntity extends Entity {
 		}
 
 		// A car does not stop for wreckage: it knocks it on down the road
-		for (GolfEntity car : getWorld().getEntitiesByClass(GolfEntity.class, getBoundingBox().expand(0.15), Entity::isAlive)) {
+		// Not in its first moments, when it is still inside the car it came off and would be carried along with it
+		for (GolfEntity car : this.age < CLEARING ? List.<GolfEntity>of() : getWorld().getEntitiesByClass(GolfEntity.class, getBoundingBox().expand(0.15), Entity::isAlive)) {
 			double carX = car.getX() - car.prevX;
 			double carZ = car.getZ() - car.prevZ;
 			if (carX * carX + carZ * carZ > 0.01) {
@@ -245,7 +255,8 @@ public class DebrisEntity extends Entity {
 		double vy = after.y;
 		if (isOnGround()) {
 			vy = wanted.y < -0.18 ? -wanted.y * 0.35 : 0;
-			double friction = getKind() == WHEEL ? 0.96 : 0.7;
+			// A wheel rolls on, a panel slides some way on its paint, half a car digs in sooner
+			double friction = getKind() == WHEEL ? 0.96 : isShell() ? 0.8 : 0.86;
 			vx *= friction;
 			vz *= friction;
 		} else {

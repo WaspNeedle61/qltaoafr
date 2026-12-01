@@ -314,6 +314,10 @@ More ways to wreck it:
 - **Arrows and tridents** go through the glass on the side they come from.
 - **Lightning** burns out the electrics and the lamps, scorches the paint and sets light to the fuel.
 
+Since 1.16.1 wreckage scatters instead of dropping where it came off: each piece leaves at its own speed and a
+little off the common line, slides on after it lands, and when the car was struck (by another vehicle or a blast)
+goes the way the blow went rather than towards it. This applies to the wreckage of every vehicle.
+
 The tearing applies to the Golf only; the other vehicles keep their panels, wheels and glass as before.
 
 ## Wear, weather and seat belts

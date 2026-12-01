@@ -2529,11 +2529,13 @@ public class GolfEntity extends Entity {
 		int shedNow = loose & ~getLoose() & (L_MIRROR_L | L_MIRROR_R | L_EXHAUST_LOST);
 		this.dataTracker.set(LOOSE, loose);
 
-		// The wreckage carries on in the direction the car was going
+		// The wreckage carries on in the direction the car was going; if the car was struck instead, by another
+		// vehicle or a blast, it goes the way the blow went
 		double yaw = Math.toRadians(getYaw());
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
-		Vec3d thrown = new Vec3d(-(fx * forward + fz * lateral) / 20 * 0.5, 0, -(fz * forward - fx * lateral) / 20 * 0.5);
+		double way = solid ? -0.5 : 0.5;
+		Vec3d thrown = new Vec3d((fx * forward + fz * lateral) / 20 * way, 0, (fz * forward - fx * lateral) / 20 * way);
 		float force = MathHelper.clamp(Math.max(severity / 30f, roof * 3f), 0.3f, 1.6f);
 		spawnDebris(broke, thrown, force, getChar());
 		shed(shedNow, thrown, force);
@@ -2576,18 +2578,38 @@ public class GolfEntity extends Entity {
 		}
 	}
 
+	/**
+	 * Which way a piece that leaves the car at a place is pushed clear of it: away from the middle, less so the nearer
+	 * the middle it was, and never against the way it is thrown.
+	 */
+	private Vec3d outwards(Vec3d at, Vec3d thrown) {
+		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
+		double length = out.length();
+		if (length < 1.0e-2) {
+			return Vec3d.ZERO;
+		}
+		out = out.multiply(Math.min(1.0, length) / length);
+		double speed = thrown.horizontalLength();
+		if (speed > 1.0e-3) {
+			double against = (out.x * thrown.x + out.z * thrown.z) / speed;
+			if (against < 0) {
+				out = out.subtract(thrown.x / speed * against, 0, thrown.z / speed * against);
+			}
+		}
+		return out;
+	}
+
 	private void throwDebris(int kind, double lx, double ly, double lz, Vec3d thrown, float force, float charred) {
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, getWorld());
 		debris.setup(kind, getColor(), charred, this.spec);
 		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		Vec3d at = toWorld(lx, ly + 0.2, lz);
-		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
-		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
-		double push = (0.1 + this.random.nextFloat() * 0.25) * force;
+		Vec3d out = outwards(at, thrown);
+		double push = (0.2 + this.random.nextFloat() * 0.5) * force;
+		// No two pieces leave at the same speed or quite the same way
+		Vec3d flung = thrown.rotateY((this.random.nextFloat() - 0.5f) * 0.9f).multiply(0.5 + this.random.nextFloat() * 0.7);
 		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw() + (this.random.nextFloat() - 0.5f) * 40f, 0f);
-		debris.setVelocity(thrown.x * (0.5 + this.random.nextFloat() * 0.7) + out.x * push,
-				(0.25 + this.random.nextFloat() * 0.35) * force,
-				thrown.z * (0.5 + this.random.nextFloat() * 0.7) + out.z * push);
+		debris.setVelocity(flung.x + out.x * push, (0.25 + this.random.nextFloat() * 0.35) * force, flung.z + out.z * push);
 		getWorld().spawnEntity(debris);
 	}
 
@@ -2813,14 +2835,14 @@ public class GolfEntity extends Entity {
 		this.dataTracker.set(LOOSE, loose);
 
 		Vec3d at = toWorld(0, height, along);
-		Vec3d out = at.subtract(getPos()).multiply(1, 0, 1);
-		out = out.lengthSquared() < 1.0e-4 ? Vec3d.ZERO : out.normalize();
+		Vec3d out = outwards(at, thrown);
 		DebrisEntity debris = new DebrisEntity(GolfGti.DEBRIS, world);
 		debris.setup(kind, getColor(), getChar(), this.spec);
 		debris.setOrigin(getUuid().hashCode(), getFittedMods());
 		debris.setShell(record, crush);
 		debris.refreshPositionAndAngles(at.x, at.y, at.z, getYaw(), 0f);
-		debris.setVelocity(thrown.x * 0.8 + out.x * 0.14 * force, (section == P_ROOF ? 0.42 : 0.14) * force, thrown.z * 0.8 + out.z * 0.14 * force);
+		Vec3d flung = thrown.rotateY((this.random.nextFloat() - 0.5f) * 0.5f).multiply(0.6 + this.random.nextFloat() * 0.4);
+		debris.setVelocity(flung.x + out.x * 0.3 * force, (section == P_ROOF ? 0.42 : 0.2) * force, flung.z + out.z * 0.3 * force);
 		world.spawnEntity(debris);
 
 		if (section == P_REAR_CLIP) {
@@ -3691,7 +3713,7 @@ public class GolfEntity extends Entity {
 			if (this.spec.tears && amount > 16f) {
 				// Close by, the blast takes off whatever faces it, or lifts the roof
 				double along = away.x * fx + away.z * fz;
-				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(0.25), 1.4f);
+				tearShell(along > 0.6 ? P_REAR_CLIP : along < -0.6 ? P_FRONT_CLIP : P_ROOF, away.multiply(MathHelper.clamp(amount / 45f, 0.4f, 0.9f)), 1.4f);
 			}
 			if (amount > 8f && getFuel() > 0.5f && this.random.nextFloat() < 0.5f) {
 				ignite(100 + this.random.nextInt(200));
