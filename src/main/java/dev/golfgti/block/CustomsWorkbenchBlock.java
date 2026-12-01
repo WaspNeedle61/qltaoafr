@@ -84,6 +84,8 @@ public class CustomsWorkbenchBlock extends HorizontalFacingBlock {
 				.min(Comparator.comparingDouble(candidate -> candidate.squaredDistanceTo(pos.toCenterPos()))).orElse(null);
 		if (car == null) {
 			player.sendMessage(Text.translatable(cars.isEmpty() ? "golfgti.msg.customs_no_car" : "golfgti.msg.customs_golf_only"), true);
+		} else if (!car.canAccess(player)) {
+			player.sendMessage(Text.translatable("golfgti.msg.is_locked"), true);
 		} else if (car.isBroken(GolfEntity.P_FIRE) || car.isOverturned()) {
 			// A wreck is welcome, but not one that is still burning or lying on its roof
 			player.sendMessage(Text.translatable("golfgti.msg.customs_wreck"), true);

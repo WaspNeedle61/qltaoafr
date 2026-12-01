@@ -22,7 +22,7 @@ public final class Customs {
 
 	public static void order(ServerPlayerEntity player, TunePayload order) {
 		if (!(player.getWorld().getEntityById(order.car()) instanceof GolfEntity car) || !Tuning.fits(car.spec) || !car.isAlive()
-				|| car.squaredDistanceTo(player) > 16 * 16 || !CustomsWorkbenchBlock.inBay(player.getWorld(), car)) {
+				|| car.squaredDistanceTo(player) > 16 * 16 || !CustomsWorkbenchBlock.inBay(player.getWorld(), car) || !car.canAccess(player)) {
 			player.sendMessage(Text.translatable("golfgti.msg.customs_no_car"), true);
 			return;
 		}

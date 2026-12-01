@@ -36,6 +36,10 @@ public class GolfItem extends Item {
 		if (!world.isSpaceEmpty(car, car.getBoundingBox())) {
 			return ActionResult.FAIL;
 		}
+		if (context.getPlayer() instanceof net.minecraft.server.network.ServerPlayerEntity placer) {
+			// Whoever puts a vehicle down owns it
+			car.setOwner(placer);
+		}
 		world.spawnEntity(car);
 		world.emitGameEvent(context.getPlayer(), GameEvent.ENTITY_PLACE, pos);
 		if (context.getPlayer() == null || !context.getPlayer().getAbilities().creativeMode) {

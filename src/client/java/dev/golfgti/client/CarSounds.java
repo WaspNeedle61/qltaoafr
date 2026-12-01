@@ -40,7 +40,10 @@ public final class CarSounds {
 	}
 
 	private static float horn(GolfEntity car, int fitted) {
-		return car.hasSwitch(GolfEntity.F_HORN) && Tuning.Slot.HORN.of(car.getMods()) == fitted ? 1f : 0f;
+		int slot = Tuning.Slot.HORN.of(car.getMods());
+		// A stock horn is the one that make of vehicle left the factory with: air horns on the heavy ones
+		int sounding = slot != 0 ? slot : car.spec.mass > 3500 || car.spec.tool != dev.golfgti.entity.VehicleSpec.TOOL_NONE ? 2 : "coupe".equals(car.spec.id) ? 1 : 0;
+		return car.hasSwitch(GolfEntity.F_HORN) && sounding == fitted ? 1f : 0f;
 	}
 
 	private static float blownExhaust(GolfEntity car) {

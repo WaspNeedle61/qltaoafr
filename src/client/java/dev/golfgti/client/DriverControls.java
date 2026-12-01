@@ -31,6 +31,7 @@ public final class DriverControls {
 	private static KeyBinding manualClutch;
 	private static KeyBinding seatBelt;
 	private static KeyBinding tool;
+	private static KeyBinding lock;
 
 	private static boolean hornHeld;
 	private static boolean wasDriving;
@@ -59,6 +60,7 @@ public final class DriverControls {
 		manualClutch = key("manual_clutch", GLFW.GLFW_KEY_K);
 		seatBelt = key("seat_belt", GLFW.GLFW_KEY_O);
 		tool = key("tool", GLFW.GLFW_KEY_R);
+		lock = key("lock", GLFW.GLFW_KEY_U);
 	}
 
 	private static void send(int action) {
@@ -81,7 +83,7 @@ public final class DriverControls {
 		GolfEntity car = seated && client.player.getVehicle() instanceof GolfEntity c && c.getControllingPassenger() == client.player ? c : null;
 		if (car == null) {
 			// Drop presses made on foot so they do not fire on the next drive
-			for (KeyBinding binding : new KeyBinding[] {ignition, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch, tool}) {
+			for (KeyBinding binding : new KeyBinding[] {ignition, autoShift, lights, highBeam, signalLeft, signalRight, hazard, wipers, manualClutch, tool, lock}) {
 				while (binding.wasPressed()) {
 				}
 			}
@@ -127,6 +129,9 @@ public final class DriverControls {
 		while (manualClutch.wasPressed()) {
 			send(CarActionPayload.MANUAL_CLUTCH);
 		}
+		while (lock.wasPressed()) {
+			send(CarActionPayload.LOCK);
+		}
 		while (tool.wasPressed()) {
 			send(CarActionPayload.TOOL);
 		}
@@ -151,7 +156,6 @@ public final class DriverControls {
 		}
 
 		selfCancelIndicator(car);
-		relayTick(client, car);
 	}
 
 	/** Like the real stalk: once the wheel has been turned into the corner, straightening it cancels the indicator. */

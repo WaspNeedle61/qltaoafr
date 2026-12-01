@@ -54,6 +54,8 @@ public class FuelPumpBlock extends HorizontalFacingBlock {
 				.min(Comparator.comparingDouble(candidate -> candidate.squaredDistanceTo(pos.toCenterPos()))).orElse(null);
 		if (car == null) {
 			player.sendMessage(Text.translatable("golfgti.msg.pump_no_car"), true);
+		} else if (!car.canAccess(player)) {
+			player.sendMessage(Text.translatable("golfgti.msg.is_locked"), true);
 		} else if (car.isEngineRunning()) {
 			player.sendMessage(Text.translatable("golfgti.msg.pump_engine"), true);
 		} else if (car.addFuel(LITRES)) {

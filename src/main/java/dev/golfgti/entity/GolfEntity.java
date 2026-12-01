@@ -439,6 +439,7 @@ public class GolfEntity extends Entity {
 	public final float[] prevFlap = new float[6];
 	private final float[] flapVel = new float[6];
 	private boolean wasSignalling;
+	private boolean blinkSoundLit;
 	private float animSpeed;
 
 	public GolfEntity(EntityType<? extends GolfEntity> type, World world) {
@@ -677,32 +678,120 @@ public class GolfEntity extends Entity {
 		return hasSwitch(F_LOCKED);
 	}
 
-	/** The car a key has been cut for, or null for a blank. */
-	private static UUID keyCar(ItemStack key) {
-		NbtCompound data = key.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
-		return data.containsUuid("Car") ? data.getUuid("Car") : null;
+	// ------------------------------------------------------------------ ownership and keys
+
+	/** The player's name when they took the vehicle, for messages; null while it is nobody's. */
+	private String ownerName;
+	/** What a key must carry to turn this vehicle's lock. A vehicle's own id until somebody lays claim to it. */
+	private UUID keyId;
+	private int lockFlash;
+	private int lockSeen = -1;
+
+	public boolean isOwned() {
+		return this.owner != null;
 	}
 
-	/** A blank key is cut for this car by whoever owns it, or first lays claim to it; a cut key works the locks. */
+	public UUID getOwnerId() {
+		return this.owner;
+	}
+
+	/** The owner's name as it was when they claimed the vehicle, or null if it has none. */
+	public String getOwnerName() {
+		return this.ownerName;
+	}
+
+	/** The id a key has to carry to work this vehicle's lock. */
+	public UUID getKeyId() {
+		return this.keyId != null ? this.keyId : getUuid();
+	}
+
+	/** Server: makes this player the owner. Keys already cut for the vehicle go on working. */
+	public void setOwner(ServerPlayerEntity player) {
+		this.owner = player.getUuid();
+		this.ownerName = player.getGameProfile().getName();
+	}
+
+	/** Server: hands the vehicle to nobody; it can be claimed again with a blank key. */
+	public void clearOwner() {
+		this.owner = null;
+		this.ownerName = null;
+	}
+
+	public boolean isOwner(PlayerEntity player) {
+		return this.owner != null && this.owner.equals(player.getUuid());
+	}
+
+	public boolean hasKey(PlayerEntity player) {
+		return VehicleKeys.holds(player, getKeyId());
+	}
+
+	/** Operators may open, drive and break any vehicle. */
+	private static boolean isOperator(PlayerEntity player) {
+		return player.hasPermissionLevel(2);
+	}
+
+	/**
+	 * Whether this player may get in, open it, fuel it, work on it and break it: always while it is unlocked,
+	 * and while locked only with its key about them, or as an operator.
+	 */
+	public boolean canAccess(PlayerEntity player) {
+		return !isLocked() || hasKey(player) || isOperator(player);
+	}
+
+	/** A key cut for this vehicle, ready to hand to a player. A vehicle never has more than one lock. */
+	public static ItemStack createKey(GolfEntity car) {
+		ItemStack key = new ItemStack(GolfGti.CAR_KEY);
+		VehicleKeys.bind(key, car.getKeyId());
+		return key;
+	}
+
+	/** Locks or unlocks, with the lamps flashing and the lock clunking for everyone nearby. */
+	public void setLocked(boolean locked) {
+		if (isLocked() == locked) {
+			return;
+		}
+		setSwitch(F_LOCKED, locked);
+		playSound(GolfGti.DOOR, 0.6f, locked ? 1.4f : 1.2f);
+		playSound(locked ? GolfGti.BLINKER_ON : GolfGti.BLINKER_OFF, 1.0f, 1.0f);
+	}
+
+	/** Server: the lock button inside, for whoever drives. */
+	private void toggleLockFromInside(ServerPlayerEntity player) {
+		setLocked(!isLocked());
+		player.sendMessage(Text.translatable(isLocked() ? "golfgti.msg.locked" : "golfgti.msg.unlocked"), true);
+	}
+
+	/** Tells a player the vehicle is locked against them. */
+	private void refuse(PlayerEntity player) {
+		if (!getWorld().isClient) {
+			playSound(GolfGti.SWITCH, 0.8f, 0.6f);
+			player.sendMessage(Text.translatable("golfgti.msg.is_locked"), true);
+		}
+	}
+
+	/**
+	 * A blank key is cut for the vehicle by whoever owns it, by an operator, or by the first player to lay claim to
+	 * an unowned one: that makes the owner. A cut key turns the lock, whoever holds it.
+	 */
 	private void useKey(PlayerEntity player, ItemStack key) {
-		UUID cut = keyCar(key);
+		UUID cut = VehicleKeys.keyId(key);
 		if (cut == null) {
-			if (this.owner != null && !this.owner.equals(player.getUuid())) {
+			boolean mine = this.owner == null || isOwner(player) || isOperator(player);
+			if (!mine) {
 				player.sendMessage(Text.translatable("golfgti.msg.key_not_yours"), true);
 				return;
 			}
-			this.owner = player.getUuid();
-			NbtComponent.set(DataComponentTypes.CUSTOM_DATA, key, data -> data.putUuid("Car", getUuid()));
-			key.set(DataComponentTypes.CUSTOM_NAME, Text.translatable("golfgti.msg.key_name", getUuid().toString().substring(0, 4).toUpperCase(java.util.Locale.ROOT))
-					.styled(style -> style.withItalic(false)));
+			boolean claimed = this.owner == null;
+			if (claimed && player instanceof ServerPlayerEntity claimant) {
+				setOwner(claimant);
+			}
+			VehicleKeys.bind(key, getKeyId());
 			playSound(SoundEvents.BLOCK_ANVIL_USE, 0.4f, 1.8f);
-			player.sendMessage(Text.translatable("golfgti.msg.key_cut"), true);
-		} else if (!cut.equals(getUuid())) {
+			player.sendMessage(Text.translatable(claimed ? "golfgti.msg.key_cut" : "golfgti.msg.key_duplicate"), true);
+		} else if (!cut.equals(getKeyId())) {
 			player.sendMessage(Text.translatable("golfgti.msg.key_wrong"), true);
 		} else {
-			setSwitch(F_LOCKED, !isLocked());
-			playSound(GolfGti.DOOR, 0.6f, isLocked() ? 1.4f : 1.2f);
-			playSound(isLocked() ? GolfGti.BLINKER_ON : GolfGti.BLINKER_OFF, 1.0f, 1.0f);
+			setLocked(!isLocked());
 			player.sendMessage(Text.translatable(isLocked() ? "golfgti.msg.locked" : "golfgti.msg.unlocked"), true);
 		}
 	}
@@ -944,12 +1033,16 @@ public class GolfEntity extends Entity {
 	}
 
 	public boolean isSignalling(boolean left) {
-		return hasSwitch(F_HAZARD) || hasSwitch(left ? F_LEFT : F_RIGHT);
+		return this.lockFlash > 0 || hasSwitch(F_HAZARD) || hasSwitch(left ? F_LEFT : F_RIGHT);
 	}
 
 	/** True during the lit half of the indicator relay cycle. */
 	public boolean isBlinkLit() {
-		return (this.age - this.blinkStart) % BLINK_PERIOD < BLINK_PERIOD / 2;
+		if (this.lockFlash > 0) {
+			return this.lockFlash / 3 % 2 == 1;
+		}
+		// Keyed to the world clock, so every player sees every indicator and hazard flash in step
+		return getWorld().getTime() % BLINK_PERIOD < BLINK_PERIOD / 2;
 	}
 
 	public boolean isReverseLightOn() {
@@ -1373,7 +1466,7 @@ public class GolfEntity extends Entity {
 				// Tracks slew the machine round, on the spot if need be, for as long as the engine drives them
 				double yawRate = this.spec.tracked ? wheel * (running ? 0.85 : 0.0) * (vF < -0.2 ? -1 : 1) * Math.min(1, grip * 1.5)
 						: vF * Math.tan(wheel * maxSteerAngle(absV, grip)) / this.spec.wheelbase;
-				boolean rearLoose = handbrake && absV > 3;
+				boolean rearLoose = handbrake && absV > 3 && !this.spec.tracked;
 				if (rearLoose && Math.abs(vL) > 0.5) {
 					yawRate *= 1.6;
 				}
@@ -3381,6 +3474,7 @@ public class GolfEntity extends Entity {
 					player.sendMessage(Text.translatable(key + (hasSwitch(F_TOOL) ? "on" : "off")), true);
 				}
 			}
+			case CarActionPayload.LOCK -> toggleLockFromInside(player);
 			case CarActionPayload.MANUAL_CLUTCH -> {
 				setSwitch(F_MANUAL_CLUTCH, !hasSwitch(F_MANUAL_CLUTCH));
 				player.sendMessage(Text.translatable(hasSwitch(F_MANUAL_CLUTCH) ? "golfgti.msg.clutch_on" : "golfgti.msg.clutch_off"), true);
@@ -3414,11 +3508,26 @@ public class GolfEntity extends Entity {
 			}
 		}
 
+		// Locking or unlocking blinks the lamps twice
+		int lockedNow = isLocked() ? 1 : 0;
+		if (this.lockSeen >= 0 && lockedNow != this.lockSeen) {
+			this.lockFlash = 12;
+		}
+		this.lockSeen = lockedNow;
+		if (this.lockFlash > 0) {
+			this.lockFlash--;
+		}
 		boolean signalling = hasSwitch(F_LEFT) || hasSwitch(F_RIGHT) || hasSwitch(F_HAZARD);
 		if (signalling && !this.wasSignalling) {
 			this.blinkStart = this.age;
 		}
 		this.wasSignalling = signalling;
+		// The relay's tick, heard by everyone near the car and not only by its driver
+		boolean lit = signalling && isBlinkLit();
+		if (signalling && lit != this.blinkSoundLit) {
+			getWorld().playSound(getX(), getY(), getZ(), lit ? GolfGti.BLINKER_ON : GolfGti.BLINKER_OFF, SoundCategory.NEUTRAL, 0.35f, 1.0f, false);
+		}
+		this.blinkSoundLit = lit;
 
 		// Suspension: squat and dive from acceleration, roll from cornering
 		float accel = (this.speed - this.animSpeed) * 20f;
@@ -3666,6 +3775,11 @@ public class GolfEntity extends Entity {
 			}
 			return ActionResult.success(world.isClient);
 		}
+		if (!canAccess(player) && !isOverturned() && !(stack.isOf(Items.WATER_BUCKET) && isBroken(P_FIRE))) {
+			// Locked: no doors, no tailgate, no fuel cap, no workshop, without the key
+			refuse(player);
+			return ActionResult.success(world.isClient);
+		}
 		ActionResult serviced = service(player, stack);
 		if (serviced != null && serviced != ActionResult.PASS) {
 			return serviced;
@@ -3763,6 +3877,11 @@ public class GolfEntity extends Entity {
 			return true;
 		}
 		if (isInvulnerableTo(source) || this.exploding) {
+			return false;
+		}
+		if (source.getAttacker() instanceof PlayerEntity vandal && !canAccess(vandal)) {
+			// A locked vehicle cannot be smashed up, set alight or broken into pieces by somebody without its key
+			refuse(vandal);
 			return false;
 		}
 		if (source.isIn(DamageTypeTags.IS_EXPLOSION)) {
@@ -4141,6 +4260,12 @@ public class GolfEntity extends Entity {
 		nbt.putFloat("PadWear", this.padWearExact);
 		if (this.owner != null) {
 			nbt.putUuid("Owner", this.owner);
+			if (this.ownerName != null) {
+				nbt.putString("OwnerName", this.ownerName);
+			}
+		}
+		if (this.keyId != null) {
+			nbt.putUuid("KeyId", this.keyId);
 		}
 		nbt.putFloat("Dirt", this.dirtExact);
 		nbt.putInt("Scrapes", this.dataTracker.get(SCRAPES));
@@ -4185,6 +4310,8 @@ public class GolfEntity extends Entity {
 		this.padWearExact = MathHelper.clamp(nbt.getFloat("PadWear"), 0f, 1f);
 		this.dataTracker.set(PAD_WEAR, this.padWearExact);
 		this.owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
+		this.ownerName = this.owner != null && nbt.contains("OwnerName") ? nbt.getString("OwnerName") : null;
+		this.keyId = nbt.containsUuid("KeyId") ? nbt.getUuid("KeyId") : null;
 		this.dirtExact = MathHelper.clamp(nbt.getFloat("Dirt"), 0f, 1f);
 		this.dataTracker.set(TEMP, Math.min(1f, this.tempExact));
 		this.dataTracker.set(TYRE_WEAR, this.tyreWearExact);
