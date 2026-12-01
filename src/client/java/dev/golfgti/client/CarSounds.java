@@ -58,7 +58,7 @@ public final class CarSounds {
 	}
 
 	private static float cabinDrone(GolfEntity car) {
-		if (CabinAcoustics.listenerCar() != car || !car.isOnGround()) {
+		if (CabinAcoustics.listenerCar() != car || !car.isOnGround() || car.spec.bike) {
 			return 0f;
 		}
 		float roll = MathHelper.clamp(Math.abs(car.getSpeed()) / 32f, 0f, 1f);

@@ -5,5 +5,8 @@
   "item.golfgti.bus.tooltip.1": "10,6 л Rába-MAN дизель · 192 л.с. · автобус 11 м, 40 мест",
   "entity.golfgti.rally_car": "Lancia Delta HF Integrale",
   "item.golfgti.rally_car": "Lancia Delta HF Integrale",
-  "item.golfgti.rally_car.tooltip.1": "2,0 л 16V турбо · 210 л.с. · постоянный полный привод, король гравия"
+  "item.golfgti.rally_car.tooltip.1": "2,0 л 16V турбо · 210 л.с. · постоянный полный привод, король гравия",
+  "entity.golfgti.motorbike": "Honda CB750",
+  "item.golfgti.motorbike": "Honda CB750",
+  "item.golfgti.motorbike.tooltip.1": "0,75 л рядная «четвёрка» · 73 л.с. · 5 передач, наклоняется в поворотах; водитель и пассажир"
 }

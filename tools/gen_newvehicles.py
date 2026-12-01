@@ -130,6 +130,7 @@ def bus_entry():
 
 
 RECIPES = {
+    "motorbike": ([" I ", "BPB", "RCR"], {"I": "iron_ingot", "B": "iron_block", "P": "piston", "R": "redstone_block", "C": "chain"}),
     "rally_car": (["IGI", "BPB", "DRD"], {"I": "iron_ingot", "G": "glass_pane", "B": "iron_block", "P": "piston", "D": "gold_ingot", "R": "redstone_block"}),
     "bus": (["GGG", "BPB", "BRB"], {"G": "glass", "B": "iron_block", "P": "piston", "R": "redstone_block"}),
 }
@@ -137,7 +138,7 @@ RECIPES = {
 
 def fleet(G):
     _borrow(G)
-    return [bus_entry(), delta_entry()]
+    return [bus_entry(), delta_entry(), bike_entry()]
 
 
 # ------------------------------------------------------------- rally car ----
@@ -244,3 +245,203 @@ def delta_entry():
                   ratios=[3.909, 2.238, 1.520, 1.156, 0.911], reverse=3.55, final_drive=3.5, tire=0.31, cd_a=0.66, turn=5.2,
                   drive="all", share=1.0, tank=55, color=0xF0EFEA, trunk=2, litres=2.0, diesel=False, box=(1.9, 1.45), offroad=0.0,
                   extra=dict(loose_grip=0.8, anti_lag=True)))
+
+
+# ------------------------------------------------------------ motorbike ----
+HEAD = (0.0, 0.98, 0.50)
+RAKE = 71.0       # the steering axis, in degrees from the horizontal measured as the renderer tilts it
+
+
+def tube(part, secs, mat="paint", chamfer=0.4, caps=True):
+    """A tapered tube lofted through sections of (z, half width, bottom, top), the corners cut off: tank, seat, tail, mudguards."""
+    def ring(z, hw, y0, y1):
+        c = chamfer * min(hw, (y1 - y0) / 2)
+        return [V(-hw + c, y0, z), V(hw - c, y0, z), V(hw, y0 + c, z), V(hw, y1 - c, z), V(hw - c, y1, z), V(-hw + c, y1, z), V(-hw, y1 - c, z), V(-hw, y0 + c, z)]
+
+    rings = [ring(*s) for s in secs]
+    for ra, rb, sa, sb in zip(rings, rings[1:], secs, secs[1:]):
+        ym = (sa[2] + sa[3] + sb[2] + sb[3]) / 4
+        for i in range(8):
+            j = (i + 1) % 8
+            face(part, [ra[i], ra[j], rb[j], rb[i]], mat, lambda c, ym=ym: V(c[0], c[1] - ym, 0))
+    if caps:
+        for p, sgn in ((rings[0], -1), (rings[-1], 1)):
+            for quad in ((p[7], p[0], p[1], p[2]), (p[7], p[2], p[3], p[6]), (p[6], p[3], p[4], p[5])):
+                face(part, list(quad), mat, (0, 0, sgn))
+
+
+TANK = [(0.56, 0.07), (0.44, 0.125), (0.22, 0.16), (0.02, 0.15), (-0.10, 0.12)]
+
+
+def tank_hw(z):
+    """Half width of the tank at z, between the sections it was lofted through."""
+    for (za, wa), (zb, wb) in zip(TANK, TANK[1:]):
+        if zb <= z <= za:
+            return wb + (wa - wb) * (z - zb) / (za - zb)
+    return TANK[-1][1]
+
+
+def to_steering(q):
+    """The steering head's own frame: the renderer turns the part about the axis along which it is tilted."""
+    d = np.array(q, float) - np.array(HEAD)
+    t = math.radians(RAKE)
+    return V(d[0], d[1] * math.cos(t) + d[2] * math.sin(t), -d[1] * math.sin(t) + d[2] * math.cos(t))
+
+
+def art_bike(v):
+    A = {}
+    A["plate"] = plate("MB 750", w=40, h=13)
+    A["honda"] = text_panel("HONDA", 16, (236, 236, 232, 255))
+    A["cb"] = text_panel("CB750", 12, (236, 236, 232, 255))
+    for name, col in (("bike_seat", (30, 30, 33, 255)), ("bike_gold", (196, 152, 52, 255))):
+        swatch(name, col)
+    v["_A"] = A
+
+
+def single_beam(x, yl, z0, low=8.0, high=18.0):
+    """One headlamp beam on the centre line, as beams() draws for a pair."""
+    uv = [P_BEAM.uv(0.47, 0), P_BEAM.uv(0.53, 0), P_BEAM.uv(1, 1), P_BEAM.uv(0, 1)]
+    for part, length, spread, drop in (("beam_low", low, 1.2, yl - 0.09), ("beam_high", high, 2.0, yl - 0.24)):
+        Q(part, [V(x - 0.07, yl, z0), V(x + 0.07, yl, z0), V(x + spread, yl - drop, z0 + length), V(x - spread, yl - drop, z0 + length)], uv, (0, 1, 0))
+        Q(part, [V(x, yl - 0.05, z0), V(x, yl + 0.05, z0), V(x, yl - drop + 0.9, z0 + length), V(x, yl - drop - 0.2, z0 + length)], uv, (1, 0, 0))
+
+
+def build_bike(v):
+    R, zf, zr = v["R"], v["axles"][0], v["axles"][1]
+    A = v["_A"]
+    # Wheels: a slim one in front, a fatter one behind; the anchors are in pairs so that both faces show spokes
+    build_wheel("wheel", R, 0.11, v["wheel"], dish=0.10, rr=R * 0.62)
+    build_wheel("wheel_bare", R, 0.11, v["wheel"], tyre=False, dish=0.10, rr=R * 0.62)
+    build_wheel("tyre", R, 0.11, v["wheel"], rim=False, dish=0.10, rr=R * 0.62)
+    build_wheel("wheel_rear", R, 0.145, v["wheel"], dish=0.10, rr=R * 0.62)
+    cyl("brake", (-0.02, 0, 0), 0, R * 0.52, 0.03, 14, "steel")
+    cyl("brake", (0.02, 0, 0), 0, R * 0.2, 0.08, 10, "dark_steel")
+    ANCH["wheels"] = [(0.001, R, zf), (-0.001, R, zf), (0.001, R, zr), (-0.001, R, zr)]
+    ANCH["wheel_radius"] = R
+    ANCH["kmh_max"] = 200.0
+    ANCH["rpm_max"] = 10000.0
+
+    # Tank, seat, tail, side covers
+    tube("body", [(0.56, 0.07, 0.86, 0.945), (0.44, 0.125, 0.80, 0.985), (0.22, 0.16, 0.775, 1.00), (0.02, 0.15, 0.775, 0.975), (-0.10, 0.12, 0.78, 0.94)])
+    tube("body", [(-0.06, 0.125, 0.775, 0.835), (-0.30, 0.165, 0.755, 0.84), (-0.62, 0.155, 0.775, 0.855), (-0.80, 0.105, 0.80, 0.86)], "bike_seat", 0.3)
+    tube("body", [(-0.60, 0.115, 0.72, 0.80), (-0.82, 0.095, 0.72, 0.83), (-1.00, 0.070, 0.70, 0.80)], "paint")
+    for sx in (1, -1):
+        box("body", (min(sx * 0.115, sx * 0.17), 0.52, -0.52), (max(sx * 0.115, sx * 0.17), 0.76, -0.10), "paint")
+        # The name on each side of the tank
+        z0, z1, y0, y1 = 0.40, 0.06, 0.870, 0.930
+        n = 10
+        for i in range(n):
+            za, zb = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+            ua, ub = (i / n, (i + 1) / n) if sx > 0 else (1 - i / n, 1 - (i + 1) / n)
+            xa, xb = sx * (tank_hw(za) + 0.004), sx * (tank_hw(zb) + 0.004)
+            Q("body", [V(xa, y0, za), V(xb, y0, zb), V(xb, y1, zb), V(xa, y1, za)],
+              [A["honda"].uv(ua, 0), A["honda"].uv(ub, 0), A["honda"].uv(ub, 1), A["honda"].uv(ua, 1)], (sx, 0, 0))
+        c = A["cb"].corners()
+        Q("body", [V(sx * 0.17, 0.60, -0.14), V(sx * 0.17, 0.60, -0.40), V(sx * 0.17, 0.68, -0.40), V(sx * 0.17, 0.68, -0.14)], c if sx > 0 else [c[1], c[0], c[3], c[2]], (sx, 0, 0))
+
+    # The engine: crankcase, four cylinders under a finned head, cam cover, carburettors
+    box("body", (-0.19, 0.22, -0.24), (0.19, 0.42, 0.22), "alu")
+    box("body", (-0.20, 0.42, 0.00), (0.20, 0.60, 0.22), "dark_steel")
+    for k in range(6):
+        y = 0.43 + k * 0.028
+        box("body", (-0.205, y, -0.005), (0.205, y + 0.012, 0.225), "black")
+    box("body", (-0.20, 0.60, 0.01), (0.20, 0.70, 0.20), "dark_steel")
+    box("body", (-0.19, 0.70, 0.03), (0.19, 0.735, 0.18), "alu")
+    box("body", (-0.15, 0.52, -0.16), (0.15, 0.72, -0.02), "black")
+    box("body", (-0.14, 0.30, -0.28), (0.14, 0.46, -0.20), "dark_steel")
+    # Frame: cradle round the engine, spine under the tank, the rear loop
+    for sx in (1, -1):
+        x = sx * 0.095
+        rod("body", (x, 0.97, 0.50), (x, 0.80, -0.38), 0.018, "black", 6)
+        rod("body", (x, 0.95, 0.48), (x, 0.32, 0.36), 0.018, "black", 6)
+        rod("body", (x, 0.32, 0.36), (x, 0.26, -0.36), 0.018, "black", 6)
+        rod("body", (x, 0.26, -0.36), (x, 0.42, -0.42), 0.018, "black", 6)
+        rod("body", (x, 0.80, -0.38), (x, 0.80, -0.92), 0.016, "black", 6)
+        rod("body", (x, 0.42, -0.42), (x, 0.74, -0.58), 0.016, "black", 6)
+        # Swing arm, shock absorber with its spring, foot rests
+        rod("body", (sx * 0.115, 0.40, -0.40), (sx * 0.115, R, zr), 0.024, "alu", 6)
+        rod("body", (sx * 0.16, 0.74, -0.46), (sx * 0.15, 0.36, -0.66), 0.012, "chrome", 6)
+        rod("body", (sx * 0.159, 0.70, -0.475), (sx * 0.154, 0.50, -0.58), 0.026, "black", 8)
+        rod("body", (sx * 0.12, 0.36, -0.12), (sx * 0.26, 0.36, -0.12), 0.012, "steel", 6)
+        rod("body", (sx * 0.12, 0.40, -0.58), (sx * 0.24, 0.40, -0.58), 0.010, "steel", 6)
+        box("body", (min(sx * 0.26, sx * 0.31), 0.345, -0.15), (max(sx * 0.26, sx * 0.31), 0.375, -0.09), "rubber")
+    # Final drive: a chain on the left, the sprocket on the wheel
+    cyl("body", (0.12, R, zr), 0, 0.085, 0.012, 14, "dark_steel")
+    cyl("body", (0.12, 0.34, -0.26), 0, 0.035, 0.012, 10, "dark_steel")
+    rod("body", (0.12, R + 0.085, zr), (0.12, 0.375, -0.26), 0.007, "black", 5)
+    rod("body", (0.12, R - 0.085, zr), (0.12, 0.305, -0.26), 0.007, "black", 5)
+    # Rear mudguard, number plate, grab rail, side stand
+    tube("body", [(-0.58, 0.075, 0.655, 0.67), (-0.78, 0.075, 0.665, 0.68), (-0.92, 0.075, 0.60, 0.615), (-1.00, 0.07, 0.52, 0.535)], "black", 0.2, False)
+    zquad("body", -0.10, 0.10, 0.49, 0.58, -1.012, A["plate"], -1)
+    rod("body", (0.14, 0.835, -0.30), (0.14, 0.86, -0.80), 0.010, "chrome", 5)
+    rod("body", (-0.14, 0.835, -0.30), (-0.14, 0.86, -0.80), 0.010, "chrome", 5)
+    rod("body", (0.14, 0.86, -0.80), (-0.14, 0.86, -0.80), 0.010, "chrome", 5)
+    rod("body", (0.10, 0.36, -0.10), (0.30, 0.06, -0.14), 0.010, "steel", 5)
+
+    # Four pipes into a silencer on the right
+    for i, x in enumerate((-0.15, -0.05, 0.05, 0.15)):
+        rod("body", (x, 0.60, 0.205), (x, 0.50, 0.26), 0.016, "chrome", 6)
+        rod("body", (x, 0.50, 0.26), (-0.17 + i * 0.01, 0.26, 0.20), 0.016, "chrome", 6)
+    rod("body", (-0.17, 0.26, 0.20), (-0.20, 0.26, 0.10), 0.030, "chrome", 8)
+    exhaust_pipe(v, -0.98, x=-0.20, y=0.265, r=0.045)
+
+    # Lamps: head, indicators, tail
+    cyl("body", (0.0, 0.93, 0.635), 2, 0.095, 0.14, 14, "black", caps=False)
+    zquad("body", -0.08, 0.08, 0.85, 1.01, 0.706, P_ROUND_WHITE, 1)
+    for name, col in OVERLAYS["head"]:
+        zquad(name, -0.08, 0.08, 0.85, 1.01, 0.710, RGLOW[col], 1)
+    single_beam(0.0, 0.93, 0.72)
+    for sx in (1, -1):
+        rod("body", (sx * 0.19, 1.04, 0.45), (sx * 0.23, 0.92, 0.60), 0.007, "black", 5)
+        lamp("ind", 0.20, 0.26, 0.885, 0.945, 0.605, P_ROUND_AMBER, 1, round_=True, sides=(sx,))
+        rod("body", (sx * 0.08, 0.76, -0.98), (sx * 0.14, 0.74, -1.00), 0.007, "black", 5)
+        lamp("ind", 0.13, 0.18, 0.715, 0.765, -1.004, P_ROUND_AMBER, -1, round_=True, sides=(sx,))
+    lamp("brake", 0.0, 0.05, 0.70, 0.76, -1.008, P_ROUND_RED, -1, round_=True)
+    lamp("rev", 0.0, 0.0, 0.0, 0.0, -1.0, P_ROUND_WHITE, -1, round_=True, sides=())
+
+    # Mirrors on stalks above the bars
+    for sx, name in ((1, "mirror_l"), (-1, "mirror_r")):
+        rod(name, (sx * 0.30, 1.06, 0.44), (sx * 0.37, 1.14, 0.40), 0.007, "black", 5)
+        box(name, (min(sx * 0.33, sx * 0.41), 1.13, 0.36), (max(sx * 0.33, sx * 0.41), 1.19, 0.41), "black", skip=("z-",))
+        xa, xb = sx * 0.405, sx * 0.335
+        Q(name + "_glass", [V(xa, 1.137, 0.357), V(xb, 1.137, 0.357), V(xb, 1.183, 0.357), V(xa, 1.183, 0.357)],
+          [P_MIRROR.uv(0, 0), P_MIRROR.uv(1, 0), P_MIRROR.uv(1, 1), P_MIRROR.uv(0, 1)], (0, 0, -1))
+
+    # What the rider turns: bars, instruments, fork legs, front mudguard, in the steering head's own frame
+    XF[0] = to_steering
+    try:
+        for sx in (1, -1):
+            x = sx * 0.10
+            rod("steering", (x, 0.98, 0.50), (x, 0.60, 0.625), 0.022, "chrome", 8)
+            rod("steering", (x, 0.64, 0.62), (x, R, zf), 0.028, "alu", 8)
+            box("steering", (min(sx * 0.07, sx * 0.13), R - 0.035, zf - 0.035), (max(sx * 0.07, sx * 0.13), R + 0.035, zf + 0.035), "dark_steel")
+            rod("steering", (sx * 0.02, 1.00, 0.48), (sx * 0.15, 1.06, 0.47), 0.011, "black", 6)
+            rod("steering", (sx * 0.15, 1.06, 0.47), (sx * 0.34, 1.05, 0.40), 0.011, "black", 6)
+            cyl("steering", (sx * 0.33, 1.05, 0.405), 0, 0.017, 0.12, 8, "rubber")
+            rod("steering", (sx * 0.28, 1.05, 0.44), (sx * 0.39, 1.045, 0.53), 0.006, "black", 5)
+            cyl("steering", (sx * 0.07, 1.03, 0.58), 1, 0.048, 0.06, 12, "black", cap_mat="white")
+        box("steering", (-0.115, 0.955, 0.455), (0.115, 0.995, 0.545), "alu")
+        sections = []
+        for t in (165, 140, 115, 90, 65, 40, 22):
+            sections.append((zf + 0.345 * math.cos(math.radians(t)), 0.07, R + 0.345 * math.sin(math.radians(t)) - 0.006, R + 0.345 * math.sin(math.radians(t)) + 0.006))
+        tube("steering", sections, "chrome", 0.2, False)
+    finally:
+        XF[0] = None
+    ANCH["steering"] = HEAD
+    ANCH["steering_tilt"] = RAKE
+    return None
+
+
+def bike_entry():
+    return dict(
+        id="motorbike", build=build_bike, art=art_bike,
+        name="Honda CB750", name_ru="Honda CB750",
+        tip="0.75 l inline four · 73 PS · 5-speed, leans into corners; rider and pillion", tip_ru="0,75 л рядная «четвёрка» · 73 л.с. · 5 передач, наклоняется в поворотах; водитель и пассажир",
+        W=0.2, sill=0.2, R=0.31, tw=0.12, track=0.04, axles=[0.73, -0.73], roof=[(0.6, 1.0), (0.5, 1.2), (-0.5, 1.2), (-0.6, 1.0)],
+        seats=[(0.0, 0.84, -0.10), (0.0, 0.855, -0.66)],
+        wheel=("spokes", (206, 208, 214), 5), kmh_max=200, rpm_max=10000,
+        spec=dict(mass=250, idle=1100, redline=9000, curve=[[0, 35], [1200, 48], [3000, 58], [5000, 63], [7000, 64], [8500, 58], [9000, 50], [9800, 25]],
+                  ratios=[2.55, 1.82, 1.42, 1.15, 0.95], reverse=2.6, final_drive=5.7, tire=0.31, cd_a=0.42, turn=2.8,
+                  drive="rear", share=0.65, tank=18, color=0xB81C20, trunk=1, litres=0.75, diesel=False, tough=0.6, box=(0.8, 1.25),
+                  nose=1.10, half_width=0.42,
+                  extra=dict(bike=True, roll_pivot=0.5, headroom=2.4)))

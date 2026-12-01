@@ -432,6 +432,10 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		if (car.isBroken(GolfEntity.P_ROOF)) {
 			present &= ~CarMesh.PANE_FRONT;
 		}
+		if (car.spec.bike) {
+			// No glass, so no windscreen to rain on or tint
+			present = 0;
+		}
 		int cracked = present & ((car.isBroken(GolfEntity.P_WINDSCREEN) ? CarMesh.PANE_FRONT : 0) | (car.isBroken(GolfEntity.P_REAR_GLASS) ? CarMesh.PANE_REAR : 0)
 				| (car.isBroken(GolfEntity.P_GLASS_L) ? CarMesh.PANE_LEFT : 0) | (car.isBroken(GolfEntity.P_GLASS_R) ? CarMesh.PANE_RIGHT : 0));
 		// Wound down, a door glass sinks into its door
@@ -785,7 +789,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 		matrices.push();
 		matrices.translate(column[0], column[1], column[2]);
 		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(CarMesh.anchor("steering_tilt")[0]));
-		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-MathHelper.lerp(tickDelta, car.prevSteer, car.getSteer()) * 130f));
+		matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(car.spec.bike ? -car.getWheelAngle(tickDelta) : -MathHelper.lerp(tickDelta, car.prevSteer, car.getSteer()) * 130f));
 		CarMesh.draw("steering", matrices.peek(), consumer, light, NO_OVERLAY, 1f, 1f, 1f, 1f);
 		matrices.pop();
 
