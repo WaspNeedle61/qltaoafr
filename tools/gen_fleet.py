@@ -6907,7 +6907,9 @@ FLEET = [
          dish=0.10, art=art_814, interior_fn=interior_814, brake_fn=brake_814, polar_wall=True, views=VIEWS_814, kmh_max=125, rpm_max=3000,
          spec=dict(mass=4300, idle=650, redline=2800, curve=[[0, 200], [650, 300], [1000, 370], [1400, 402], [1600, 402], [2100, 385], [2600, 367.3], [2800, 300], [3050, 100]],
                    ratios=[5.72, 2.94, 1.61, 1.00, 0.76], reverse=5.24, final_drive=4.78, tire=0.37, cd_a=5.6, turn=7.0,
-                   drive="rear", share=0.50, tank=125, color=0xE6E3DA, trunk=6, litres=4.0, diesel=True, tough=2.2, box=(2.5, 3.0))),
+                   drive="rear", share=0.50, tank=125, color=0xE6E3DA, trunk=6, litres=4.0, diesel=True, tough=2.2, box=(2.5, 3.0),
+                   # Where the shell parts: the cab's nose, the cab's back wall (the box and frame go), the waist, the lining
+                   cuts=[1.62, -0.55, 1.75, 2.95])),
     dict(id="dump_truck", build=dump_truck,
          name="KrAZ-256B", name_ru="КрАЗ-256Б",
          tip="14.9 l V8 diesel · 240 hp · 6x4, 12 t rock body", tip_ru="14,9 л V8 дизель · 240 л.с. · 6x4, самосвал на 12 т",
@@ -6922,7 +6924,9 @@ FLEET = [
          art=art_kraz, interior_fn=interior_kraz, brake_fn=brake_kraz, extras=details_kraz, polar_wall=True, views=VIEWS_KRAZ,
          spec=dict(mass=11000, idle=550, redline=2275, curve=[[0, 450], [550, 650], [1000, 830], [1500, 883], [1800, 850], [2100, 802.6], [2275, 600], [2450, 150]],
                    ratios=[5.26, 2.90, 1.52, 1.00, 0.664], reverse=5.48, final_drive=10.10, tire=0.535, cd_a=6.6, turn=13.0,
-                   drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1))),
+                   drive="rear", share=0.62, tank=165, color=0xD86A1C, trunk=6, litres=14.86, diesel=True, tough=4.0, offroad=0.35, tool="tipper", rear_axle=-3.03, box=(2.7, 3.1),
+                   # The bonnet and wings, the tail of the frame behind the bogie (the tipper stays), the waist, the lining
+                   cuts=[1.22, -5.2, 2.25, 3.05])),
     dict(id="bulldozer", build=bulldozer,
          art=art_d7g, interior_fn=station_d7g, extras=details_d7g, views=VIEWS_D7G,
          name="Caterpillar D7G", name_ru="Caterpillar D7G",
@@ -6932,7 +6936,9 @@ FLEET = [
          spec=dict(mass=20500, idle=700, redline=2200, curve=[[0, 500], [700, 760], [1000, 880], [1300, 925], [1700, 820], [2000, 711.4], [2200, 450], [2350, 100]],
                    ratios=[4.075, 2.325, 1.50], reverse=3.35, final_drive=20.0, tire=0.40, cd_a=7.0, turn=3.0,
                    drive="all", share=1.0, tank=435, color=0xE5A812, trunk=1, litres=10.5, diesel=True, tough=7.0, offroad=0.95, tool="blade", tracked=True,
-                   nose=2.45, half_width=1.84, box=(2.7, 3.6))),
+                   nose=2.45, half_width=1.84, box=(2.7, 3.6),
+                   # The engine hood, a strip of tail, the canopy; the hull itself does not tear
+                   cuts=[0.80, -1.85, 2.60, 3.55])),
 ]
 
 

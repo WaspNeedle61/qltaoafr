@@ -629,7 +629,13 @@
    "half_width": 1.482,
    "roll_pivot": 1.572,
    "headroom": 2.964,
-   "door_x": 2.232
+   "door_x": 2.232,
+   "cuts": [
+    1.62,
+    -0.55,
+    1.75,
+    2.95
+   ]
   },
   {
    "id": "dump_truck",
@@ -721,7 +727,13 @@
    "half_width": 1.538,
    "roll_pivot": 1.635,
    "headroom": 3.084,
-   "door_x": 2.288
+   "door_x": 2.288,
+   "cuts": [
+    1.22,
+    -5.2,
+    2.25,
+    3.05
+   ]
   },
   {
    "id": "bulldozer",
@@ -806,7 +818,13 @@
    "half_width": 2.208,
    "roll_pivot": 2.022,
    "headroom": 3.828,
-   "door_x": 2.958
+   "door_x": 2.958,
+   "cuts": [
+    0.8,
+    -1.85,
+    2.6,
+    3.55
+   ]
   }
  ]
 }

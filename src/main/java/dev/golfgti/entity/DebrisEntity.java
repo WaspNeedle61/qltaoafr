@@ -104,7 +104,7 @@ public class DebrisEntity extends Entity {
 	@Override
 	public void onTrackedDataSet(TrackedData<?> data) {
 		super.onTrackedDataSet(data);
-		if (KIND.equals(data)) {
+		if (KIND.equals(data) || MODEL.equals(data)) {
 			calculateDimensions();
 		}
 	}
@@ -112,6 +112,12 @@ public class DebrisEntity extends Entity {
 	@Override
 	public EntityDimensions getDimensions(EntityPose pose) {
 		float[] size = SIZES[getKind()];
+		if (isShell()) {
+			// Sections of a lorry or a dozer are bigger than those of a car
+			VehicleSpec from = VehicleSpec.byId(getModel());
+			float wide = Math.max(1f, (float) from.halfWidth / 1.05f);
+			return EntityDimensions.fixed(size[0] * wide, size[1] * Math.min(1.5f, Math.max(1f, from.height / 1.7f)));
+		}
 		return EntityDimensions.fixed(size[0], size[1]);
 	}
 
