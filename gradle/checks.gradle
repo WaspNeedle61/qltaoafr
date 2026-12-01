@@ -73,7 +73,7 @@ tasks.register('verifyResources') {
         def registered = { String registry ->
             def ids = [] as Set
             javaText.each { f, text ->
-                (text =~ /Registries\.${registry},\s*id\("([a-z0-9_]+)"/).each { ids << it[1] }
+                (text =~ /Registries\.${registry},\s*(?:GolfGti\.)?id\("([a-z0-9_]+)"/).each { ids << it[1] }
             }
             ids
         }

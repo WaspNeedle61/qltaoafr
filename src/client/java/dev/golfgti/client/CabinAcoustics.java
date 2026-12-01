@@ -49,7 +49,7 @@ public final class CabinAcoustics {
 
 	/** How far the cabin is open to the outside: 0 with everything shut and whole, 1 for a bare shell. */
 	public static float openness(GolfEntity car) {
-		if (car.getChar() > 0.5f) {
+		if (car.getChar() > 0.5f || car.spec.bike) {
 			return 1f;
 		}
 		float roof = car.getZoneDamage(GolfEntity.Z_ROOF);
