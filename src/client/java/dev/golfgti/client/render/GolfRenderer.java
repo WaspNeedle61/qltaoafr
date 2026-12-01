@@ -364,6 +364,7 @@ public class GolfRenderer extends EntityRenderer<GolfEntity> {
 			}
 		}
 		drawTool("tool", tool, crash, solid, light, dull, dull, dull);
+		LoadHeap.draw(car, tool, vertexConsumers, light);
 		if (this.pods != null) {
 			CarMesh.draw("pod", this.pods, solid, light, NO_OVERLAY, dull, dull, dull, 1f);
 		}

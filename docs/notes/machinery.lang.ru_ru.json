@@ -1,0 +1,9 @@
+{
+  "golfgti.msg.tipper_up": "Сначала опустите кузов",
+  "golfgti.msg.load_full": "Кузов полон",
+  "golfgti.msg.loaded": "Загружено: кузов заполнен на %s%%",
+  "golfgti.msg.cargo_rear": "Груз берут через задние двери",
+  "golfgti.msg.cargo_open": "Задние двери открыты",
+  "golfgti.msg.cargo_closed": "Задние двери закрыты",
+  "container.golfgti.cargo": "Груз"
+}

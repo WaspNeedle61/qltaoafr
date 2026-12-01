@@ -1,0 +1,9 @@
+{
+  "golfgti.msg.tipper_up": "Lower the body before loading it",
+  "golfgti.msg.load_full": "The body is full",
+  "golfgti.msg.loaded": "Loaded: body %s%% full",
+  "golfgti.msg.cargo_rear": "Cargo is reached by the rear doors",
+  "golfgti.msg.cargo_open": "Rear doors open",
+  "golfgti.msg.cargo_closed": "Rear doors closed",
+  "container.golfgti.cargo": "Cargo"
+}

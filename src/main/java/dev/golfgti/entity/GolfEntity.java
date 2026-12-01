@@ -276,6 +276,12 @@ public class GolfEntity extends Entity {
 	private static final TrackedData<Integer> BELTS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	/** What the customs workshop has fitted, packed as {@link Tuning} has it. */
 	private static final TrackedData<Long> MODS = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.LONG);
+	/** Machinery state: see {@link Machinery}. */
+	private static final TrackedData<Integer> MACH = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** Mass of what a tipper or box body carries, in kilograms. */
+	private static final TrackedData<Integer> LOAD = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	/** One of whatever there is most of in the load, for drawing the heap. */
+	private static final TrackedData<ItemStack> LOAD_SHOWN = DataTracker.registerData(GolfEntity.class, TrackedDataHandlerRegistry.ITEM_STACK);
 	public static final int SCRAPE_ROOF = 0;
 	public static final int SCRAPE_LEFT = 1;
 	public static final int SCRAPE_RIGHT = 2;
@@ -386,6 +392,7 @@ public class GolfEntity extends Entity {
 	/** Which vehicle of the fleet this is. Not yet set while the entity's own constructor runs. */
 	public final VehicleSpec spec = VehicleSpec.of(getType());
 	private final SimpleInventory trunk = new SimpleInventory(this.spec.trunkRows * 9);
+	public final Machinery machinery = new Machinery(this);
 
 	// Interpolation for sides that do not simulate
 	private int lerpSteps;
@@ -480,6 +487,49 @@ public class GolfEntity extends Entity {
 		builder.add(SCRAPES, 0);
 		builder.add(BELTS, 0);
 		builder.add(MODS, 0L);
+		builder.add(MACH, 0);
+		builder.add(LOAD, 0);
+		builder.add(LOAD_SHOWN, ItemStack.EMPTY);
+	}
+
+	// ------------------------------------------------------------------ machinery access
+
+	public SimpleInventory cargo() {
+		return this.trunk;
+	}
+
+	public int machineBits() {
+		return this.dataTracker.get(MACH);
+	}
+
+	public void setMachineBits(int bits) {
+		this.dataTracker.set(MACH, bits);
+	}
+
+	public int loadKg() {
+		return this.dataTracker.get(LOAD);
+	}
+
+	public ItemStack loadShown() {
+		return this.dataTracker.get(LOAD_SHOWN);
+	}
+
+	public void setLoad(int kg, ItemStack shown) {
+		if (kg != loadKg()) {
+			this.dataTracker.set(LOAD, kg);
+		}
+		if (!ItemStack.areItemsAndComponentsEqual(shown, loadShown())) {
+			this.dataTracker.set(LOAD_SHOWN, shown);
+		}
+	}
+
+	public Vec3d bodyToWorld(double x, double y, double z) {
+		return toWorld(x, y, z);
+	}
+
+	/** Mass with whatever it carries, which is what handling answers to. */
+	public double effectiveMass() {
+		return this.spec.mass + loadKg();
 	}
 
 	// ------------------------------------------------------------------ state access
@@ -1349,7 +1399,7 @@ public class GolfEntity extends Entity {
 			}
 
 			// Only the weight on the driven wheels gives traction: a little under 60% of it on a front-wheel-drive car
-			double traction = grip * this.spec.mass * G * this.spec.drivenShare * drivenWheels() * drivenContact;
+			double traction = grip * effectiveMass() * G * this.spec.drivenShare * drivenWheels() * drivenContact;
 			if (Math.abs(drive) > traction) {
 				if (Math.abs(drive) > traction * 1.04 && absV < 14) {
 					flags |= D_WHEELSPIN;
@@ -1358,13 +1408,13 @@ public class GolfEntity extends Entity {
 			}
 			double resist = airDrag * vF * vF;
 			if (ground) {
-				resist += rolling * this.spec.mass * G + this.brake * fade * grip * this.spec.mass * G + (handbrake ? 0.42 * grip * this.spec.mass * G : 0) + Math.min(hold, traction);
+				resist += rolling * effectiveMass() * G + this.brake * fade * grip * effectiveMass() * G + (handbrake ? 0.42 * grip * effectiveMass() * G : 0) + Math.min(hold, traction);
 			}
 			if (water) {
 				resist += 2500 + 600 * absV;
 			}
-			vF += drive / this.spec.mass * dt;
-			double dec = resist / this.spec.mass * dt;
+			vF += drive / effectiveMass() * dt;
+			double dec = resist / effectiveMass() * dt;
 			vF = Math.abs(vF) <= dec ? 0 : vF - Math.signum(vF) * dec;
 
 			if (ground) {
@@ -2243,9 +2293,7 @@ public class GolfEntity extends Entity {
 		}
 		tickWear(absSpeed);
 		tickDamage();
-		if (this.spec.tool == VehicleSpec.TOOL_TIPPER && hasSwitch(F_TOOL) && this.age % 4 == 0) {
-			tipLoad();
-		}
+		this.machinery.serverTick();
 
 		if (absSpeed > 3f) {
 			runOver(absSpeed);
@@ -2256,21 +2304,6 @@ public class GolfEntity extends Entity {
 		}
 		if (this.damageTaken > 0) {
 			this.damageTaken -= 0.25f;
-		}
-	}
-
-	/** With the body raised, the load slides out over the tail a stack at a time. */
-	private void tipLoad() {
-		for (int slot = 0; slot < this.trunk.size(); slot++) {
-			ItemStack stack = this.trunk.removeStack(slot);
-			if (!stack.isEmpty()) {
-				Vec3d at = toWorld((this.random.nextFloat() - 0.5f) * this.spec.halfWidth, 0.9, this.spec.tail - 0.5);
-				ItemEntity dropped = new ItemEntity(getWorld(), at.x, at.y, at.z, stack);
-				dropped.setToDefaultPickupDelay();
-				getWorld().spawnEntity(dropped);
-				playSound(SoundEvents.BLOCK_GRAVEL_FALL, 0.7f, 0.8f);
-				return;
-			}
 		}
 	}
 
@@ -3724,6 +3757,10 @@ public class GolfEntity extends Entity {
 			}
 			return ActionResult.success(world.isClient);
 		}
+		ActionResult worked = this.machinery.interact(player, stack, hand);
+		if (worked != null) {
+			return worked;
+		}
 		if (isOverturned()) {
 			// Heave it back onto its wheels
 			if (!world.isClient) {
@@ -4052,6 +4089,7 @@ public class GolfEntity extends Entity {
 		nbt.putInt("RadioVolume", getRadioVolume());
 		nbt.putInt("RadioPosition", getRadioPosition());
 		nbt.put("Trunk", this.trunk.toNbtList(getRegistryManager()));
+		this.machinery.write(nbt);
 	}
 
 	@Override
@@ -4098,5 +4136,6 @@ public class GolfEntity extends Entity {
 			setRadio(nbt.getString("RadioTrack"), nbt.getInt("RadioVolume"), false, Math.max(0, nbt.getInt("RadioPosition")), null);
 		}
 		this.trunk.readNbtList(nbt.getList("Trunk", NbtElement.COMPOUND_TYPE), getRegistryManager());
+		this.machinery.read(nbt);
 	}
 }
